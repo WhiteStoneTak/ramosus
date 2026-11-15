@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -710,6 +711,69 @@ void UndoDeleteSpace(BrowserWindowInterface* browser) {
   }
   spaces_store->Changed();
   Show(browser, spaces_store, id);
+}
+
+int AddTabsToNamedSpace(BrowserWindowInterface* browser,
+                        const std::string& name,
+                        std::vector<spaces::SavedTab> tabs) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!spaces_store->loaded()) {
+    return -1;
+  }
+  spaces::Store& store = spaces_store->store();
+  const std::string clean = spaces::CleanName(name);
+  spaces::Space* target = nullptr;
+  for (spaces::Space& space : store.spaces) {
+    if (space.name == clean) {
+      target = &space;
+      break;
+    }
+  }
+  if (!target) {
+    std::optional<std::string> id = spaces::Create(store, NewId(), name);
+    if (!id) {
+      return 0;  // At the Space limit.
+    }
+    target = spaces::Find(store, *id);
+  }
+  std::set<std::string> have;
+  const bool live = target->id == store.active;
+  if (live) {
+    TabStripModel* model = browser->GetTabStripModel();
+    for (int i = 0; i < model->count(); ++i) {
+      have.insert(model->GetWebContentsAt(i)->GetLastCommittedURL().spec());
+      have.insert(model->GetWebContentsAt(i)->GetVisibleURL().spec());
+    }
+  } else {
+    for (const spaces::SavedTab& tab : target->tabs) {
+      have.insert(GURL(tab.url).spec());
+    }
+  }
+  int added = 0;
+  for (spaces::SavedTab& tab : tabs) {
+    if (!have.insert(GURL(tab.url).spec()).second) {
+      continue;
+    }
+    if (live) {
+      RestoreSavedTab(browser, tab);
+    } else if (target->tabs.size() < spaces::kMaxTabsPerSpace) {
+      target->tabs.push_back(std::move(tab));
+    } else {
+      continue;
+    }
+    ++added;
+  }
+  spaces_store->Changed();
+  return added;
+}
+
+void ShowConfirmDialog(BrowserWindowInterface* browser,
+                       const std::u16string& title,
+                       const std::u16string& message,
+                       const std::u16string& accept_label,
+                       base::OnceClosure accepted) {
+  ShowDialog(browser, std::make_unique<ConfirmDialog>(
+                          title, message, accept_label, std::move(accepted)));
 }
 
 std::unique_ptr<views::View> CreateSpaceSwitcher(

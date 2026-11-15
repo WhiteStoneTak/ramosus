@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "base/base_paths.h"
+#include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/files/file_enumerator.h"
 #include "base/files/file_path.h"
@@ -32,6 +33,7 @@
 #include "chrome/browser/ui/views/mori/mori_folder_session.h"
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_import_parser.h"
+#include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "components/sessions/core/serialized_navigation_entry.h"
 #include "components/sessions/core/serialized_user_agent_override.h"
@@ -226,6 +228,19 @@ Imported ReadMozilla(ImportSource source) {
 // ---- Arc ------------------------------------------------------------------
 
 Imported ReadArc() {
+  // A test aid: read exactly this export instead of looking for Arc's own data
+  // (so tests never touch a real profile). Also lets a user import a copy.
+  base::FilePath given = base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(
+      "ramosus-import-arc-file");
+  if (!given.empty()) {
+    std::string text;
+    if (!base::ReadFileToString(given, &text)) {
+      return {};
+    }
+    std::optional<base::Value> json =
+        base::JSONReader::Read(text, base::JSON_PARSE_RFC);
+    return json ? importer::ParseArcSidebar(*json) : Imported();
+  }
   base::FilePath home;
   base::PathService::Get(base::DIR_HOME, &home);
   std::string text;
@@ -296,6 +311,75 @@ void AddUnloadedTab(BrowserWindowInterface* browser,
   }
 }
 
+// Adds the source's favorites and Spaces once the user has seen the preview.
+void Commit(base::WeakPtr<BrowserWindowInterface> weak_browser,
+            ImportSource source,
+            Imported imported) {
+  BrowserWindowInterface* browser = weak_browser.get();
+  if (!browser) {
+    return;
+  }
+  const char16_t* name = source == ImportSource::kZen       ? u"Zen"
+                         : source == ImportSource::kFirefox ? u"Firefox"
+                                                            : u"Arc";
+  TabStripModel* model = browser->GetTabStripModel();
+  // Favorites, without doubles.
+  std::set<std::string> have;
+  for (int i = 0; i < model->IndexOfFirstNonPinnedTab(); ++i) {
+    have.insert(model->GetWebContentsAt(i)->GetVisibleURL().spec());
+  }
+  int added = 0;
+  for (const ImportedTab& favorite : imported.favorites) {
+    if (have.insert(GURL(favorite.url).spec()).second) {
+      AddUnloadedTab(browser, favorite, model->IndexOfFirstNonPinnedTab(),
+                     std::nullopt, /*pin=*/true);
+      ++added;
+    }
+  }
+  // Each workspace or window becomes a Space of its own.
+  int unnamed = 0;
+  for (const ImportedSpace& space : imported.spaces) {
+    std::map<std::string, std::string> folder_ids;
+    std::vector<spaces::SavedTab> tabs;
+    for (const ImportedTab& tab : space.tabs) {
+      spaces::SavedTab saved;
+      saved.url = tab.url;
+      saved.title = tab.title;
+      if (tab.folder) {
+        std::vector<FolderSessionNode> path;
+        auto append = [&](const importer::ImportedFolder& source) {
+          auto [it, fresh] = folder_ids.try_emplace(source.id);
+          if (fresh) {
+            it->second = base::Uuid::GenerateRandomV4().AsLowercaseString();
+          }
+          path.push_back({it->second, source.name, {}, source.open});
+        };
+        for (const auto& ancestor : tab.folder->ancestors) {
+          append(ancestor);
+        }
+        append(*tab.folder);
+        saved.folder = EncodeFolderSession(path);
+      }
+      tabs.push_back(std::move(saved));
+    }
+    const std::string space_name =
+        space.name.empty() ? "Imported " + base::NumberToString(++unnamed)
+                           : space.name;
+    const int count = AddTabsToNamedSpace(browser, space_name, std::move(tabs));
+    if (count < 0) {
+      ShowToast(browser, u"Spaces are still loading; try the import again");
+      return;
+    }
+    added += count;
+  }
+  ShowToast(browser, added == 0
+                         ? std::u16string(u"Everything from ") + name +
+                               u" was already here"
+                         : u"Imported " + base::NumberToString16(added) +
+                               (added == 1 ? u" item" : u" items") +
+                               u" from " + name);
+}
+
 void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
            ImportSource source,
            Imported imported) {
@@ -317,50 +401,37 @@ void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
 #endif
     return;
   }
-  TabStripModel* model = browser->GetTabStripModel();
-  // Favorites, without doubles.
-  std::set<std::string> have;
-  for (int i = 0; i < model->IndexOfFirstNonPinnedTab(); ++i) {
-    have.insert(model->GetWebContentsAt(i)->GetVisibleURL().spec());
-  }
-  for (const ImportedTab& favorite : imported.favorites) {
-    if (have.insert(GURL(favorite.url).spec()).second) {
-      AddUnloadedTab(browser, favorite, model->IndexOfFirstNonPinnedTab(),
-                     std::nullopt, /*pin=*/true);
-    }
-  }
-  // Each workspace's or window's tabs, one after the other, after the
-  // tabs already open.
-  int added = 0;
+  // Preview: what is about to happen, before anything does. Nothing in the
+  // source is ever written; imported tabs only join Ramosus.
+  size_t tab_count = 0;
+  std::set<std::string> folder_ids;
   for (const ImportedSpace& space : imported.spaces) {
-    std::map<std::string, std::string> folder_ids;
+    tab_count += space.tabs.size();
     for (const ImportedTab& tab : space.tabs) {
-      std::map<std::string, std::string> extra_data;
       if (tab.folder) {
-        std::vector<FolderSessionNode> path;
-        auto append = [&](const importer::ImportedFolder& source) {
-          auto [it, fresh] = folder_ids.try_emplace(source.id);
-          if (fresh) {
-            it->second = base::Uuid::GenerateRandomV4().AsLowercaseString();
-          }
-          path.push_back({it->second, source.name, {}, source.open});
-        };
-        for (const auto& ancestor : tab.folder->ancestors) {
-          append(ancestor);
-        }
-        append(*tab.folder);
-        extra_data[kTabFolderKey] = EncodeFolderSession(path);
+        folder_ids.insert(space.name + "/" + tab.folder->id);
       }
-      AddUnloadedTab(browser, tab, model->count(), std::nullopt,
-                     /*pin=*/false, extra_data);
-      ++added;
     }
   }
-  ShowToast(browser, added == 0
-                         ? std::u16string(u"Nothing to import from ") + name
-                         : u"Imported " + base::NumberToString16(added) +
-                               (added == 1 ? u" tab" : u" tabs") + u" from " +
-                               name);
+  std::u16string message =
+      base::NumberToString16(imported.spaces.size()) +
+      (imported.spaces.size() == 1 ? u" Space, " : u" Spaces, ") +
+      base::NumberToString16(tab_count) + (tab_count == 1 ? u" tab, " : u" tabs, ") +
+      base::NumberToString16(folder_ids.size()) +
+      (folder_ids.size() == 1 ? u" folder and " : u" folders and ") +
+      base::NumberToString16(imported.favorites.size()) +
+      (imported.favorites.size() == 1 ? u" favorite" : u" favorites") +
+      u" from " + name +
+      u". Each Space joins Ramosus as its own Space (one with the same name "
+      u"is added to, without duplicates). " + std::u16string(name) +
+      u" itself is not changed.";
+  if (tab_count == 0 && imported.favorites.empty()) {
+    ShowToast(browser, std::u16string(u"Nothing to import from ") + name);
+    return;
+  }
+  ShowConfirmDialog(
+      browser, u"Import from " + std::u16string(name) + u"?", message, u"Import",
+      base::BindOnce(&Commit, weak_browser, source, std::move(imported)));
 }
 
 }  // namespace

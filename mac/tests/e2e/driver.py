@@ -340,9 +340,14 @@ class App:
         except DriverError:
             return 0
 
-    def press(self, role: str, label: str):
-        if osa(str(HERE / "ax_press.js"), str(self.proc.pid), role, label, language="JavaScript") != "ok":
-            raise DriverError(f"no {role} named {label!r}")
+    def press(self, role: str, label: str, tries: int = 6):
+        """AXPress the first element with this role and name; the tree can lag a
+        moment behind the screen (chips are rebuilt on every change), so retry."""
+        for attempt in range(tries):
+            if osa(str(HERE / "ax_press.js"), str(self.proc.pid), role, label, language="JavaScript") == "ok":
+                return
+            time.sleep(0.5)
+        raise DriverError(f"no {role} named {label!r}")
 
     # input
     def key(self, name: str, *modifiers: str):

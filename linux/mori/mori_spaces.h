@@ -15,6 +15,7 @@
 
 #include "base/callback_list.h"
 #include "base/functional/callback.h"
+#include "chrome/browser/ui/views/mori/mori_spaces_core.h"
 
 class BrowserWindowInterface;
 class Profile;
@@ -54,6 +55,21 @@ void PromptRenameSpace(BrowserWindowInterface* browser, const std::string& id);
 void PromptDeleteSpace(BrowserWindowInterface* browser, const std::string& id);
 bool CanUndoDeleteSpace(Profile* profile);
 void UndoDeleteSpace(BrowserWindowInterface* browser);
+
+// Adds `tabs` to the Space called `name` (made if there is none), without
+// touching what it holds: tabs whose address the Space already has are skipped,
+// so importing twice adds nothing the second time. Returns how many were added,
+// or -1 while the Spaces are still loading. The window keeps showing its Space.
+int AddTabsToNamedSpace(BrowserWindowInterface* browser,
+                        const std::string& name,
+                        std::vector<spaces::SavedTab> tabs);
+
+// A modal question with a confirming button; Cancel (or Escape) runs nothing.
+void ShowConfirmDialog(BrowserWindowInterface* browser,
+                       const std::u16string& title,
+                       const std::u16string& message,
+                       const std::u16string& accept_label,
+                       base::OnceClosure accepted);
 
 // The row of Space buttons at the bottom of the sidebar.
 std::unique_ptr<views::View> CreateSpaceSwitcher(BrowserWindowInterface* browser);
