@@ -11,9 +11,12 @@ def main():
     parser.add_argument("--base", required=True, type=Path,
                         help="ungoogled-chromium core checkout")
     parser.add_argument("--source", type=Path, help="unpacked Chromium source")
+    parser.add_argument("--manifest", type=Path,
+                        help="pin file (default windows/chromium.json; mac/vendor.json for macOS)")
     args = parser.parse_args()
-    manifest = Path(__file__).resolve().parents[2] / "windows/chromium.json"
-    expected = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+    manifest = args.manifest or Path(__file__).resolve().parents[2] / "windows/chromium.json"
+    pins = json.loads(manifest.read_text(encoding="utf-8"))
+    expected = pins.get("version") or pins["chromium_version"]
     try:
         versions = [(args.base / "chromium_version.txt",
                      (args.base / "chromium_version.txt").read_text().strip())]

@@ -49,7 +49,7 @@ _main="${_root}/ungoogled-chromium"
 
 mkdir -p "${_root}/build/download_cache"
 "${_root}/retrieve_and_unpack_resource.py" -d -g arm64
-python3 "${_mori}/linux/tools/check_chromium_version.py" --base "${_main}" --source "${_src}"
+python3 "${_mori}/linux/tools/check_chromium_version.py" --manifest "${_mori}/mac/vendor.json" --base "${_main}" --source "${_src}"
 
 python3 "${_main}/utils/prune_binaries.py" "${_src}" "${_main}/pruning.list"
 python3 "${_main}/utils/patches.py" apply "${_src}" "${_main}/patches"

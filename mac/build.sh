@@ -18,7 +18,7 @@ _out="${_src}/out/Default"
 [ -x "${_mori}/.venv-build/bin/python3" ] && export PATH="${_mori}/.venv-build/bin:${PATH}"
 export PATH="/opt/homebrew/bin:${PATH}"
 python3 "${_mori}/linux/tools/check_chromium_version.py" \
-    --base "${_main}" --source "${_src}"
+    --manifest "${_mori}/mac/vendor.json" --base "${_main}" --source "${_src}"
 JOBS=${JOBS:-10}
 
 # Mori's sources are linked into the tree; linux/patches/*.patch hook them

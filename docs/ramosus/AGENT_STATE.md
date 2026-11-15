@@ -74,3 +74,22 @@
 2. Convert the manual state into reproducible scripts: new `mac/fetch.sh`/`mac/build.sh` (Chromium toolchain, node, tsc symlink, args,
    curated wrapper series) and a generated `mac/patches/` delta. Not done yet — **the current tree is not reproducible from scripts**.
 3. While compiling: Spaces design (see audit) — do not rebrand sources until first successful link, to keep the build valid.
+
+## Checkpoint 2 — 2026-11-15 (later)
+
+- Branches: `build/macos-157` (stable dev line, engine .38, last commit `6d36a4b`), `build/macos-157-78` (engine bump to
+  **157.0.8103.78-1**; pins in `mac/vendor.json`, guard now reads it via `--manifest`). Nothing pushed.
+- Milestones: M0 done; M1 done (build links, launches, sandbox flags, localhost nav); M2 mostly done (see A12 gaps);
+  M3 Spaces/favorites/folders/command bar PASS via e2e (drag/drop untested); M4 import v2 PASS (synthetic fixtures), Peek PASS,
+  light/dark/size screenshots in `docs/ramosus/evidence/ui/`; M5 package built + codesign verify; M6 report written
+  (`RELEASE_READINESS.md`): public release BLOCKED.
+- Tests: `mac/tests/e2e/run.py` — 28 tests (core 5, spaces 4, folders 3, persistence 2, privacy 4, import 2, peek 2, accessibility 2);
+  last full run 19/20 (one timing flake in `test_keyboard_switching`, passed on 7/8 reruns), later additions pass individually.
+  Unit: `out/Tests/mori_spaces_tests`, `mori_import_tests` pass.
+- In progress: **fresh-tree full build on .78** in `/Volumes/Development/ramosus-verify/root78` (log `build78.log` there) via
+  `RAMOSUS_VENDOR_ROOT=... mac/fetch.sh && mac/build.sh`. Fetch + all patches applied cleanly; compile was running.
+- Exact next steps: (1) when root78 finishes, run `RAMOSUS_APP=<root78>/build/src/out/Default/Ramosus.app mac/tests/e2e/run.py`
+  and the unit tests there; if green, merge `build/macos-157-78` into the dev line decision (owner), re-run `mac/package.sh`
+  from that tree and record SHA-256; (2) update A01/A13 in the acceptance matrix; (3) remaining gaps listed in RELEASE_READINESS.md.
+- Local-only artifacts: `dist/Ramosus.app` (engine .38, ad-hoc signed), `dist/Ramosus-dev-arm64.zip` (sha256 ae64d461…b1c1 — built
+  before Spaces; stale), vendor trees under `ungoogled-chromium-mac/` and `/Volumes/Development/ramosus-verify/`.
