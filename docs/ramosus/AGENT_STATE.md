@@ -121,3 +121,9 @@
   Resume point (after the owner unlocks the Mac and keeps it awake):
   `RAMOSUS_APP=/Volumes/Development/ramosus-verify/pkg78/Ramosus.app mac/tests/e2e/run.py`
 - Then: copy pkg78 to `dist/` via `RAMOSUS_VENDOR_ROOT=/Volumes/Development/ramosus-verify/root78 mac/package.sh`, record SHA-256/code SHA, update A01/A12/A13.
+
+## Checkpoint 5 — 2026-11-15 (.78 green)
+
+- **E2E on engine 157.0.8103.78 + `com.wovol.ramosus`: 24/24 PASS** (log `/Volumes/Development/ramosus-verify/e2e78e.log`; the earlier "no window" failures were the Mac's locked console, then macOS 27 JXA returning data instead of specifiers, then Japanese-IME composition/dropped space — all test-harness fixes in `mac/tests/e2e/`, no app change). Total ≈ 33 min; keep the Mac unlocked and awake.
+- `dist/Ramosus.app` rebuilt from root78 (`RAMOSUS_VENDOR_ROOT=/Volumes/Development/ramosus-verify/root78 mac/package.sh`), signed ad-hoc+runtime, `verify.sh` 0 FAIL; `dist/local/Ramosus-0.1.0-dev.78-arm64.{dmg,zip,sha256}`. Code SHA at packaging: see `git log` (branch `build/macos-157-78`).
+- Not done: Developer ID signing/notarization (owner), whether .78 is current vs newer 157 stable (re-check `check_chromium_version.py` before any distribution), drag/drop & nested-folder runtime tests, history/bookmarks UI tests, Dock/Finder/About screenshots + Mori coexistence, VoiceOver walkthrough, Linux/Windows rebuilds, push (needs diff/secret review; nothing pushed).
