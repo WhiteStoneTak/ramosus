@@ -40,7 +40,7 @@ The default search engine is DuckDuckGo (a user-initiated search sends the query
 
 `dist/Ramosus.app` is **ad-hoc signed** (`codesign --verify --deep --strict` passes). It is **not** Developer-ID signed, **not**
 notarized and has no hardened-runtime/entitlement review; Gatekeeper will block it on other Macs. Needed from the owner: an
-Apple Developer ID certificate, a notarization credential, and a decision on an update channel. Domain/trademark clearance for
+Apple Developer ID certificate (none installed; pipeline in `mac/release/`, see RELEASE_PROCESS.md), a notarization credential, and a decision on an update channel. Domain/trademark clearance for
 the name "Ramosus" was not checked.
 
 ## Licensing

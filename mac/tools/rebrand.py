@@ -52,6 +52,8 @@ changed += rewrite(src / "chrome/app/theme/chromium/BRANDING", bundle)
 
 
 def tweak(t):
+    # Trees patched while the provisional id was in use carry the old literal.
+    t = t.replace("io.github.whitestonetak.ramosus", BUNDLE_ID)
     if BUNDLE_ID in t:
         return t
     return t.replace("'io.ungoogled-software.ungoogled-chromium')",

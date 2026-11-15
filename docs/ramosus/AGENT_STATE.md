@@ -93,3 +93,19 @@
   from that tree and record SHA-256; (2) update A01/A13 in the acceptance matrix; (3) remaining gaps listed in RELEASE_READINESS.md.
 - Local-only artifacts: `dist/Ramosus.app` (engine .38, ad-hoc signed), `dist/Ramosus-dev-arm64.zip` (sha256 ae64d461…b1c1 — built
   before Spaces; stale), vendor trees under `ungoogled-chromium-mac/` and `/Volumes/Development/ramosus-verify/`.
+
+## Checkpoint 3 — 2026-11-15 (owner decisions: bundle id, Apple Developer)
+
+- Owner decisions: app `Ramosus`; canonical bundle id **`com.wovol.ramosus`** (domain `wovol.com`); Apple Developer Program (individual) enrolled;
+  distribution outside the Mac App Store (Developer ID, e.g. GitHub Releases). Repo stays `WhiteStoneTak/ramosus`.
+- Done (commit `62691b3` + follow-up): `mac/tools/rebrand.py` now sets `MAC_BUNDLE_ID=com.wovol.ramosus` (helpers/framework ids derive from it; it also
+  upgrades trees that carry the provisional id, idempotent) and applied to the in-progress root78 tree; `mac/release/{sign,verify,notarize,make-dmg}.sh`,
+  `mac/release/entitlements/`, `docs/ramosus/RELEASE_PROCESS.md`. Profile dir and Keychain item are keyed by product name "Ramosus" → no profile migration
+  needed (documented). Verified locally: ad-hoc + Hardened Runtime signing of all nested bundles passes `codesign --verify --deep --strict`;
+  `verify.sh` correctly FAILS the old-id `dist/Ramosus.app`; `notarize.sh` refuses non-Developer-ID apps; DMG/ZIP/SHA-256 produced from a scratch copy.
+- **Blocker (owner):** no `Developer ID Application` identity in the Keychain (only "Apple Development"); notarytool keychain profile not created.
+  Tools present: Xcode 27.2, `notarytool`, `stapler`. Nothing was submitted or uploaded.
+- Not yet done: root78 build still compiling (note: it was started with the old id; BRANDING was changed mid-build, so plists regenerate — verify the
+  final bundle ids with `mac/release/verify.sh`). `dist/Ramosus.app` is stale (old engine, old id, pre-Spaces).
+- Next: when root78 links → `RAMOSUS_APP=<root78>/build/src/out/Default/Ramosus.app mac/tests/e2e/run.py` (test_core asserts the new id) →
+  package with `RAMOSUS_VENDOR_ROOT` source path → `verify.sh` → update A01/A12/A13 → remaining gaps (drag/drop, nested folders, history UI, flake).

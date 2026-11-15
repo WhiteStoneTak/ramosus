@@ -28,6 +28,7 @@
 | A11 | Import synthetic Arc-compatible export safely | Preview, parse, import, duplicate and invalid fixtures | NOT RUN |
 | A12 | Independent Ramosus bundle/profile identity | Info.plist, Dock/About screenshot, coexistence test | PARTIAL — Info.plist: name/display name/executable `Ramosus`, id `com.wovol.ramosus`; helpers named `Ramosus Helper*`; default profile dir `~/Library/Application Support/Ramosus` (observed, then removed); window title "… - Ramosus"; original icon built. A Mori/Chromium app on this Mac was not touched. **Dock/Finder/About screenshots and coexistence with a running Mori not done**; the new-tab page still draws Mori's tree mark |
 | A13 | Local package `Ramosus.app` with codesign checks | Output path, codesign verify, checksum, binary arch | PARTIAL — `dist/Ramosus.app` (560 MB) built by `mac/package.sh`: `codesign --verify --deep --strict` OK, arm64, ad-hoc signed (not notarized). Final candidate checksum to be recorded after the last build |
+| A16 | Developer ID signing + Hardened Runtime + notarization pipeline | `mac/release/*.sh`, verify output | PARTIAL — scripts written and exercised with ad-hoc+runtime signing on a scratch copy (all nested bundles pass `codesign --verify --deep --strict`); **BLOCKED (owner): no Developer ID Application identity installed, notarytool profile absent; nothing notarized** |
 | A14 | License notices preserved | LICENSE + notices + package audit | NOT RUN |
 | A15 | No test data/user data leakage | Source/logs/bundle scan and test-only profiles | NOT RUN |
 
