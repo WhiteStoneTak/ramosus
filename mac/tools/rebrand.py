@@ -14,7 +14,7 @@ from pathlib import Path
 
 src = Path(sys.argv[1])
 NAME = "Ramosus"
-BUNDLE_ID = "io.github.whitestonetak.ramosus"
+BUNDLE_ID = "com.wovol.ramosus"
 word = re.compile(r"\bMori\b")
 
 

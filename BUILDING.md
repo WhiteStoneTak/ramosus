@@ -198,7 +198,7 @@ ungoogled-chromium-macos has no Chromium 157 wrapper yet, so `mac/fetch.sh` pair
 (`ungoogled-chromium-mac/`, pins in `mac/vendor.json`) with the 157.0.8103.38-1 core, drops the wrapper patches that
 are obsolete with Chromium's own clang/Rust toolchain, and applies `mac/patches/series.in` (curated wrapper patches plus
 `ramosus-0001-chromium-157-port.patch`). Product identity is applied by `mac/tools/rebrand.py`
-(`Ramosus.app`, id `io.github.whitestonetak.ramosus`, profile `~/Library/Application Support/Ramosus`).
+(`Ramosus.app`, id `com.wovol.ramosus`, profile `~/Library/Application Support/Ramosus`).
 
 Host prerequisites: Apple Silicon, Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`), and
 Homebrew `go typescript clang-format esbuild ninja node librsvg` (`typescript` must equal Chromium's pinned 7.0.2).

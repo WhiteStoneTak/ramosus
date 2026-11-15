@@ -35,7 +35,7 @@ def test_bundle_identity(ctx):
                               capture_output=True, text=True).stdout.strip()
     assert key("CFBundleName") == "Ramosus"
     assert key("CFBundleDisplayName") == "Ramosus"
-    assert key("CFBundleIdentifier") == "io.github.whitestonetak.ramosus"
+    assert key("CFBundleIdentifier") == "com.wovol.ramosus"
     assert key("CFBundleExecutable") == "Ramosus"
     assert "mori" not in key("CFBundleIdentifier").lower()
 

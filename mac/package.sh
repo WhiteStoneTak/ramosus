@@ -23,5 +23,7 @@ done
 /usr/bin/codesign --force --sign - --preserve-metadata=entitlements,flags,runtime \
     "${_destination}/Contents/Frameworks/Ramosus Framework.framework"
 "${_mac}/brand-app.sh" "${_destination}"
+# Release signing (Hardened Runtime + entitlements) when an identity is given; see docs/ramosus/RELEASE_PROCESS.md.
+if [ -n "${RAMOSUS_SIGN_IDENTITY:-}" ]; then "${_mac}/release/sign.sh" "${_destination}"; fi
 /usr/bin/codesign --verify --deep --strict "${_destination}"
 echo "Packaged ${_destination}"
