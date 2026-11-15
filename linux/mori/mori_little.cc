@@ -86,7 +86,7 @@ class Settings {
     auto& settings = (*all)[path];
     if (!settings) {
       settings =
-          std::make_unique<Settings>(path.AppendASCII("Mori Settings.json"));
+          std::make_unique<Settings>(path.AppendASCII("Ramosus Settings.json"));
     }
     return settings.get();
   }
@@ -304,20 +304,20 @@ class LittleHeader : public views::View,
     address_->SetFocusBehavior(FocusBehavior::ALWAYS);
     open_ = AddChildView(std::make_unique<views::LabelButton>(
         base::BindRepeating(&LittleHeader::Promote, base::Unretained(this)),
-        u"Open in Mori"));
+        u"Open in Ramosus"));
     open_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
     open_->SetFocusBehavior(FocusBehavior::ALWAYS);
 #if BUILDFLAG(IS_MAC)
-    open_->SetTooltipText(u"Move this page to Mori (⌘O)");
+    open_->SetTooltipText(u"Move this page to Ramosus (⌘O)");
     constexpr int modifier = ui::EF_COMMAND_DOWN;
 #else
-    open_->SetTooltipText(u"Move this page to Mori (Ctrl+O)");
+    open_->SetTooltipText(u"Move this page to Ramosus (Ctrl+O)");
     constexpr int modifier = ui::EF_CONTROL_DOWN;
 #endif
     choose_ = AddChildView(std::make_unique<LittleIconButton>(
         base::BindRepeating(&LittleHeader::ChooseWindow,
                             base::Unretained(this)),
-        "chevron-down", u"Choose a Mori window"));
+        "chevron-down", u"Choose a Ramosus window"));
     AddAccelerator(ui::Accelerator(ui::VKEY_O, modifier));
     AddAccelerator(ui::Accelerator(ui::VKEY_O, modifier | ui::EF_ALT_DOWN));
     browser_->GetTabStripModel()->AddObserver(this);
@@ -448,15 +448,15 @@ class LittleHeader : public views::View,
                 return true;
               targets_.push_back(b->GetWeakPtr());
               auto* contents = b->GetTabStripModel()->GetActiveWebContents();
-              std::u16string title = contents ? contents->GetTitle() : u"Mori";
+              std::u16string title = contents ? contents->GetTitle() : u"Ramosus";
               menu_.AddItem(static_cast<int>(targets_.size()),
-                            title.empty() ? u"Mori" : title);
+                            title.empty() ? u"Ramosus" : title);
               return true;
             },
             BrowserCollection::Order::kActivation);
     if (!targets_.empty())
       menu_.AddSeparator(ui::NORMAL_SEPARATOR);
-    menu_.AddItem(0, u"New Mori Window");
+    menu_.AddItem(0, u"New Ramosus Window");
     runner_ = std::make_unique<views::MenuRunner>(
         &menu_, views::MenuRunner::HAS_MNEMONICS);
     runner_->RunMenuAt(GetWidget(), nullptr, choose_->GetBoundsInScreen(),

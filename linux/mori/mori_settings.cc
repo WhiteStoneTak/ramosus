@@ -138,7 +138,7 @@ constexpr CategoryInfo kCategories[] = {
     {Category::kPasswords, u"Passwords", "key-round"},
     {Category::kAssistant, u"Assistant", "sparkles"},
     {Category::kImport, u"Import", "import"},
-    {Category::kAbout, u"About Mori", "info"},
+    {Category::kAbout, u"About Ramosus", "info"},
 };
 
 // Mori's ARCHIVE_OPTIONS (hours).
@@ -836,7 +836,7 @@ class SettingsSheet : public views::View {
     status->SetBetweenChildSpacing(12);
     auto* status_label = status->AddChildView(std::make_unique<ThemedLabel>(
         default_browser_ == shell_integration::IS_DEFAULT
-            ? u"Mori is your default browser."
+            ? u"Ramosus is your default browser."
             : default_browser_ == shell_integration::NOT_DEFAULT ||
                       default_browser_ == shell_integration::OTHER_MODE_IS_DEFAULT
                   ? u"Another browser opens links from other apps."
@@ -856,7 +856,7 @@ class SettingsSheet : public views::View {
                default_browser_ != shell_integration::IS_DEFAULT) {
       Hint(browser_card,
            u"Confirm the change in your system's dialog if prompted. "
-           u"If Mori is not selected, try again or choose Mori in your system's "
+           u"If Ramosus is not selected, try again or choose Ramosus in your system's "
            u"default browser settings.");
     }
 
@@ -866,13 +866,13 @@ class SettingsSheet : public views::View {
       SetLinksOpenInLittle(p, little);
     };
     Field(links, u"Open links in",
-          Choice({{u"Little Mori",
+          Choice({{u"Little Ramosus",
                    base::BindRepeating(set_little, profile(), true)},
                   {u"A new tab",
                    base::BindRepeating(set_little, profile(), false)}},
                  little ? 0 : 1));
     Hint(links, little ? u"A link from another app opens in a small window; "
-                         u"“Open in Mori” keeps it as a tab."
+                         u"“Open in Ramosus” keeps it as a tab."
                        : u"A link from another app opens as a tab in the "
                          u"window you used last.");
   }
@@ -1131,7 +1131,7 @@ class SettingsSheet : public views::View {
     Field(tracking, u"Secure connections",
           Toggle(prefs()->GetBoolean(prefs::kHttpsOnlyModeEnabled),
                  BoolPref(prefs::kHttpsOnlyModeEnabled)));
-    Hint(tracking, u"Pages load over HTTPS, and Mori asks before opening a "
+    Hint(tracking, u"Pages load over HTTPS, and Ramosus asks before opening a "
                    u"site that doesn't support it.");
 
     Card* clear = Section(column, u"Clear browsing data");
@@ -1152,7 +1152,7 @@ class SettingsSheet : public views::View {
           Toggle(prefs()->GetBoolean(
                      password_manager::prefs::kCredentialsEnableService),
                  BoolPref(password_manager::prefs::kCredentialsEnableService)));
-    Hint(passwords, u"Mori offers to save the passwords you type, and fills "
+    Hint(passwords, u"Ramosus offers to save the passwords you type, and fills "
                     u"them in next time.");
     passwords->AddChildView(Buttons([&] {
       std::vector<std::unique_ptr<views::View>> buttons;
@@ -1456,18 +1456,18 @@ class SettingsSheet : public views::View {
           canvas->DrawImageInt(
               gfx::CreateVectorIcon(LucideIcon("trees"), 28, Primary(b)), 0, 0);
         }),
-        u"Mori"));
+        u"Ramosus"));
     auto* text = row->AddChildView(std::make_unique<views::BoxLayoutView>());
     text->SetOrientation(views::BoxLayout::Orientation::kVertical);
     text->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kStart);
     text->AddChildView(std::make_unique<ThemedLabel>(
-        u"Mori", false, gfx::Font::Weight::SEMIBOLD));
+        u"Ramosus", false, gfx::Font::Weight::SEMIBOLD));
     text->AddChildView(std::make_unique<ThemedLabel>(
         u"Built on Chromium " +
             base::UTF8ToUTF16(std::string(version_info::GetVersionNumber())), true));
 
     Card* more = Section(column, u"More settings");
-    Hint(more, u"Everything Mori doesn't show here: languages, downloads, "
+    Hint(more, u"Everything Ramosus doesn't show here: languages, downloads, "
                u"accessibility, system and more.");
     more->AddChildView(Buttons([&] {
       std::vector<std::unique_ptr<views::View>> buttons;

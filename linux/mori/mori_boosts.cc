@@ -95,7 +95,7 @@ class BoostStore {
     auto& store = (*stores)[path];
     if (!store) {
       store = std::make_unique<BoostStore>(
-          path.AppendASCII("Mori Boosts.json"));
+          path.AppendASCII("Ramosus Boosts.json"));
     }
     return store.get();
   }

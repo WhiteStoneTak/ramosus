@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Ramosus</title>
+  <!-- Original Ramosus mark: a branching stem (ramosus = branched). Flat colors, no gradients. -->
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="#15231F"/>
+  <g fill="none" stroke="#F1EEE4" stroke-width="58" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M512 790 V 560"/>
+    <path d="M512 560 C 512 470 392 470 332 372"/>
+    <path d="M512 560 C 512 470 632 470 692 372"/>
+  </g>
+  <g>
+    <circle cx="332" cy="340" r="50" fill="#F1EEE4"/>
+    <circle cx="692" cy="340" r="50" fill="#E5A93D"/>
+  </g>
+</svg>

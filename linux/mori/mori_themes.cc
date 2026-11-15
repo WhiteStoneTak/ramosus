@@ -88,7 +88,7 @@ class ThemeStore {
 
   explicit ThemeStore(const base::FilePath& profile_path)
       : profile_path_(profile_path),
-        file_(profile_path.AppendASCII("Mori Theme.json"),
+        file_(profile_path.AppendASCII("Ramosus Theme.json"),
               base::BindOnce(&ThemeStore::OnLoaded, base::Unretained(this))) {}
 
   ThemeColors Get() const { return colors_; }

@@ -3,12 +3,12 @@
 # sign-in origins. Uses Mori's existing profile and installed extension.
 set -euo pipefail
 prototype_repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-prototype_app="${prototype_repo}/dist/passkey-prototype/Mori.app"
+prototype_app="${prototype_repo}/dist/passkey-prototype/Ramosus.app"
 if [[ ! -d "${prototype_app}" ]]; then
-    echo "Build Chromium, then run: mac/package.sh dist/passkey-prototype/Mori.app" >&2
+    echo "Build Ramosus, then run: mac/package.sh dist/passkey-prototype/Ramosus.app" >&2
     exit 1
 fi
-if pgrep -f '/Mori\.app/Contents/MacOS/Chromium([[:space:]]|$)' >/dev/null; then
+if pgrep -f '/Mori\.app/Contents/MacOS/Ramosus([[:space:]]|$)' >/dev/null; then
     echo "Quit Mori first so the new executable and passkey startup setting take effect." >&2
     exit 1
 fi

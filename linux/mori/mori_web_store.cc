@@ -36,12 +36,12 @@ constexpr char16_t kScript[] = uR"js(
       const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
       for (let node; (node = walker.nextNode());) {
         if (node.data.includes('Chrome')) {
-          node.data = node.data.replace(word, 'Mori');
+          node.data = node.data.replace(word, 'Ramosus');
         }
       }
       const label = button.getAttribute('aria-label');
       if (label && label.includes('Chrome')) {
-        button.setAttribute('aria-label', label.replace(word, 'Mori'));
+        button.setAttribute('aria-label', label.replace(word, 'Ramosus'));
       }
     }
   };

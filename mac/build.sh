@@ -6,7 +6,7 @@
 # library gets Rust's allocator shim, and the others fail to link
 # (undefined __rust_alloc).
 #
-#   JOBS=10 mac/build.sh        # build `chrome` (out/Default/Chromium.app)
+#   JOBS=10 mac/build.sh        # build `chrome` (out/Default/Ramosus.app)
 #   mac/build.sh --setup-only   # Mori's patches and gn gen, no compile
 set -euo pipefail
 _mori="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,7 +30,7 @@ apply_mori_patches() {
     # of the applied set is recorded; a changed set needs a fresh mac/fetch.sh tree.
     local marker="${_root}/build/mori-patches.sha256"
     local want
-    want="$(cat "${_mori}"/linux/patches/*.patch | shasum -a 256 | cut -d' ' -f1)"
+    want="$(cat "${_mori}"/linux/patches/*.patch "${_mori}/mac/tools/rebrand.py" | shasum -a 256 | cut -d' ' -f1)"
     if [ -f "${marker}" ]; then
         if [ "$(cat "${marker}")" = "${want}" ]; then
             return
@@ -44,6 +44,8 @@ apply_mori_patches() {
         [ -e "${p}" ] || continue
         patch -d "${_src}" -p1 -N -s --no-backup-if-mismatch < "${p}"
     done
+    # Ramosus identity (names, profile directory, bundle id) on top of Mori's.
+    python3 "${_mori}/mac/tools/rebrand.py" "${_src}"
     echo "${want}" > "${marker}"
 }
 
@@ -96,5 +98,5 @@ fi
 
 # -l keeps ninja from starting jobs while the Mac is already busy.
 nice -n 10 ninja -C out/Default -j "${JOBS}" -l "${JOBS}" chrome
-"${_mori}/mac/brand-app.sh" "${_out}/Chromium.app"
+"${_mori}/mac/brand-app.sh" "${_out}/Ramosus.app"
 echo "BUILD DONE"

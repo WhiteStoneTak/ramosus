@@ -139,7 +139,7 @@ def test_two_devices_sync_boosts_theme_and_bookmarks(b):
                  "enabled": True}
         _configure(b, server, key, {
             "Mori Boosts.json": [boost],
-            "Mori Theme.json": {"colors": ["#1F9488", "#2F78A8"]},
+            "Ramosus Theme.json": {"colors": ["#1F9488", "#2F78A8"]},
         })
         page = b.fixture.page("synced", "33cc33")
         b.start(page)
@@ -165,7 +165,7 @@ def test_two_devices_sync_boosts_theme_and_bookmarks(b):
                         or []] == ["sync.test"], 30, "the boost did not reach device B")
         got = next(x for x in _read_json(peer.default_profile / "Mori Boosts.json"))
         assert got["css"] == boost["css"] and got["zapped"] == [".ad"], got
-        expect(lambda: (_read_json(peer.default_profile / "Mori Theme.json") or {}).get("colors")
+        expect(lambda: (_read_json(peer.default_profile / "Ramosus Theme.json") or {}).get("colors")
                == ["#1F9488", "#2F78A8"], 30, "the theme did not reach device B")
 
         # Live: a bookmark made on B shows up on A while both run, and so does its removal.

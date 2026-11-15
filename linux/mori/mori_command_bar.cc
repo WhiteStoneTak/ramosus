@@ -686,7 +686,7 @@ class CommandBar : public views::View,
       match.destination_url = internal_url;
       match.contents = std::u16string(field_->GetText());
       match.description = internal_url.host() == "settings"
-                              ? u"Mori Settings"
+                              ? u"Ramosus Settings"
                               : base::UTF8ToUTF16(internal_url.host());
       match.transition = ui::PAGE_TRANSITION_TYPED;
       matches_.push_back(std::move(match));

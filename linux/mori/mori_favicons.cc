@@ -30,7 +30,7 @@ namespace {
 constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
     net::DefineNetworkTrafficAnnotation("mori_unloaded_tab_favicon", R"(
       semantics {
-        sender: "Mori"
+        sender: "Ramosus"
         description:
           "Fetches the favicon of a tab that hasn't loaded yet (one imported "
           "from another browser), so the sidebar can show it."

@@ -61,7 +61,7 @@ void BuildAppMenu(ui::SimpleMenuModel* model, BrowserWindowInterface* browser) {
   model->AddItemWithIcon(IDC_OPTIONS, u"Settings", Icon("settings"));
   // macOS quits from its application menu.
   if (browser_defaults::kShowExitMenuItem) {
-    model->AddItemWithIcon(IDC_EXIT, u"Quit Mori", Icon("log-out"));
+    model->AddItemWithIcon(IDC_EXIT, u"Quit Ramosus", Icon("log-out"));
   }
 }
 

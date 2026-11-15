@@ -37,7 +37,7 @@
 namespace mori {
 namespace {
 
-constexpr char kStateFile[] = "Mori Sync.json";
+constexpr char kStateFile[] = "Ramosus Sync.json";
 // Records per request, both ways.
 constexpr int kBatch = 500;
 // How long the server may hold a request open waiting for changes.
@@ -51,9 +51,9 @@ constexpr size_t kMaxResponse = 64 * 1024 * 1024;
 constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
     net::DefineNetworkTrafficAnnotation("mori_sync", R"(
       semantics {
-        sender: "Mori Sync"
+        sender: "Ramosus Sync"
         description:
-          "Keeps bookmarks, boosts, the theme and Mori settings the same on "
+          "Keeps bookmarks, boosts, the theme and Ramosus settings the same on "
           "the user's devices, through a sync server the user runs on their "
           "own Tailscale network."
         trigger:
@@ -74,7 +74,7 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
 const void* const kServiceKey = &kServiceKey;
 
 std::u16string Unreachable(const GURL& server) {
-  return u"Mori can't reach " + base::UTF8ToUTF16(server.host()) +
+  return u"Ramosus can't reach " + base::UTF8ToUTF16(server.host()) +
          u". Is Tailscale on here, and is mori-sync running?";
 }
 
@@ -347,7 +347,7 @@ class SyncService : public base::SupportsUserData::Data,
     std::string ciphertext;
     if (!encrypted || !base::Base64Decode(*encrypted, &ciphertext)) {
       loaded_ = true;
-      Fail(u"Mori lost this device's sync key. Turn sync off, then join "
+      Fail(u"Ramosus lost this device's sync key. Turn sync off, then join "
            u"again with the key from another device.");
       return;
     }
@@ -366,7 +366,7 @@ class SyncService : public base::SupportsUserData::Data,
       key = sync::ParseSyncKey(plain);
     }
     if (!key) {
-      Fail(u"Mori can't unlock this device's sync key (the system keyring "
+      Fail(u"Ramosus can't unlock this device's sync key (the system keyring "
            u"changed?). Turn sync off, then join again.");
       return;
     }
@@ -855,7 +855,7 @@ class SyncService : public base::SupportsUserData::Data,
   }
 
   void Fail(const std::u16string& error) {
-    LOG(WARNING) << "Mori Sync: " << error;
+    LOG(WARNING) << "Ramosus Sync: " << error;
     status_.error = error;
     SetState(SyncStatus::State::kError);
   }

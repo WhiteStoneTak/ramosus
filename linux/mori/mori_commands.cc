@@ -114,7 +114,7 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
                },
                browser));
   } else {
-    action(u"Open Links from Other Apps in Little Mori",
+    action(u"Open Links from Other Apps in Little Ramosus",
            u"little mori external default setting", "app-window",
            base::BindRepeating(
                [](BrowserWindowInterface* b) {
@@ -137,7 +137,7 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
   command(u"Settings", u"preferences options", "settings", IDC_OPTIONS);
   // Commands rank above search and Enter runs the first row, so anything that
   // matches on a prefix or a common word would turn a search into a quit.
-  command(u"Quit Mori", u"quit, quit mori, exit mori", "log-out", IDC_EXIT);
+  command(u"Quit Ramosus", u"quit, quit mori, exit mori", "log-out", IDC_EXIT);
   out.back().whole_query_only = true;
   command(u"History & Bookmarks", u"library archive", "library",
           IDC_SHOW_HISTORY);

@@ -282,7 +282,7 @@ class AssistantSession : public CodexServer::Delegate {
       server_->Respond(id, base::Value(base::DictValue().Set("action",
                                                             "decline")));
     } else {
-      server_->RespondError(id, -32601, "Mori does not support " + method + ".");
+      server_->RespondError(id, -32601, "Ramosus does not support " + method + ".");
     }
   }
 
@@ -305,7 +305,7 @@ class AssistantSession : public CodexServer::Delegate {
 
   // Where the app server runs (and the only place its sandbox may write).
   base::FilePath WorkingDir() {
-    return browser_->GetProfile()->GetPath().AppendASCII("Mori Assistant");
+    return browser_->GetProfile()->GetPath().AppendASCII("Ramosus Assistant");
   }
 
   void EnsureConnected(uint64_t generation) {
@@ -322,7 +322,7 @@ class AssistantSession : public CodexServer::Delegate {
         "initialize",
         base::DictValue()
             .Set("clientInfo",
-                 base::DictValue().Set("name", "Mori").Set("version", "3"))
+                 base::DictValue().Set("name", "Ramosus").Set("version", "3"))
             .Set("capabilities", base::DictValue()
                                      .Set("experimentalApi", true)
                                      .Set("requestAttestation", false)),
@@ -382,7 +382,7 @@ class AssistantSession : public CodexServer::Delegate {
         tools_unsupported_ = true;
         messages_.push_back(
             {Role::kTool,
-             "This Codex version doesn't support Mori's browser tools, so "
+             "This Codex version doesn't support Ramosus's browser tools, so "
              "the assistant can't see or use your tabs. Update Codex to "
              "enable them."});
         Changed();

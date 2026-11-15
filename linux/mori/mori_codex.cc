@@ -221,7 +221,7 @@ class CodexServer::Io : public base::RefCountedThreadSafe<CodexServer::Io> {
     std::optional<base::FilePath> codex = FindCodex();
     if (!codex) {
       Closed(
-          "Mori couldn't find Codex. Install the Codex CLI (npm install -g "
+          "Ramosus couldn't find Codex. Install the Codex CLI (npm install -g "
           "@openai/codex) and sign in with `codex login`.");
       return;
     }
