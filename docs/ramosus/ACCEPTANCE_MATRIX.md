@@ -14,10 +14,10 @@
 
 | ID | Requirement | Test evidence required | Status |
 | --- | --- | --- | --- |
-| A00 | Source, wrapper, core and Chromium 157 version pins match | File hash and version guard output | NOT RUN |
+| A00 | Source, wrapper, core and Chromium 157 version pins match | File hash and version guard output | PASS — `check_chromium_version.py` printed `Chromium baseline verified: 157.0.8103.38` (core `de09e0c`, source `chrome/VERSION` 157.0.8103.38; 2026-11-15). Wrapper is 156 + hand-ported delta (see AGENT_STATE) |
 | A01 | Clean, repeatable macOS arm64 build | Command log; compiler exit 0; path and hashes | NOT RUN |
-| A02 | Isolated-profile launch and sandbox intact | App process and flags; page load screenshot | NOT RUN |
-| A03 | Navigate, address bar/search, back/forward/reload | Playwright CLI or documented local host walkthrough | NOT RUN |
+| A02 | Isolated-profile launch and sandbox intact | App process and flags; page load screenshot | PASS (dev build) — launched with `--user-data-dir=<scratch>`; CDP `/json/version` = `Chrome/157.0.8103.38`; our helper processes (gpu, 4 renderer, 2 utility, network/service sandbox types) carry no `--no-sandbox`/`--disable-gpu-sandbox`; localhost page rendered, `docs/ramosus/evidence/m1-smoke-localhost.png`. Sandbox *effectiveness* not separately tested. Binary arm64 Mach-O; framework sha256 `b7c84b26…1e7` |
+| A03 | Navigate, address bar/search, back/forward/reload | Playwright CLI or documented local host walkthrough | PARTIAL — navigation to `http://127.0.0.1` via CDP `Page.navigate` committed (title read back). Address bar typing, search, back/forward/reload not yet tested |
 | A04 | New/switch/close/reopen tab and new window | UI automation and state assertions | NOT RUN |
 | A05 | Spaces create/rename/switch and survive relaunch | Test with test profile and before/after states | NOT RUN |
 | A06 | Pinned/favorite unload vs explicit remove | Focused regression test and restart | NOT RUN |

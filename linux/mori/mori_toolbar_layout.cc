@@ -442,7 +442,7 @@ class MoriToolbarController : public views::View,
     views::View::ConvertPointFromWidget(address, &point);
     return address->GetLocalBounds().Contains(point);
 #else
-    const display::Screen* screen = display::Screen::Get();
+    display::Screen* screen = display::Screen::Get();
     return screen && address->GetBoundsInScreen().Contains(
                          screen->GetCursorScreenPoint());
 #endif
