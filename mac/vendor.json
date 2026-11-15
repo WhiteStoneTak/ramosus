@@ -1,0 +1,11 @@
+{
+  "_comment": "Pins for the macOS build path. upstream has no Chromium 157 macOS wrapper yet, so the 156 wrapper is adapted by mac/prepare-vendor.sh using mac/wrapper-overlay/.",
+  "wrapper_repo": "https://github.com/ungoogled-software/ungoogled-chromium-macos.git",
+  "wrapper_tag": "156.0.8078.79-1.1",
+  "wrapper_commit": "31f01756a43d55b2c4211e73ca329bfab4ebfcb2",
+  "core_repo": "https://github.com/ungoogled-software/ungoogled-chromium.git",
+  "core_tag": "157.0.8103.38-1",
+  "core_commit": "de09e0c70c6bc1ac83d4ecdfd0e82c7e250c9a3c",
+  "chromium_version": "157.0.8103.38",
+  "newer_upstream_core_tags_seen": ["157.0.8103.50-1", "157.0.8103.78-1"]
+}
