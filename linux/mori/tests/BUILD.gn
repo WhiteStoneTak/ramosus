@@ -6,6 +6,7 @@ group("all") {
     "//:gn_all",
     ":mori_import_tests",
     ":mori_passkey_tests",
+    ":mori_spaces_tests",
     ":mori_sync_tests",
   ]
 }
@@ -36,6 +37,15 @@ executable("mori_sync_tests") {
     "//components/base32",
     "//crypto",
     "//net",
+    "//url",
+  ]
+}
+
+executable("mori_spaces_tests") {
+  testonly = true
+  sources = [ "mori_spaces_test.cc" ]
+  deps = [
+    "//base",
     "//url",
   ]
 }

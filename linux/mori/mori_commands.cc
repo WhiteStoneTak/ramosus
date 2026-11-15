@@ -17,6 +17,7 @@
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_import.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
+#include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
 #include "components/tabs/public/tab_interface.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -102,6 +103,35 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
           kCommandPeekClipboard);
   command(u"Capture", u"screenshot snip image area", "camera",
           IDC_SHARING_HUB_SCREENSHOT);
+  // Spaces (Arc's workspaces).
+  {
+    const std::vector<SpaceInfo> all_spaces = ListSpaces(browser->GetProfile());
+    action(u"New Space", u"create workspace", "plus",
+           base::BindRepeating(&PromptNewSpace, browser));
+    if (all_spaces.size() > 1) {
+      command(u"Next Space", u"switch workspace", "arrow-right",
+              kCommandNextSpace);
+      command(u"Previous Space", u"switch workspace back", "arrow-left",
+              kCommandPreviousSpace);
+    }
+    for (const SpaceInfo& space : all_spaces) {
+      if (!space.active) {
+        action(u"Switch to " + space.name + u" Space", u"space workspace go",
+               "layers", base::BindRepeating(&SwitchSpace, browser, space.id));
+      } else {
+        action(u"Rename Space " + space.name, u"workspace name", "pencil",
+               base::BindRepeating(&PromptRenameSpace, browser, space.id));
+        if (all_spaces.size() > 1) {
+          action(u"Delete Space " + space.name, u"workspace remove", "trash",
+                 base::BindRepeating(&PromptDeleteSpace, browser, space.id));
+        }
+      }
+    }
+    if (CanUndoDeleteSpace(browser->GetProfile())) {
+      action(u"Undo Delete Space", u"restore workspace", "rotate-ccw",
+             base::BindRepeating(&UndoDeleteSpace, browser));
+    }
+  }
   command(u"Toggle Sidebar", u"hide show compact mode zen", "panel-left",
           IDC_TOGGLE_VERTICAL_TABS);
   // Mori's setting for links from other apps.

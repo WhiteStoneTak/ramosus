@@ -32,6 +32,7 @@
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_new_tab.h"
 #include "chrome/browser/ui/views/mori/mori_sidebar.h"
+#include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_sync.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
@@ -214,8 +215,7 @@ class MoriTabListHeader : public views::View, public TabStripModelObserver {
 BEGIN_METADATA(MoriTabListHeader)
 END_METADATA
 
-class SidebarBar : public views::View,
-                   public tab_groups::TabGroupSyncService::Observer {
+class SidebarBar : public views::View {
   METADATA_HEADER(SidebarBar, views::View)
 
  public:
@@ -249,6 +249,11 @@ class SidebarBar : public views::View,
     assistant->SetTooltipText(u"Assistant (Ctrl+Shift+K)");
 #endif
     AddChildView(std::move(assistant));
+    // Ramosus: the Spaces, to the right of the buttons.
+    auto* layout = static_cast<views::BoxLayout*>(GetLayoutManager());
+    auto* spacer = AddChildView(std::make_unique<views::View>());
+    layout->SetFlexForView(spacer, 1);
+    AddChildView(CreateSpaceSwitcher(browser_));
 
     archive_timer_.Start(FROM_HERE, kArchiveCheckInterval, this,
                          &SidebarBar::ArchiveIdleTabs);
@@ -265,34 +270,8 @@ class SidebarBar : public views::View,
     // A new theme washes over the chrome.
     theme_subscription_ = AddThemeObserver(
         browser_, base::BindRepeating(&RepaintThemeWash, browser_.get()));
-    // Mori kept its spaces in tab groups; they come out of them once, after
-    // the saved-tab-groups service has connected the restored groups to
-    // their saved copies (it CHECKs that they're still there).
-    if (auto* service = tab_groups::TabGroupSyncServiceFactory::GetForProfile(
-            browser_->GetProfile())) {
-      sync_observation_.Observe(service);
-    } else {
-      OnInitialized();
-    }
     UpdateVisibility();
   }
-
-  // tab_groups::TabGroupSyncService::Observer:
-  void OnInitialized() override {
-    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE,
-        base::BindOnce(
-            [](base::WeakPtr<SidebarBar> bar) {
-              if (bar) {
-                WhenMoriSettingsLoaded(
-                    bar->browser_->GetProfile(),
-                    base::BindOnce(&SidebarBar::UngroupSpaces,
-                                   bar->weak_factory_.GetWeakPtr()));
-              }
-            },
-            weak_factory_.GetWeakPtr()));
-  }
-  void OnWillBeDestroyed() override { sync_observation_.Reset(); }
 
   void AddedToWidget() override {
     views::View::AddedToWidget();
@@ -341,28 +320,6 @@ class SidebarBar : public views::View,
     SetVisible(!state || !state->IsCollapsed());
   }
 
-  // Tabs Mori kept in spaces (tab groups) join the one list of tabs. Only
-  // once: groups made later (by an extension) stay.
-  void UngroupSpaces() {
-    Profile* profile = browser_->GetProfile();
-    if (SpacesUngrouped(profile)) {
-      return;
-    }
-    TabStripModel* model = browser_->GetTabStripModel();
-    if (model->SupportsTabGroups()) {
-      std::vector<int> grouped;
-      for (int i = 0; i < model->count(); ++i) {
-        if (model->GetTabAtIndex(i)->GetGroup().has_value()) {
-          grouped.push_back(i);
-        }
-      }
-      if (!grouped.empty()) {
-        model->RemoveFromGroup(grouped);
-      }
-    }
-    SetSpacesUngrouped(profile);
-  }
-
   // Arc's auto-archive (Mori's default of 24 hours): tabs nobody looked
   // at for a day close. Favorites, folder tabs, sound and the active tab stay; closed
   // tabs stay in History and Reopen Closed Tab.
@@ -398,9 +355,6 @@ class SidebarBar : public views::View,
   base::RepeatingTimer archive_timer_;
   base::CallbackListSubscription theme_subscription_;
   base::CallbackListSubscription collapse_subscription_;
-  base::ScopedObservation<tab_groups::TabGroupSyncService,
-                          tab_groups::TabGroupSyncService::Observer>
-      sync_observation_{this};
   base::WeakPtrFactory<SidebarBar> weak_factory_{this};
 };
 

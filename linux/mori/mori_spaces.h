@@ -1,0 +1,63 @@
+// Spaces (Arc's workspaces): named sets of tabs and folders, one shown at a
+// time. The tabs of the active Space are live in the window; the others keep a
+// snapshot that is restored, unloaded, when the Space is shown. Favorites
+// (pinned tabs) belong to every Space. Kept in "Ramosus Spaces.json".
+//
+// The window that switches saves its tabs as the Space it leaves, so with two
+// windows on one profile the last switch wins; see docs/ramosus/FEATURE_GAP_AUDIT.md.
+
+#ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_SPACES_H_
+#define CHROME_BROWSER_UI_VIEWS_MORI_MORI_SPACES_H_
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "base/callback_list.h"
+#include "base/functional/callback.h"
+
+class BrowserWindowInterface;
+class Profile;
+
+namespace views {
+class View;
+}
+
+namespace mori {
+
+struct SpaceInfo {
+  std::string id;
+  std::u16string name;
+  std::string icon;
+  bool active = false;
+};
+
+// The Spaces in order; empty until the profile's file has been read.
+std::vector<SpaceInfo> ListSpaces(Profile* profile);
+
+// Runs when a Space is made, renamed, removed or switched to.
+base::CallbackListSubscription AddSpacesChangedCallback(
+    Profile* profile,
+    base::RepeatingClosure callback);
+
+// Makes a Space and shows it. An empty name becomes "Space N".
+void NewSpace(BrowserWindowInterface* browser, const std::u16string& name);
+void SwitchSpace(BrowserWindowInterface* browser, const std::string& id);
+// The next (1) or previous (-1) Space, wrapping around.
+void SwitchSpaceBy(BrowserWindowInterface* browser, int delta);
+
+// Ask for a name in a dialog, then make or rename. Cancel changes nothing.
+void PromptNewSpace(BrowserWindowInterface* browser);
+void PromptRenameSpace(BrowserWindowInterface* browser, const std::string& id);
+// Asks first; deleting closes the Space's tabs but can be undone while the
+// browser runs (UndoDeleteSpace). The last Space cannot be deleted.
+void PromptDeleteSpace(BrowserWindowInterface* browser, const std::string& id);
+bool CanUndoDeleteSpace(Profile* profile);
+void UndoDeleteSpace(BrowserWindowInterface* browser);
+
+// The row of Space buttons at the bottom of the sidebar.
+std::unique_ptr<views::View> CreateSpaceSwitcher(BrowserWindowInterface* browser);
+
+}  // namespace mori
+
+#endif  // CHROME_BROWSER_UI_VIEWS_MORI_MORI_SPACES_H_

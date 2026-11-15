@@ -35,3 +35,6 @@ DerivedData/
 
 # A locally built sync server
 sync/server/mori-sync
+
+# macOS e2e helper binaries and runs
+.ramosus-e2e/

@@ -1,0 +1,720 @@
+#include "chrome/browser/ui/views/mori/mori_spaces.h"
+
+#include <algorithm>
+#include <map>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "base/files/file_path.h"
+#include "base/i18n/case_conversion.h"
+#include "base/functional/bind.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/time/time.h"
+#include "base/uuid.h"
+#include "base/values.h"
+#include "cc/paint/paint_flags.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_tabrestore.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/mori/mori_favicons.h"
+#include "chrome/browser/ui/views/mori/mori_folders.h"
+#include "chrome/browser/ui/views/mori/mori_json_file.h"
+#include "chrome/browser/ui/views/mori/mori_spaces_core.h"
+#include "chrome/browser/ui/views/mori/mori_tab_names.h"
+#include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "components/constrained_window/constrained_window_views.h"
+#include "components/sessions/core/serialized_navigation_entry.h"
+#include "components/sessions/core/serialized_user_agent_override.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/web_contents.h"
+#include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/menus/simple_menu_model.h"
+#include "ui/base/mojom/dialog_button.mojom.h"
+#include "ui/base/mojom/menu_source_type.mojom.h"
+#include "ui/base/mojom/ui_base_types.mojom.h"
+#include "ui/base/page_transition_types.h"
+#include "ui/color/color_provider.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/font_list.h"
+#include "ui/gfx/geometry/insets.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/context_menu_controller.h"
+#include "ui/views/controls/button/button.h"
+#include "ui/views/controls/label.h"
+#include "ui/views/controls/menu/menu_runner.h"
+#include "ui/views/controls/textfield/textfield.h"
+#include "ui/views/layout/box_layout.h"
+#include "ui/views/view.h"
+#include "ui/views/widget/widget.h"
+#include "ui/views/window/dialog_delegate.h"
+#include "url/gurl.h"
+
+namespace mori {
+namespace {
+
+constexpr int kChipSize = 24;
+// Buttons shown before the rest go into the "more" menu: the sidebar is narrow.
+constexpr size_t kMaxChips = 4;
+constexpr int kNewSpaceMenuCommand = 9000;
+
+// The profile's Spaces, read from and written to "Ramosus Spaces.json".
+class SpaceStore {
+ public:
+  static SpaceStore* For(Profile* profile) {
+    static base::NoDestructor<
+        std::map<base::FilePath, std::unique_ptr<SpaceStore>>>
+        all;
+    const base::FilePath path = profile->GetOriginalProfile()->GetPath();
+    auto& store = (*all)[path];
+    if (!store) {
+      store = std::make_unique<SpaceStore>(path.AppendASCII("Ramosus Spaces.json"));
+    }
+    return store.get();
+  }
+
+  explicit SpaceStore(base::FilePath path)
+      : file_(std::move(path),
+              base::BindOnce(&SpaceStore::OnLoaded, base::Unretained(this))) {}
+
+  bool loaded() const { return loaded_; }
+  spaces::Store& store() { return store_; }
+  const spaces::Store& store() const { return store_; }
+
+  // After any change to store(): saves it and tells the observers.
+  void Changed() {
+    file_.Write(base::Value(spaces::ToValue(store_)));
+    observers_.Notify();
+  }
+
+  base::CallbackListSubscription AddObserver(base::RepeatingClosure closure) {
+    return observers_.Add(std::move(closure));
+  }
+
+  // The last deleted Space and where it was, for Undo Delete Space.
+  std::optional<std::pair<spaces::Space, size_t>> deleted;
+
+ private:
+  void OnLoaded(std::optional<base::Value> value) {
+    std::optional<spaces::Store> parsed =
+        value ? spaces::FromValue(*value) : std::nullopt;
+    if (parsed) {
+      store_ = std::move(*parsed);
+    } else {
+      // A profile that never used Spaces (or a damaged file: the live tabs are
+      // in the session, so nothing is lost by starting again).
+      store_ = spaces::DefaultStore(
+          base::Uuid::GenerateRandomV4().AsLowercaseString());
+      file_.Write(base::Value(spaces::ToValue(store_)));
+    }
+    loaded_ = true;
+    observers_.Notify();
+  }
+
+  spaces::Store store_;
+  bool loaded_ = false;
+  base::RepeatingClosureList observers_;
+  JsonFile file_;
+};
+
+std::string NewId() {
+  return base::Uuid::GenerateRandomV4().AsLowercaseString();
+}
+
+// The tabs that belong to a Space: everything but favorites.
+std::vector<spaces::SavedTab> Snapshot(TabStripModel* model, int* selected) {
+  std::vector<spaces::SavedTab> out;
+  *selected = -1;
+  for (int i = model->IndexOfFirstNonPinnedTab(); i < model->count(); ++i) {
+    content::WebContents* contents = model->GetWebContentsAt(i);
+    GURL url = contents->GetLastCommittedURL();
+    if (!url.is_valid() || url.is_empty()) {
+      url = contents->GetVisibleURL();
+    }
+    if (!url.is_valid() || url.is_empty()) {
+      continue;
+    }
+    spaces::SavedTab saved;
+    saved.url = url.spec();
+    saved.title = base::UTF16ToUTF8(contents->GetTitle());
+    saved.folder = GetTabFolderData(contents);
+    if (std::optional<std::u16string> name = GetTabName(contents)) {
+      saved.custom_name = base::UTF16ToUTF8(*name);
+    }
+    if (i == model->active_index()) {
+      *selected = static_cast<int>(out.size());
+    }
+    out.push_back(std::move(saved));
+  }
+  return out;
+}
+
+// An unloaded tab at the end of the window, as session restore makes them.
+content::WebContents* RestoreSavedTab(BrowserWindowInterface* browser,
+                                      const spaces::SavedTab& tab) {
+  sessions::SerializedNavigationEntry entry;
+  entry.set_index(0);
+  entry.set_virtual_url(GURL(tab.url));
+  entry.set_title(base::UTF8ToUTF16(tab.title));
+  entry.set_transition_type(ui::PAGE_TRANSITION_AUTO_BOOKMARK);
+  entry.set_timestamp(base::Time::Now());
+  std::map<std::string, std::string> extra_data;
+  if (!tab.folder.empty()) {
+    extra_data[kTabFolderKey] = tab.folder;
+  }
+  if (!tab.custom_name.empty()) {
+    extra_data[kTabNameKey] = tab.custom_name;
+  }
+  const sessions::SerializedNavigationEntry entries[] = {entry};
+  content::WebContents* contents = chrome::AddRestoredTab(
+      browser, entries, browser->GetTabStripModel()->count(), 0, std::string(),
+      std::nullopt, /*select=*/false, /*pin=*/false, base::TimeTicks(),
+      base::Time(), nullptr, sessions::SerializedUserAgentOverride(),
+      extra_data, /*from_session_restore=*/false, std::nullopt);
+  if (contents) {
+    FetchIconForUnloadedTab(contents);
+    if (!tab.folder.empty()) {
+      PersistTabFolder(contents);
+    }
+  }
+  return contents;
+}
+
+// Saves the window's tabs as the active Space, shows `id`, and returns.
+void Show(BrowserWindowInterface* browser, SpaceStore* spaces_store,
+          const std::string& id) {
+  spaces::Store& store = spaces_store->store();
+  if (id == store.active || !spaces::Find(store, id)) {
+    return;
+  }
+  TabStripModel* model = browser->GetTabStripModel();
+
+  // Leaving: remember what is on screen.
+  if (spaces::Space* leaving = spaces::Find(store, store.active)) {
+    int selected = -1;
+    leaving->tabs = Snapshot(model, &selected);
+    leaving->selected = selected;
+  }
+  std::vector<tabs::TabHandle> old_tabs;
+  for (int i = model->IndexOfFirstNonPinnedTab(); i < model->count(); ++i) {
+    old_tabs.push_back(model->GetTabAtIndex(i)->GetHandle());
+  }
+
+  // Arriving: the Space's tabs, or one blank tab.
+  const spaces::Space* arriving = spaces::Find(store, id);
+  std::vector<spaces::SavedTab> tabs = arriving->tabs;
+  const int selected = arriving->selected;
+  if (tabs.empty()) {
+    tabs.push_back({"chrome://newtab/", "New Tab", "", ""});
+  }
+  std::vector<tabs::TabHandle> added;
+  for (const spaces::SavedTab& tab : tabs) {
+    if (content::WebContents* contents = RestoreSavedTab(browser, tab)) {
+      if (!tab.custom_name.empty()) {
+        if (tabs::TabInterface* ti = tabs::TabInterface::GetFromContents(contents)) {
+          SetTabName(ti, base::UTF8ToUTF16(tab.custom_name));
+        }
+      }
+      added.push_back(tabs::TabInterface::GetFromContents(contents)->GetHandle());
+    }
+  }
+  if (added.empty()) {
+    ShowToast(browser, u"Couldn't open that Space's tabs");
+    return;
+  }
+  // Show the tab to select before the old ones close, so that closing them
+  // doesn't load whichever tab happens to sit beside them.
+  const size_t pick =
+      selected >= 0 && static_cast<size_t>(selected) < added.size()
+          ? static_cast<size_t>(selected)
+          : 0;
+  if (tabs::TabInterface* tab = added[pick].Get()) {
+    const int index = model->GetIndexOfTab(tab);
+    if (index != TabStripModel::kNoTab) {
+      model->ActivateTabAt(index);
+    }
+  }
+  for (const tabs::TabHandle& handle : old_tabs) {
+    tabs::TabInterface* tab = handle.Get();
+    const int index = tab ? model->GetIndexOfTab(tab) : TabStripModel::kNoTab;
+    if (index != TabStripModel::kNoTab) {
+      model->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
+    }
+  }
+  store.active = id;
+  spaces_store->Changed();
+}
+
+bool Ready(BrowserWindowInterface* browser, SpaceStore* spaces_store) {
+  if (!spaces_store->loaded()) {
+    ShowToast(browser, u"Spaces are still loading");
+    return false;
+  }
+  return true;
+}
+
+// ---- Dialogs ---------------------------------------------------------------
+
+// Asks for a name.
+class NameDialog : public views::DialogDelegate {
+ public:
+  NameDialog(std::u16string title,
+             std::u16string accept_label,
+             std::u16string initial,
+             base::OnceCallback<void(std::u16string)> accepted)
+      : accepted_(std::move(accepted)) {
+    SetTitle(title);
+    SetButtonLabel(ui::mojom::DialogButton::kOk, std::move(accept_label));
+    SetModalType(ui::mojom::ModalType::kWindow);
+    SetShowCloseButton(false);
+    auto contents = std::make_unique<views::View>();
+    contents->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical));
+    field_ = contents->AddChildView(std::make_unique<views::Textfield>());
+    field_->SetText(initial);
+    field_->SelectAll(false);
+    field_->GetViewAccessibility().SetName(u"Space name");
+    field_->SetPreferredSize(gfx::Size(280, field_->GetPreferredSize().height()));
+    SetContentsView(std::move(contents));
+    SetInitiallyFocusedView(field_);
+    SetAcceptCallback(
+        base::BindOnce(&NameDialog::OnAccepted, base::Unretained(this)));
+  }
+
+ private:
+  void OnAccepted() { std::move(accepted_).Run(std::u16string(field_->GetText())); }
+
+  base::OnceCallback<void(std::u16string)> accepted_;
+  raw_ptr<views::Textfield> field_ = nullptr;
+};
+
+// Asks to confirm.
+class ConfirmDialog : public views::DialogDelegate {
+ public:
+  ConfirmDialog(std::u16string title,
+                std::u16string message,
+                std::u16string accept_label,
+                base::OnceClosure accepted) {
+    SetTitle(title);
+    SetButtonLabel(ui::mojom::DialogButton::kOk, std::move(accept_label));
+    SetModalType(ui::mojom::ModalType::kWindow);
+    SetShowCloseButton(false);
+    auto label = std::make_unique<views::Label>(message);
+    label->SetMultiLine(true);
+    label->SetMaximumWidth(300);
+    label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    SetContentsView(std::move(label));
+    SetAcceptCallback(std::move(accepted));
+  }
+};
+
+void ShowDialog(BrowserWindowInterface* browser,
+                std::unique_ptr<views::DialogDelegate> dialog) {
+  BrowserView* view = BrowserView::GetBrowserViewForBrowser(browser);
+  if (!view || !view->GetWidget()) {
+    return;
+  }
+  constrained_window::CreateBrowserModalDialogViews(
+      std::move(dialog), view->GetWidget()->GetNativeWindow())
+      ->Show();
+}
+
+// ---- The switcher ----------------------------------------------------------
+
+// One Space's round button: its first letter, filled when it is the one shown.
+class SpaceChip : public views::Button {
+  METADATA_HEADER(SpaceChip, views::Button)
+
+ public:
+  SpaceChip(PressedCallback callback, std::u16string label, std::u16string tooltip,
+            bool active)
+      : views::Button(std::move(callback)),
+        label_(std::move(label)),
+        active_(active) {
+    SetPreferredSize(gfx::Size(kChipSize, kChipSize));
+    SetTooltipText(tooltip);
+    GetViewAccessibility().SetName(std::move(tooltip));
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const ui::ColorProvider* colors = GetColorProvider();
+    const gfx::RectF bounds(GetLocalBounds());
+    if (active_ || GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
+      cc::PaintFlags flags;
+      flags.setAntiAlias(true);
+      flags.setColor(colors->GetColor(
+          active_ ? kColorTabBackgroundActiveFrameActive
+                  : kColorTabBackgroundInactiveHoverFrameActive));
+      canvas->DrawCircle(bounds.CenterPoint(), bounds.width() / 2, flags);
+    }
+    canvas->DrawStringRectWithFlags(
+        label_,
+        gfx::FontList().DeriveWithWeight(gfx::Font::Weight::SEMIBOLD)
+            .DeriveWithSizeDelta(-2),
+        colors->GetColor(active_ ? kColorTabForegroundActiveFrameActive
+                                 : kColorTabForegroundInactiveFrameActive),
+        GetLocalBounds(), gfx::Canvas::TEXT_ALIGN_CENTER);
+    if (HasFocus()) {
+      cc::PaintFlags ring;
+      ring.setAntiAlias(true);
+      ring.setStyle(cc::PaintFlags::kStroke_Style);
+      ring.setStrokeWidth(2);
+      ring.setColor(colors->GetColor(ui::kColorFocusableBorderFocused));
+      canvas->DrawCircle(bounds.CenterPoint(), bounds.width() / 2 - 1, ring);
+    }
+  }
+
+  void StateChanged(ButtonState old_state) override { SchedulePaint(); }
+  void OnFocus() override { views::Button::OnFocus(); SchedulePaint(); }
+  void OnBlur() override { views::Button::OnBlur(); SchedulePaint(); }
+
+ private:
+  std::u16string label_;
+  bool active_;
+};
+
+BEGIN_METADATA(SpaceChip)
+END_METADATA
+
+std::u16string FirstLetter(const std::u16string& name) {
+  if (name.empty()) {
+    return u"?";
+  }
+  const size_t length =
+      name.size() > 1 && name[0] >= 0xD800 && name[0] < 0xDC00 ? 2 : 1;
+  return base::i18n::ToUpper(name.substr(0, length));
+}
+
+class SpaceSwitcher : public views::View,
+                      public views::ContextMenuController,
+                      public ui::SimpleMenuModel::Delegate {
+  METADATA_HEADER(SpaceSwitcher, views::View)
+
+ public:
+  explicit SpaceSwitcher(BrowserWindowInterface* browser)
+      : browser_(browser), menu_model_(this) {
+    SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 2))
+        ->set_cross_axis_alignment(
+            views::BoxLayout::CrossAxisAlignment::kCenter);
+    GetViewAccessibility().SetName(u"Spaces");
+    subscription_ = AddSpacesChangedCallback(
+        browser->GetProfile(),
+        base::BindRepeating(&SpaceSwitcher::Rebuild, base::Unretained(this)));
+    Rebuild();
+  }
+
+  // views::ContextMenuController:
+  void ShowContextMenuForViewImpl(views::View* source,
+                                  const gfx::Point& point,
+                                  ui::mojom::MenuSourceType type) override {
+    auto it = chip_ids_.find(source);
+    if (it == chip_ids_.end()) {
+      return;
+    }
+    menu_target_ = it->second;
+    menu_model_.Clear();
+    menu_model_.AddItem(kRename, u"Rename Space…");
+    menu_model_.AddItem(kDelete, u"Delete Space…");
+    menu_model_.SetEnabledAt(1, ListSpaces(browser_->GetProfile()).size() > 1);
+    runner_ = std::make_unique<views::MenuRunner>(
+        &menu_model_, views::MenuRunner::HAS_MNEMONICS |
+                          views::MenuRunner::CONTEXT_MENU);
+    runner_->RunMenuAt(GetWidget(), nullptr, gfx::Rect(point, gfx::Size()),
+                       views::MenuAnchorPosition::kTopLeft, type);
+  }
+
+  // ui::SimpleMenuModel::Delegate:
+  void ExecuteCommand(int command_id, int event_flags) override {
+    if (command_id == kRename) {
+      PromptRenameSpace(browser_, menu_target_);
+    } else if (command_id == kDelete) {
+      PromptDeleteSpace(browser_, menu_target_);
+    } else if (command_id >= kSwitchBase) {
+      const auto spaces = ListSpaces(browser_->GetProfile());
+      const size_t index = static_cast<size_t>(command_id - kSwitchBase);
+      if (index < spaces.size()) {
+        SwitchSpace(browser_, spaces[index].id);
+      }
+    } else if (command_id == kNewSpaceMenuCommand) {
+      PromptNewSpace(browser_);
+    }
+  }
+
+ private:
+  enum { kRename = 1, kDelete = 2, kSwitchBase = 100 };
+
+  void Rebuild() {
+    RemoveAllChildViews();
+    chip_ids_.clear();
+    const std::vector<SpaceInfo> all = ListSpaces(browser_->GetProfile());
+    // Up to kMaxChips buttons; with more Spaces the active one stays in view
+    // and "…" lists them all.
+    std::vector<const SpaceInfo*> shown;
+    for (const SpaceInfo& info : all) {
+      shown.push_back(&info);
+    }
+    const bool overflow = shown.size() > kMaxChips;
+    if (overflow) {
+      const SpaceInfo* active = nullptr;
+      for (const SpaceInfo* info : shown) {
+        if (info->active) {
+          active = info;
+        }
+      }
+      shown.resize(kMaxChips - 1);
+      if (active && std::ranges::find(shown, active) == shown.end()) {
+        shown.back() = active;
+      }
+    }
+    for (const SpaceInfo* info : shown) {
+      auto* chip = AddChildView(std::make_unique<SpaceChip>(
+          base::BindRepeating(&SpaceSwitcher::Switch, base::Unretained(this),
+                              info->id),
+          FirstLetter(info->name), info->name, info->active));
+      chip->set_context_menu_controller(this);
+      chip_ids_[chip] = info->id;
+    }
+    if (overflow) {
+      AddChildView(std::make_unique<SpaceChip>(
+          base::BindRepeating(&SpaceSwitcher::ShowAll, base::Unretained(this)),
+          u"…", u"All Spaces", false));
+    }
+    AddChildView(std::make_unique<SpaceChip>(
+        base::BindRepeating(&PromptNewSpace, browser_), u"+", u"New Space",
+        false));
+    PreferredSizeChanged();
+  }
+
+  void Switch(const std::string& id) { SwitchSpace(browser_, id); }
+
+  void ShowAll() {
+    menu_model_.Clear();
+    const auto all = ListSpaces(browser_->GetProfile());
+    for (size_t i = 0; i < all.size(); ++i) {
+      menu_model_.AddCheckItem(kSwitchBase + static_cast<int>(i), all[i].name);
+    }
+    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_model_.AddItem(kNewSpaceMenuCommand, u"New Space…");
+    runner_ = std::make_unique<views::MenuRunner>(
+        &menu_model_, views::MenuRunner::HAS_MNEMONICS);
+    runner_->RunMenuAt(GetWidget(), nullptr,
+                       gfx::Rect(GetBoundsInScreen().origin(), gfx::Size()),
+                       views::MenuAnchorPosition::kBubbleTopRight,
+                       ui::mojom::MenuSourceType::kMouse);
+  }
+
+  bool IsCommandIdChecked(int command_id) const override {
+    if (command_id < kSwitchBase) {
+      return false;
+    }
+    const auto all = ListSpaces(browser_->GetProfile());
+    const size_t index = static_cast<size_t>(command_id - kSwitchBase);
+    return index < all.size() && all[index].active;
+  }
+
+  raw_ptr<BrowserWindowInterface> browser_;
+  base::CallbackListSubscription subscription_;
+  std::map<views::View*, std::string> chip_ids_;
+  std::string menu_target_;
+  ui::SimpleMenuModel menu_model_;
+  std::unique_ptr<views::MenuRunner> runner_;
+};
+
+BEGIN_METADATA(SpaceSwitcher)
+END_METADATA
+
+}  // namespace
+
+std::vector<SpaceInfo> ListSpaces(Profile* profile) {
+  std::vector<SpaceInfo> out;
+  SpaceStore* spaces_store = SpaceStore::For(profile);
+  if (!spaces_store->loaded()) {
+    return out;
+  }
+  for (const spaces::Space& space : spaces_store->store().spaces) {
+    out.push_back({space.id, base::UTF8ToUTF16(space.name), space.icon,
+                   space.id == spaces_store->store().active});
+  }
+  return out;
+}
+
+base::CallbackListSubscription AddSpacesChangedCallback(
+    Profile* profile,
+    base::RepeatingClosure callback) {
+  return SpaceStore::For(profile)->AddObserver(std::move(callback));
+}
+
+void NewSpace(BrowserWindowInterface* browser, const std::u16string& name) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!Ready(browser, spaces_store)) {
+    return;
+  }
+  std::optional<std::string> id = spaces::Create(
+      spaces_store->store(), NewId(), base::UTF16ToUTF8(name));
+  if (!id) {
+    ShowToast(browser, u"That's as many Spaces as Ramosus keeps");
+    return;
+  }
+  spaces_store->Changed();
+  Show(browser, spaces_store, *id);
+}
+
+void SwitchSpace(BrowserWindowInterface* browser, const std::string& id) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (Ready(browser, spaces_store)) {
+    Show(browser, spaces_store, id);
+  }
+}
+
+void SwitchSpaceBy(BrowserWindowInterface* browser, int delta) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!Ready(browser, spaces_store)) {
+    return;
+  }
+  if (std::optional<std::string> id =
+          spaces::Neighbour(spaces_store->store(), delta)) {
+    Show(browser, spaces_store, *id);
+  }
+}
+
+void PromptNewSpace(BrowserWindowInterface* browser) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!Ready(browser, spaces_store)) {
+    return;
+  }
+  const std::u16string suggestion =
+      base::UTF8ToUTF16(spaces::UniqueName(spaces_store->store()));
+  ShowDialog(browser,
+             std::make_unique<NameDialog>(
+                 u"New Space", u"Create", suggestion,
+                 base::BindOnce(
+                     [](base::WeakPtr<BrowserWindowInterface> weak,
+                        std::u16string name) {
+                       if (BrowserWindowInterface* browser = weak.get()) {
+                         NewSpace(browser, name);
+                       }
+                     },
+                     browser->GetWeakPtr())));
+}
+
+void PromptRenameSpace(BrowserWindowInterface* browser, const std::string& id) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!Ready(browser, spaces_store)) {
+    return;
+  }
+  const spaces::Space* space = spaces::Find(spaces_store->store(), id);
+  if (!space) {
+    return;
+  }
+  ShowDialog(
+      browser,
+      std::make_unique<NameDialog>(
+          u"Rename Space", u"Rename", base::UTF8ToUTF16(space->name),
+          base::BindOnce(
+              [](Profile* profile, std::string id, std::u16string name) {
+                SpaceStore* store = SpaceStore::For(profile);
+                if (spaces::Rename(store->store(), id,
+                                   base::UTF16ToUTF8(name))) {
+                  store->Changed();
+                }
+              },
+              browser->GetProfile(), id)));
+}
+
+void PromptDeleteSpace(BrowserWindowInterface* browser, const std::string& id) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!Ready(browser, spaces_store)) {
+    return;
+  }
+  const spaces::Store& store = spaces_store->store();
+  const spaces::Space* space = spaces::Find(store, id);
+  if (!space) {
+    return;
+  }
+  if (store.spaces.size() <= 1) {
+    ShowToast(browser, u"Ramosus keeps at least one Space");
+    return;
+  }
+  ShowDialog(
+      browser,
+      std::make_unique<ConfirmDialog>(
+          u"Delete “" + base::UTF8ToUTF16(space->name) + u"”?",
+          u"Its tabs and folders are closed. Favorites stay. You can undo "
+          u"this until you quit.",
+          u"Delete Space",
+          base::BindOnce(
+              [](base::WeakPtr<BrowserWindowInterface> weak, std::string id) {
+                BrowserWindowInterface* browser = weak.get();
+                if (!browser) {
+                  return;
+                }
+                SpaceStore* spaces_store =
+                    SpaceStore::For(browser->GetProfile());
+                spaces::Store& store = spaces_store->store();
+                const bool was_active = store.active == id;
+                const auto position = std::ranges::find(store.spaces, id,
+                                                        &spaces::Space::id);
+                const size_t index =
+                    static_cast<size_t>(position - store.spaces.begin());
+                std::string neighbour;
+                if (was_active) {
+                  // Show a neighbour first, so the Space's tabs are saved and
+                  // then the Space goes with them.
+                  const std::optional<std::string> next =
+                      spaces::Neighbour(store, -1);
+                  if (!next) {
+                    return;
+                  }
+                  neighbour = *next;
+                  Show(browser, spaces_store, neighbour);
+                }
+                if (std::optional<spaces::Space> removed =
+                        spaces::Remove(store, id)) {
+                  spaces_store->deleted =
+                      std::make_pair(std::move(*removed), index);
+                  spaces_store->Changed();
+                  ShowToast(browser, u"Space deleted. Undo Delete Space "
+                                     u"in the command bar brings it back");
+                }
+              },
+              browser->GetWeakPtr(), id)));
+}
+
+bool CanUndoDeleteSpace(Profile* profile) {
+  return SpaceStore::For(profile)->deleted.has_value();
+}
+
+void UndoDeleteSpace(BrowserWindowInterface* browser) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!Ready(browser, spaces_store) || !spaces_store->deleted) {
+    return;
+  }
+  auto [space, index] = std::move(*spaces_store->deleted);
+  spaces_store->deleted.reset();
+  const std::string id = space.id;
+  if (!spaces::Restore(spaces_store->store(), std::move(space), index)) {
+    ShowToast(browser, u"Couldn't restore that Space");
+    return;
+  }
+  spaces_store->Changed();
+  Show(browser, spaces_store, id);
+}
+
+std::unique_ptr<views::View> CreateSpaceSwitcher(
+    BrowserWindowInterface* browser) {
+  return std::make_unique<SpaceSwitcher>(browser);
+}
+
+}  // namespace mori

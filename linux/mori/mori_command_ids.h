@@ -33,6 +33,9 @@ enum CommandId {
   kCommandToggleAssistant,
   kCommandNewFolder,
   kCommandPictureInPicture,
+  // Ctrl+Alt+Right and Ctrl+Alt+Left: the next and previous Space.
+  kCommandNextSpace,
+  kCommandPreviousSpace,
   // Ctrl+Shift+Q: quits when pressed twice. The menus use IDC_EXIT directly.
   kCommandQuit,
   kCommandLast = kCommandQuit,

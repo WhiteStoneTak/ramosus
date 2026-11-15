@@ -30,7 +30,7 @@ apply_mori_patches() {
     # of the applied set is recorded; a changed set needs a fresh mac/fetch.sh tree.
     local marker="${_root}/build/mori-patches.sha256"
     local want
-    want="$(cat "${_mori}"/linux/patches/*.patch "${_mori}/mac/tools/rebrand.py" | shasum -a 256 | cut -d' ' -f1)"
+    want="$(cat "${_mori}"/linux/patches/*.patch "${_mori}"/mac/patches/after-mori/*.patch "${_mori}/mac/tools/rebrand.py" | shasum -a 256 | cut -d' ' -f1)"
     if [ -f "${marker}" ]; then
         if [ "$(cat "${marker}")" = "${want}" ]; then
             return
@@ -41,6 +41,11 @@ apply_mori_patches() {
     fi
     local p
     for p in "${_mori}"/linux/patches/*.patch; do
+        [ -e "${p}" ] || continue
+        patch -d "${_src}" -p1 -N -s --no-backup-if-mismatch < "${p}"
+    done
+    # Ramosus's macOS patches that build on Mori's.
+    for p in "${_mori}"/mac/patches/after-mori/*.patch; do
         [ -e "${p}" ] || continue
         patch -d "${_src}" -p1 -N -s --no-backup-if-mismatch < "${p}"
     done

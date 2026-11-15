@@ -1,4 +1,5 @@
 #include "chrome/browser/ui/views/mori/mori_command_ids.h"
+#include "chrome/browser/ui/views/mori/mori_spaces.h"
 
 #include <algorithm>
 #include <array>
@@ -114,6 +115,8 @@ constexpr AcceleratorMapping kMoriAccelerators[] = {
 #endif
     // Tabs: Ctrl+N shares the new-tab flow with Ctrl+T.
     {ui::VKEY_N, kCtrl, IDC_NEW_TAB},
+    {ui::VKEY_RIGHT, kCtrl | kAlt, kCommandNextSpace},
+    {ui::VKEY_LEFT, kCtrl | kAlt, kCommandPreviousSpace},
     {ui::VKEY_DOWN, kCtrl | kAlt, IDC_SELECT_NEXT_TAB},
     {ui::VKEY_UP, kCtrl | kAlt, IDC_SELECT_PREVIOUS_TAB},
     {ui::VKEY_P, kCtrl | kShift, kCommandTogglePin},
@@ -227,6 +230,12 @@ void ExecuteMoriCommand(BrowserWindowInterface* browser, int command_id) {
     case kCommandPictureInPicture:
       TogglePictureInPicture(browser);
       break;
+    case kCommandNextSpace:
+      SwitchSpaceBy(browser, 1);
+      return;
+    case kCommandPreviousSpace:
+      SwitchSpaceBy(browser, -1);
+      return;
     case kCommandQuit:
       QuitOnSecondPress(browser);
       break;
