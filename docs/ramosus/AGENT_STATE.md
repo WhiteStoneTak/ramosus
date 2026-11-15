@@ -109,3 +109,15 @@
   final bundle ids with `mac/release/verify.sh`). `dist/Ramosus.app` is stale (old engine, old id, pre-Spaces).
 - Next: when root78 links → `RAMOSUS_APP=<root78>/build/src/out/Default/Ramosus.app mac/tests/e2e/run.py` (test_core asserts the new id) →
   package with `RAMOSUS_VENDOR_ROOT` source path → `verify.sh` → update A01/A12/A13 → remaining gaps (drag/drop, nested folders, history UI, flake).
+
+## Checkpoint 4 — 2026-11-15 (.78 built with new id)
+
+- root78 (engine **157.0.8103.78**, fresh tree from scripts) linked with 0 failures; incremental rebuild applied `com.wovol.ramosus`
+  (the first link still had the old id because BRANDING changed mid-build — fresh trees from `mac/fetch.sh && mac/build.sh` get it from the start).
+- Package copy `/Volumes/Development/ramosus-verify/pkg78/Ramosus.app` (ad-hoc + Hardened Runtime via `mac/release/sign.sh`, ad-hoc test mode adds
+  disable-library-validation): `verify.sh` → 0 FAIL (all bundles `com.wovol.ramosus*`, runtime on). Unit tests on .78: `mori_spaces_tests`, `mori_import_tests` pass.
+- **E2E on .78 NOT run to completion — environmental blocker:** the Mac console is locked (`ioreg`: `IOConsoleLocked = Yes`), so System Events sees 0
+  windows for *any* app (the old `dist/Ramosus.app` too) and all 24 GUI tests time out at "no window" (1/24 passes). This is not an app result.
+  Resume point (after the owner unlocks the Mac and keeps it awake):
+  `RAMOSUS_APP=/Volumes/Development/ramosus-verify/pkg78/Ramosus.app mac/tests/e2e/run.py`
+- Then: copy pkg78 to `dist/` via `RAMOSUS_VENDOR_ROOT=/Volumes/Development/ramosus-verify/root78 mac/package.sh`, record SHA-256/code SHA, update A01/A12/A13.
