@@ -1,0 +1,18 @@
+# Ramosus patch series. @WRAPPER@ = the wrapper checkout's patches directory.
+# Wrapper patches that still apply unchanged to Chromium 157.0.8103.38, in wrapper
+# order, then Ramosus's own port patches (this directory). Obsolete with Chromium's
+# own clang/rust/typescript and therefore not used: bindgen*, rustc_version, clang
+# version check, crubit revert, gn-compat, JS typescript.
+@WRAPPER@/ungoogled-chromium/macos/disable-symbol-order-verification.patch
+@WRAPPER@/ungoogled-chromium/macos/fix-dsymutil.patch
+@WRAPPER@/ungoogled-chromium/macos/no-unknown-warnings.patch
+@WRAPPER@/ungoogled-chromium/macos/revert-v8-sanitizer-changes.patch
+@WRAPPER@/ungoogled-chromium/macos/fix-nasm-build-config.patch
+@WRAPPER@/ungoogled-chromium/macos/fix-anyappleos-availability.patch
+@WRAPPER@/ungoogled-chromium/macos/use-system-python.patch
+@WRAPPER@/ungoogled-chromium/macos/fix-esbuild.patch
+@WRAPPER@/ungoogled-chromium/macos/fix-typescript-isolated-declarations.patch
+@WRAPPER@/ungoogled-chromium/macos/fix-complex-builtins.patch
+@WRAPPER@/ungoogled-chromium/macos/set-bundle-identifier.patch
+@WRAPPER@/ungoogled-chromium/macos/add-local-network-usage-description.patch
+ramosus-0001-chromium-157-port.patch

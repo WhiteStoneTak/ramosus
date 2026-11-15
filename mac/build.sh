@@ -10,7 +10,7 @@
 #   mac/build.sh --setup-only   # Mori's patches and gn gen, no compile
 set -euo pipefail
 _mori="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-_root="${_mori}/ungoogled-chromium-mac"
+_root="${RAMOSUS_VENDOR_ROOT:-${_mori}/ungoogled-chromium-mac}"
 _src="${_root}/build/src"
 _main="${_root}/ungoogled-chromium"
 _out="${_src}/out/Default"
@@ -25,14 +25,26 @@ JOBS=${JOBS:-10}
 # into Chromium (the macOS paths are in the same patches, and 0025).
 apply_mori_patches() {
     ln -sfn "${_mori}/linux/mori" "${_src}/chrome/browser/ui/views/mori"
+    # Patches are applied once per source tree, in order; later patches build on
+    # earlier ones, so a per-patch "already applied" probe is unreliable. The hash
+    # of the applied set is recorded; a changed set needs a fresh mac/fetch.sh tree.
+    local marker="${_root}/build/mori-patches.sha256"
+    local want
+    want="$(cat "${_mori}"/linux/patches/*.patch | shasum -a 256 | cut -d' ' -f1)"
+    if [ -f "${marker}" ]; then
+        if [ "$(cat "${marker}")" = "${want}" ]; then
+            return
+        fi
+        echo "Mori patches changed since they were applied to this tree." >&2
+        echo "Run mac/fetch.sh into a fresh tree (a patch already applied is never rewritten)." >&2
+        exit 1
+    fi
     local p
     for p in "${_mori}"/linux/patches/*.patch; do
         [ -e "${p}" ] || continue
-        if patch -d "${_src}" -p1 -R --dry-run -s -f < "${p}" >/dev/null 2>&1; then
-            continue  # already applied
-        fi
-        patch -d "${_src}" -p1 -N -s < "${p}"
+        patch -d "${_src}" -p1 -N -s --no-backup-if-mismatch < "${p}"
     done
+    echo "${want}" > "${marker}"
 }
 
 # ungoogled-chromium's flags plus the macOS ones, switched from an official
@@ -41,9 +53,10 @@ write_dev_gn_args() {
     mkdir -p "${_out}"
     {
         cat "${_main}/flags.gn" "${_root}/flags.macos.gn" \
-            | grep -v -E '^(is_official_build|symbol_level|blink_symbol_level|chrome_pgo_phase|use_thin_lto)='
+            | grep -v -E '^(is_official_build|symbol_level|blink_symbol_level|chrome_pgo_phase|use_thin_lto|v8_use_metagen_instance_types)='
         cat <<'GN'
-# --- Mori development overrides ---
+# --- Ramosus development overrides ---
+v8_use_metagen=false
 is_official_build=false
 is_debug=false
 is_component_build=false
@@ -73,22 +86,7 @@ apply_mori_patches
 write_dev_gn_args
 cd "${_src}"
 
-# DevTools bundles with the esbuild from Homebrew, as upstream's build.sh.
-_esbuild_version="$(esbuild --version)"
-_esbuild_module="${_root}/build/esbuild-node/node_modules/esbuild"
-if [[ ! -f "${_esbuild_module}/package.json" ]] || \
-    [[ "$(node -p 'require(process.argv[1]).version' "${_esbuild_module}/package.json")" != "${_esbuild_version}" ]]; then
-    npm install --prefix "${_root}/build/esbuild-node" --no-save --package-lock=false \
-        --no-bin-links --ignore-scripts --omit=optional --no-audit --no-fund \
-        "esbuild@${_esbuild_version}"
-fi
-if [ -e third_party/devtools-frontend/src/node_modules/esbuild ] || [ -L third_party/devtools-frontend/src/node_modules/esbuild ]; then
-    trash third_party/devtools-frontend/src/node_modules/esbuild
-fi
-ln -s "${_esbuild_module}" third_party/devtools-frontend/src/node_modules/esbuild
-
 [ -x out/Default/gn ] || ./tools/gn/bootstrap/bootstrap.py -o out/Default/gn --skip-generate-buildfiles
-[ -x third_party/rust-toolchain/bin/bindgen ] || ./tools/rust/build_bindgen.py --skip-test
 ./out/Default/gn gen out/Default --fail-on-unused-args
 
 if [ "${1:-}" = "--setup-only" ]; then

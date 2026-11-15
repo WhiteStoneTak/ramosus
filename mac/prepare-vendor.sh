@@ -5,7 +5,7 @@
 # Local edits to the (ignored) vendor tree are only made via mac/wrapper-overlay.
 set -euo pipefail
 _mori="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-_root="${_mori}/ungoogled-chromium-mac"
+_root="${RAMOSUS_VENDOR_ROOT:-${_mori}/ungoogled-chromium-mac}"
 _pin() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "${_mori}/mac/vendor.json" "$1"; }
 
 [ -d "${_root}/.git" ] || git clone "$(_pin wrapper_repo)" "${_root}"
