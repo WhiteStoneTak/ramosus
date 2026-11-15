@@ -1,6 +1,7 @@
 """A05: Spaces: create, switch, rename, delete with confirmation, undo, shortcuts,
 persistence across restart, and a damaged Spaces file. Synthetic pages only."""
 import json
+import time
 
 from driver import DriverError
 
@@ -40,18 +41,18 @@ def test_create_switch_and_restart(ctx):
     home = next(s for s in store["spaces"] if s["name"] == "Home")
     assert sorted(t["url"].rsplit("/", 1)[1] for t in home["tabs"]) == ["one.html", "two.html"], home
 
-    app.press("AXButton", "Home")
+    app.press_space("Home")
     app.wait(lambda: app.titles() == ["one", "two"], 15, "Home's pages are back")
     assert active_name(read_store(app)) == "Home"
 
     # Persistence: leave on Work, quit normally, start again.
-    app.press("AXButton", "Work")
+    app.press_space("Work")
     app.wait(lambda: active_name(read_store(app)) == "Work", 10, "Work active")
     app.quit()
     app.start()
     app.wait(lambda: app.spaces() == ["Home", "Work"], 15, "Spaces after restart")
     assert active_name(read_store(app)) == "Work"
-    app.press("AXButton", "Home")
+    app.press_space("Home")
     app.wait(lambda: app.titles() == ["one", "two"], 15, "Home's pages after restart")
 
 
@@ -65,7 +66,9 @@ def test_keyboard_switching(ctx):
     app.wait(lambda: app.titles() == ["one"], 10, "Home's page")
     app.key("right", "command", "option")
     app.wait(lambda: active_name(read_store(app)) == "Second", 10, "next Space")
-    # Wraps around.
+    # Wraps around. (Give the switch above a moment to settle: a key sent while
+    # the previous Space's tabs are still being swapped can be dropped.)
+    time.sleep(1.5)
     app.key("right", "command", "option")
     app.wait(lambda: active_name(read_store(app)) == "Home", 10, "wrapped to the first Space")
 

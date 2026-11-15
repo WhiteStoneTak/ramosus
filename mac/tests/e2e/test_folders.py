@@ -43,5 +43,5 @@ def test_folder_survives_space_round_trip(ctx):
     app.key("return")
     app.wait(lambda: app.spaces() == ["Home", "Other"], 10, "Other Space")
     assert app.folders() == [], app.folders()          # Docs belongs to Home.
-    app.press("AXButton", "Home")
+    app.press_space("Home")
     app.wait(lambda: app.folders() == ["Docs"], 15, "folder back with its Space")

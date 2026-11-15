@@ -64,12 +64,12 @@ def test_arc_import_preview_spaces_and_rerun(ctx):
     assert active_name(store) == "Home"                                  # The window stays where it was
     assert app.titles() == ["one"]
     # The folder hierarchy arrives with the Space.
-    app.press("AXButton", "Work")
+    app.press_space("Work")
     app.wait(lambda: "Reading" in app.folders() and "Deep" in app.folders(), 15, "nested folders")
 
     # Importing the same export again adds nothing.
     before = json.dumps(read_store(app)["spaces"], sort_keys=True)
-    app.press("AXButton", "Home")
+    app.press_space("Home")
     app.wait(lambda: app.titles() == ["one"], 15, "back on Home")
     app.command("import tabs from arc")
     app.wait(lambda: "Spaces," in dialog_text(app), 15, "preview dialog third time")

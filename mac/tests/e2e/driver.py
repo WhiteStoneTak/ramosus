@@ -155,6 +155,9 @@ class Fixture:
                     body = (b"<!doctype html><title>perm</title><script>window.result='pending';"
                             b"navigator.geolocation.getCurrentPosition(function(){window.result='granted'},"
                             b"function(e){window.result='denied:'+e.code})</script>")
+                elif name == "peeklink":
+                    body = (b'<!doctype html><title>peeklink</title><a id="l" href="/target.html" '
+                            b'style="display:block;position:absolute;left:10px;top:10px;width:300px;height:100px">open</a>')
                 elif name == "cookie":
                     body = b"<!doctype html><title>cookie</title><script>document.cookie='k=v; path=/'</script>"
                 else:
@@ -273,6 +276,16 @@ class App:
         finally:
             ws.close()
 
+    def click_in_page(self, match: str, x: int, y: int, alt: bool = False):
+        """A real input-pipeline click at page coordinates (modifiers: Alt = 1)."""
+        ws = self.tab_cdp(match)
+        try:
+            for kind in ("mousePressed", "mouseReleased"):
+                ws.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left",
+                                                      "clickCount": 1, "modifiers": 1 if alt else 0})
+        finally:
+            ws.close()
+
     def titles(self) -> list[str]:
         return sorted(t["title"] for t in self.tabs() if t["url"].startswith("http"))
 
@@ -286,13 +299,32 @@ class App:
                 rows.append((int(parts[0]), parts[1], parts[2], parts[3], parts[4]))
         return rows
 
+    def ax_outside_spaces(self):
+        """AX rows, without those inside the Spaces switcher (its chips are radio
+        buttons too, as the tabs are)."""
+        out, skipping, depth = [], False, 0
+        for row in self.ax():
+            d, role, name, desc, _ = row
+            if skipping and d > depth:
+                continue
+            skipping = False
+            if role == "AXGroup" and (name == "Spaces" or desc == "Spaces"):
+                skipping, depth = True, d
+                continue
+            out.append(row)
+        return out
+
     def ax_names(self, role: str) -> list[str]:
-        return [name or desc for _, r, name, desc, _ in self.ax() if r == role]
+        return [name or desc for _, r, name, desc, _ in self.ax_outside_spaces() if r == role]
+
+    def press_space(self, name: str):
+        """Switch to a Space by pressing its chip."""
+        self.press("AXRadioButton", name, spaces=True)
 
     def sidebar_rows(self) -> list[dict]:
         """The sidebar's tab rows: title, pinned (a favorite), selected."""
         rows = []
-        for _, role, name, desc, value in self.ax():
+        for _, role, name, desc, value in self.ax_outside_spaces():
             if role == "AXRadioButton":
                 label = name or desc
                 pinned = " - Pinned" in label
@@ -308,14 +340,8 @@ class App:
         """Names of the sidebar's folder headers (AXButtons that are neither chrome nor Spaces)."""
         chrome = {"Add Tab", "Back", "Forward", "Reload", "Assistant", "New Space", "Command bar"}
         out, in_spaces, depth = [], False, 0
-        for d, role, name, desc, _ in self.ax():
+        for d, role, name, desc, _ in self.ax_outside_spaces():
             label = name or desc
-            if role == "AXGroup" and label == "Spaces":
-                in_spaces, depth = True, d
-                continue
-            if in_spaces and d > depth:
-                continue
-            in_spaces = False
             if (role == "AXButton" and d == 11 and label and label not in chrome):
                 out.append(label)
         return out
@@ -340,7 +366,7 @@ class App:
         except DriverError:
             return 0
 
-    def press(self, role: str, label: str, tries: int = 6):
+    def press(self, role: str, label: str, tries: int = 6, spaces: bool = False):
         """AXPress the first element with this role and name; the tree can lag a
         moment behind the screen (chips are rebuilt on every change), so retry."""
         for attempt in range(tries):
@@ -373,6 +399,19 @@ class App:
         self.type(query)
         time.sleep(0.6)
         self.key("return")
+
+    def set_window_size(self, width: int, height: int, left: int = 40, top: int = 60, match: str = ""):
+        """Resize the window through DevTools (points). `match` picks the page that
+        belongs to a window (a Peek page has none)."""
+        page = next((t for t in self.tabs() if match in t["url"]), self.tabs()[0])
+        ws = CDP(self._json("/json/version")["webSocketDebuggerUrl"])
+        try:
+            win = ws.call("Browser.getWindowForTarget", {"targetId": page["id"]})["windowId"]
+            ws.call("Browser.setWindowBounds", {"windowId": win, "bounds": {
+                "left": left, "top": top, "width": width, "height": height, "windowState": "normal"}})
+        finally:
+            ws.close()
+        time.sleep(1.0)
 
     # evidence
     def screenshot(self, path: Path):

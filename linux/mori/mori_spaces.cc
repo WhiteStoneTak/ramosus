@@ -37,6 +37,7 @@
 #include "components/sessions/core/serialized_user_agent_override.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/menus/simple_menu_model.h"
@@ -278,6 +279,7 @@ class NameDialog : public views::DialogDelegate {
     SetButtonLabel(ui::mojom::DialogButton::kOk, std::move(accept_label));
     SetModalType(ui::mojom::ModalType::kWindow);
     SetShowCloseButton(false);
+    set_margins(gfx::Insets::VH(16, 20));
     auto contents = std::make_unique<views::View>();
     contents->SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kVertical));
@@ -310,6 +312,7 @@ class ConfirmDialog : public views::DialogDelegate {
     SetButtonLabel(ui::mojom::DialogButton::kOk, std::move(accept_label));
     SetModalType(ui::mojom::ModalType::kWindow);
     SetShowCloseButton(false);
+    set_margins(gfx::Insets::VH(16, 20));
     auto label = std::make_unique<views::Label>(message);
     label->SetMultiLine(true);
     label->SetMaximumWidth(300);
@@ -338,13 +341,20 @@ class SpaceChip : public views::Button {
 
  public:
   SpaceChip(PressedCallback callback, std::u16string label, std::u16string tooltip,
-            bool active)
+            bool active, bool is_space = false)
       : views::Button(std::move(callback)),
         label_(std::move(label)),
         active_(active) {
     SetPreferredSize(gfx::Size(kChipSize, kChipSize));
     SetTooltipText(tooltip);
     GetViewAccessibility().SetName(std::move(tooltip));
+    if (is_space) {
+      // A Space is one of a set, exactly one of which is shown.
+      GetViewAccessibility().SetRole(ax::mojom::Role::kRadioButton);
+      GetViewAccessibility().SetCheckedState(
+          active ? ax::mojom::CheckedState::kTrue
+                 : ax::mojom::CheckedState::kFalse);
+    }
     SetFocusBehavior(FocusBehavior::ALWAYS);
   }
 
@@ -483,7 +493,7 @@ class SpaceSwitcher : public views::View,
       auto* chip = AddChildView(std::make_unique<SpaceChip>(
           base::BindRepeating(&SpaceSwitcher::Switch, base::Unretained(this),
                               info->id),
-          FirstLetter(info->name), info->name, info->active));
+          FirstLetter(info->name), info->name, info->active, /*is_space=*/true));
       chip->set_context_menu_controller(this);
       chip_ids_[chip] = info->id;
     }

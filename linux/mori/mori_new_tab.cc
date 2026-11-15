@@ -49,7 +49,7 @@ constexpr int kFieldMaxWidth = 420;
 constexpr int kFieldHeight = 44;
 constexpr int kGap = 16;
 
-// The page: the logo (two trees on the ground, logo.svg) and the field.
+// The page: the logo (the Ramosus branching stem) and the field.
 class NewTabView : public views::View {
   METADATA_HEADER(NewTabView, views::View)
 
@@ -161,8 +161,8 @@ class NewTabView : public views::View {
     }
   }
 
-  // logo.svg (64x64): two trunks, two filled triangles, the ground; 4px
-  // round strokes.
+  // The Ramosus mark (mac/assets/Ramosus.svg) on a 64x64 grid: a stem that
+  // forks into two branches, a node at the end of each. 4px round strokes.
   static void PaintLogo(gfx::Canvas* canvas, const gfx::Rect& rect, SkColor color) {
     const float s = rect.width() / 64.0f;
     auto p = [&](float x, float y) {
@@ -177,29 +177,16 @@ class NewTabView : public views::View {
     stroke.setStrokeJoin(cc::PaintFlags::kRound_Join);
     cc::PaintFlags fill = stroke;
     fill.setStyle(cc::PaintFlags::kFill_Style);
-    auto line = [&](SkPoint a, SkPoint b) {
-      SkPathBuilder path;
-      path.moveTo(a);
-      path.lineTo(b);
-      canvas->DrawPath(path.detach(), stroke);
-    };
-    auto tree = [&](SkPoint a, SkPoint b, SkPoint c, SkPoint d) {
-      SkPathBuilder path;
-      path.moveTo(a);
-      path.lineTo(b);
-      path.lineTo(c);
-      path.lineTo(d);
-      path.close();
-      SkPath triangle = path.detach();
-      // logo.svg strokes and fills the triangles.
-      canvas->DrawPath(triangle, fill);
-      canvas->DrawPath(triangle, stroke);
-    };
-    line(p(20, 54), p(20, 40));
-    line(p(44, 54), p(44, 36));
-    tree(p(20, 40), p(10, 40), p(20, 14), p(30, 40));
-    tree(p(44, 36), p(32, 36), p(44, 8), p(56, 36));
-    line(p(6, 56), p(58, 56));
+    SkPathBuilder path;
+    path.moveTo(p(32, 58));
+    path.lineTo(p(32, 38));
+    path.moveTo(p(32, 38));
+    path.cubicTo(p(32, 30), p(21, 30), p(16, 20));
+    path.moveTo(p(32, 38));
+    path.cubicTo(p(32, 30), p(43, 30), p(48, 20));
+    canvas->DrawPath(path.detach(), stroke);
+    canvas->DrawCircle(gfx::PointF(rect.x() + 16 * s, rect.y() + 16 * s), 5.5f * s, fill);
+    canvas->DrawCircle(gfx::PointF(rect.x() + 48 * s, rect.y() + 16 * s), 5.5f * s, fill);
   }
 
   raw_ptr<BrowserWindowInterface> browser_;
