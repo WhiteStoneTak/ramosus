@@ -18,6 +18,19 @@ fw="$app/Contents/Frameworks/Ramosus Framework.framework"
 opts=(--force --sign "$id" --options runtime)
 if [ "$id" != "-" ]; then opts+=(--timestamp); else echo "NOTE: ad-hoc identity; result is NOT distributable or notarizable." >&2; fi
 
+# Ad-hoc signatures carry no Team ID, so Hardened Runtime library validation
+# would refuse to load our own framework. For ad-hoc local tests only, add
+# disable-library-validation to copies of the entitlements. A Developer ID
+# build shares one Team ID and never uses this.
+if [ "$id" = "-" ]; then
+  tmp="$(mktemp -d)"
+  for n in app helper-jit; do
+    cp "$ent/$n.plist" "$tmp/$n.plist"
+    /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$tmp/$n.plist"
+  done
+  ent="$tmp"
+fi
+
 sign() { /usr/bin/codesign "${opts[@]}" "$@"; }
 
 # 1. Loose Mach-O libraries in the framework.
@@ -26,7 +39,7 @@ while IFS= read -r -d '' lib; do sign "$lib"; done < <(find "$fw/Versions/Curren
 while IFS= read -r -d '' h; do
   case "$h" in
     *"(Renderer).app"|*"(GPU).app") sign --entitlements "$ent/helper-jit.plist" "$h" ;;
-    *) sign "$h" ;;
+    *) if [ "$id" = "-" ]; then sign --entitlements "$ent/helper-jit.plist" "$h"; else sign "$h"; fi ;;
   esac
 done < <(find "$fw/Versions/Current/Helpers" -maxdepth 1 -name '*.app' -print0)
 # 3. Any other embedded frameworks, then ours, then the app.

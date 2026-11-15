@@ -2,7 +2,7 @@
 # Package the Views-based macOS build with its user-facing Ramosus identity.
 set -euo pipefail
 _mac="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-_source="${_mac}/../ungoogled-chromium-mac/build/src/out/Default/Ramosus.app"
+_source="${RAMOSUS_VENDOR_ROOT:-${_mac}/../ungoogled-chromium-mac}/build/src/out/Default/Ramosus.app"
 _destination="${1:-${_mac}/../dist/Ramosus.app}"
 if [[ "${_destination##*/}" != Ramosus.app ]]; then
     echo 'Destination must end in Ramosus.app so Finder and the Dock use Ramosus.' >&2
