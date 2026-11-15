@@ -275,9 +275,36 @@ class App:
     def ax_names(self, role: str) -> list[str]:
         return [name or desc for _, r, name, desc, _ in self.ax() if r == role]
 
+    def sidebar_rows(self) -> list[dict]:
+        """The sidebar's tab rows: title, pinned (a favorite), selected."""
+        rows = []
+        for _, role, name, desc, value in self.ax():
+            if role == "AXRadioButton":
+                label = name or desc
+                pinned = " - Pinned" in label
+                title = re.sub(r" - Memory usage.*$", "", label).replace(" - Pinned", "")
+                rows.append({"title": title, "pinned": pinned, "selected": value == "true"})
+        return rows
+
     def sidebar_tabs(self) -> list[str]:
         """Titles of the sidebar's tab rows (they carry a memory suffix in the AX name)."""
-        return [re.sub(r" - Memory usage.*$", "", n) for n in self.ax_names("AXRadioButton")]
+        return [r["title"] for r in self.sidebar_rows()]
+
+    def folders(self) -> list[str]:
+        """Names of the sidebar's folder headers (AXButtons that are neither chrome nor Spaces)."""
+        chrome = {"Add Tab", "Back", "Forward", "Reload", "Assistant", "New Space", "Command bar"}
+        out, in_spaces, depth = [], False, 0
+        for d, role, name, desc, _ in self.ax():
+            label = name or desc
+            if role == "AXGroup" and label == "Spaces":
+                in_spaces, depth = True, d
+                continue
+            if in_spaces and d > depth:
+                continue
+            in_spaces = False
+            if (role == "AXButton" and d == 11 and label and label not in chrome):
+                out.append(label)
+        return out
 
     def spaces(self) -> list[str]:
         rows = self.ax()
