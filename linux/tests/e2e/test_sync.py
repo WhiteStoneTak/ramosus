@@ -2,7 +2,7 @@
 
 The server is built from sync/server and listens on 127.0.0.1 (loopback stands in for the tailnet).
 Both profiles get the same sync key the way a script would provide it (a plain "sync_key" in
-"Mori Sync.json", which Mori moves into the keyring at once).
+"Ramosus Sync.json", which Mori moves into the keyring at once).
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ class SyncServer:
 def _configure(browser: Browser, server: SyncServer, key: bytes, files: dict | None = None):
     profile = browser.default_profile
     profile.mkdir(parents=True, exist_ok=True)
-    (profile / "Mori Sync.json").write_text(json.dumps({
+    (profile / "Ramosus Sync.json").write_text(json.dumps({
         "server": server.url, "device": secrets.token_hex(8), "sync_key": _format_key(key)}))
     for name, value in (files or {}).items():
         (profile / name).write_text(json.dumps(value))
@@ -138,7 +138,7 @@ def test_two_devices_sync_boosts_theme_and_bookmarks(b):
         boost = {"host": "sync.test", "css": "body { color: red }", "js": "", "zapped": [".ad"],
                  "enabled": True}
         _configure(b, server, key, {
-            "Mori Boosts.json": [boost],
+            "Ramosus Boosts.json": [boost],
             "Ramosus Theme.json": {"colors": ["#1F9488", "#2F78A8"]},
         })
         page = b.fixture.page("synced", "33cc33")
@@ -150,9 +150,9 @@ def test_two_devices_sync_boosts_theme_and_bookmarks(b):
                "device A did not upload")
         assert not any("sync.test" in json.dumps(r) for r in server.records()), \
             "the server can read a boost's site"
-        expect(lambda: "key" in (_read_json(b.default_profile / "Mori Sync.json") or {}), 10,
+        expect(lambda: "key" in (_read_json(b.default_profile / "Ramosus Sync.json") or {}), 10,
                "the sync key was not stored encrypted")
-        state = _read_json(b.default_profile / "Mori Sync.json")
+        state = _read_json(b.default_profile / "Ramosus Sync.json")
         assert "sync_key" not in state, "the plain sync key stayed on disk"
         assert _format_key(key) not in json.dumps(state), "the sync key is on disk in plain text"
 
@@ -161,9 +161,9 @@ def test_two_devices_sync_boosts_theme_and_bookmarks(b):
         _configure(peer, server, key)
         peer.start(page)
         require(lambda: peer.wait_tab_urls([page]), 20, "setup: peer tab did not appear")
-        expect(lambda: [x.get("host") for x in _read_json(peer.default_profile / "Mori Boosts.json")
+        expect(lambda: [x.get("host") for x in _read_json(peer.default_profile / "Ramosus Boosts.json")
                         or []] == ["sync.test"], 30, "the boost did not reach device B")
-        got = next(x for x in _read_json(peer.default_profile / "Mori Boosts.json"))
+        got = next(x for x in _read_json(peer.default_profile / "Ramosus Boosts.json"))
         assert got["css"] == boost["css"] and got["zapped"] == [".ad"], got
         expect(lambda: (_read_json(peer.default_profile / "Ramosus Theme.json") or {}).get("colors")
                == ["#1F9488", "#2F78A8"], 30, "the theme did not reach device B")
