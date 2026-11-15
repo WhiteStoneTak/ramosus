@@ -16,11 +16,11 @@ function run(argv) {
       found = true;
       return;
     }
-    let kids = [];
-    try { kids = el.uiElements(); } catch (e) {}
-    for (const k of kids) walk(k, depth + 1);
+    let kidCount = 0;
+    try { kidCount = el.uiElements().length; } catch (e) {}
+    for (let i = 0; i < kidCount && !found; i++) walk(el.uiElements[i], depth + 1);
   }
-  const windows = p.windows();
-  for (let i = 0; i < windows.length && !found; i++) walk(windows[i], 0);
+  const count = p.windows().length;
+  for (let i = 0; i < count && !found; i++) walk(p.windows[i], 0);
   return found ? 'ok' : 'none';
 }

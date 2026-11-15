@@ -11,7 +11,9 @@ def test_launch_is_isolated_and_sandboxed(ctx):
     app.start(ctx.fixture.url("one"))
     app.wait(lambda: app.titles() == ["one"], 15, "first page")
     version = app._json("/json/version")["Browser"]
-    assert version == "Chrome/157.0.8103.38", version
+    import json, pathlib
+    pinned = json.loads((pathlib.Path(__file__).resolve().parents[2] / "vendor.json").read_text())["chromium_version"]
+    assert version == "Chrome/" + pinned, (version, pinned)
     # Our own helper processes: a sandbox flag must never be off.
     ps = subprocess.run(["ps", "-axo", "args"], capture_output=True, text=True).stdout.splitlines()
     ours = [l for l in ps if str(app.app) in l and "--type=" in l]

@@ -388,10 +388,18 @@ class App:
         time.sleep(0.4)
 
     def type(self, text: str):
-        osa(f'tell application "System Events" to key code {EISU}')
-        time.sleep(0.2)
-        osa('tell application "System Events" to keystroke "' + text.replace('"', '\\"') + '"')
-        time.sleep(0.4)
+        # On macOS 27 with a Japanese input method, a multi-character keystroke is
+        # composed (kana) and a typed space is dropped. Send one character at a
+        # time, direct-input (Eisu) before each, and the space bar by key code.
+        for ch in text:
+            osa(f'tell application "System Events" to key code {EISU}')
+            time.sleep(0.1)
+            if ch == " ":
+                osa('tell application "System Events" to key code 49')
+            else:
+                osa('tell application "System Events" to keystroke "' + ch.replace('\\', '\\\\').replace('"', '\\"') + '"')
+            time.sleep(0.1)
+        time.sleep(0.3)
 
     def command(self, query: str):
         """Cmd+T opens the command bar; type and run the first match."""

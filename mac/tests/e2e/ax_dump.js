@@ -13,11 +13,12 @@ function run(argv) {
     try { desc = el.description() || ''; } catch (e) {}
     try { value = String(el.value() ?? ''); } catch (e) {}
     out.push(depth + '\t' + role + '\t' + name + '\t' + desc + '\t' + value);
-    let kids = [];
-    try { kids = el.uiElements(); } catch (e) {}
-    for (const k of kids) walk(k, depth + 1);
+    let n = 0;
+    try { n = el.uiElements().length; } catch (e) {}
+    // Index the specifier: on newer macOS uiElements() returns plain data.
+    for (let i = 0; i < n; i++) walk(el.uiElements[i], depth + 1);
   }
-  const windows = p.windows();
-  for (let i = 0; i < windows.length; i++) walk(windows[i], 0);
+  const count = p.windows().length;
+  for (let i = 0; i < count; i++) walk(p.windows[i], 0);
   return out.join('\n');
 }
