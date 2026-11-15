@@ -75,3 +75,12 @@ Added workstreams (see `EXECUTION_PLAN.md` §4a): **WS3a Spaces**, **WS4a Import
 **WS2a de-Mori rebrand of settings/profile names**, **WS7 macOS E2E smoke harness**. Ordering: build path (WS0/WS1) first —
 the Spaces work is developed against the 157 tree and compile-checked there, so it proceeds in parallel with long Chromium
 compiles once the first build is running.
+
+## Update after implementation (2026-11-15)
+
+- **Spaces:** implemented (`mori_spaces*.{h,cc}`); `UngroupSpaces()` removed. Evidence: `test_spaces.*`, `mori_spaces_tests`.
+- **Import:** Arc's own macOS path (`~/Library/Application Support/Arc/StorableSidebar.json`) was already read by Mori; now there is a preview
+  dialog, per-Space import with folder hierarchy, merge-without-duplicates on re-import, and a test-only `--ramosus-import-arc-file`
+  switch. Undo = delete the imported Spaces (Delete Space has undo). Zen/Firefox use the same path but were not e2e tested.
+- **Empty folders:** corrected — they persist because a blank tab is kept inside them (linux/README.md); `test_folders` confirms.
+- **Corrections to the table above:** search suggestions defaulted to ON in Mori (changed); Peek/split-view runtime-verified (`test_peek`).

@@ -191,36 +191,40 @@ the default browser. Quit Mori before running it again to update. See
 passkey test targets. The Chromium 157 patch port is built and its headless
 suite passes on Linux; Windows and macOS builds of it are pending.
 
-## macOS: Chromium Views
+## macOS: Chromium Views (Ramosus)
 
-The macOS build uses the same `linux/mori/` source, including the small native
-adapter in `mori_window_events_mac.mm`. It builds `Chromium.app`, brands the
-bundle as Mori, and packages `dist/Mori.app`.
+The macOS build uses the shared `linux/mori/` source plus macOS patches under `mac/patches/`. Upstream
+ungoogled-chromium-macos has no Chromium 157 wrapper yet, so `mac/fetch.sh` pairs the 156 wrapper checkout
+(`ungoogled-chromium-mac/`, pins in `mac/vendor.json`) with the 157.0.8103.38-1 core, drops the wrapper patches that
+are obsolete with Chromium's own clang/Rust toolchain, and applies `mac/patches/series.in` (curated wrapper patches plus
+`ramosus-0001-chromium-157-port.patch`). Product identity is applied by `mac/tools/rebrand.py`
+(`Ramosus.app`, id `io.github.whitestonetak.ramosus`, profile `~/Library/Application Support/Ramosus`).
 
-Prepare an upstream macOS ungoogled-chromium packaging checkout, including its
-submodules, at `ungoogled-chromium-mac/`. Use the matching Chromium version from
-`windows/chromium.json` and the packaging checkout's Xcode/SDK requirements.
-The source version guard runs before Mori patches are applied. These scripts
-target Apple Silicon and require Python, Node/npm, Ninja, and esbuild; a local
-`.venv-build` environment can provide Python build dependencies.
+Host prerequisites: Apple Silicon, Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`), and
+Homebrew `go typescript clang-format esbuild ninja node librsvg` (`typescript` must equal Chromium's pinned 7.0.2).
 
 ```sh
-mac/fetch.sh
-JOBS=10 mac/build.sh
-mac/package.sh
-open -n dist/Mori.app --args --user-data-dir="$TMPDIR/MoriViewsTest" --no-first-run
+mac/fetch.sh                  # source, toolchains, patches (downloads ~2 GB + toolchains)
+JOBS=12 mac/build.sh          # gn gen + ninja chrome + app branding (about 1-2 h first time)
+mac/package.sh                # dist/Ramosus.app, ad-hoc signed (not notarized)
+open -n dist/Ramosus.app --args --user-data-dir="$TMPDIR/RamosusTest" --no-first-run
 ```
 
-`mac/build.sh --setup-only` generates the build files without compiling.
-`mac/package.sh /Applications/Mori.app` selects a different package destination.
-Existing bundles go to the trash. Packaging applies the name and original Mori
-icon, signs nested helpers and the framework with their existing entitlements,
-and verifies the resulting bundle. Local ad-hoc signing is not notarization.
-The Chromium 157 port still needs macOS host verification.
+`mac/build.sh --setup-only` stops after `gn gen`. Mori's patches and Ramosus's `after-mori` patches are applied once per tree and
+their hash is recorded in `build/mori-patches.sha256`; a changed patch set needs a fresh `mac/fetch.sh` tree
+(`RAMOSUS_VENDOR_ROOT=/other/dir` builds one elsewhere). Existing bundles go to the trash.
 
-The source artwork is `mac/assets/AppIcon.svg`; `mac/build-icon.sh` regenerates
-PNG, ICNS, and the asset catalog with librsvg and Xcode. Windows packaging uses
-`mac/assets/AppIcon.png`. Keep these assets when changing platform wrappers.
+Tests (all use isolated profiles under a run directory and localhost fixtures):
+
+```sh
+ninja -C out/Tests mori_spaces_tests mori_import_tests   # after: gn gen out/Tests --root-target=//chrome/browser/ui/views/mori/tests
+mac/tests/e2e/run.py            # real app: needs Accessibility permission for the terminal; see mac/tests/e2e/README.md
+mac/tests/e2e/visual.py         # screenshots for design review
+```
+
+Rollback: the app and its profile are separate from any Mori/Chromium install; delete `dist/Ramosus.app` and
+`~/Library/Application Support/Ramosus` (use `trash`). Security and release status: `docs/ramosus/RELEASE_READINESS.md`.
+The icon master is `mac/assets/Ramosus.svg` (`mac/build-icon.sh Ramosus`).
 
 ## iOS app
 
