@@ -1,0 +1,16 @@
+Ramosus: search suggestions are off by default; what is typed in the command bar is not sent to a search engine until the user turns suggestions on.
+
+--- a/chrome/browser/profiles/profile.cc
++++ b/chrome/browser/profiles/profile.cc
+@@ -329,8 +329,9 @@
+ void Profile::RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(
+       prefs::kSearchSuggestEnabled,
+-      // Mori: live suggestions in the command bar, as in Mori 3.
+-      true,
++      // Ramosus: typed text goes to the search engine only when the user asks
++      // for it (Settings > Search engine), not by default (PRD F-10).
++      false,
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
+ #if BUILDFLAG(IS_ANDROID)
+   registry->RegisterStringPref(

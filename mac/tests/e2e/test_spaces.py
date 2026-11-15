@@ -19,6 +19,7 @@ def active_name(store):
 
 def new_space(app, name):
     app.command("new space")
+    app.wait(lambda: "Space name" in app.ax_names("AXTextField"), 10, "the Space name dialog")
     app.type(name)
     app.key("return")
 
@@ -75,6 +76,7 @@ def test_rename_delete_and_undo(ctx):
     new_space(app, "Temp")
     app.wait(lambda: app.spaces() == ["Home", "Temp"], 10, "Temp chip")
     app.command("rename space temp")
+    app.wait(lambda: "Space name" in app.ax_names("AXTextField"), 10, "the rename dialog")
     app.type("Scratch")
     app.key("return")
     app.wait(lambda: app.spaces() == ["Home", "Scratch"], 10, "renamed")

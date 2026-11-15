@@ -4,6 +4,7 @@ from driver import DriverError
 
 def new_folder(app, name):
     app.command("new folder")
+    app.wait(lambda: "Folder name" in app.ax_names("AXTextField"), 10, "the folder name field")
     app.type(name)
     app.key("return")
 
@@ -25,6 +26,9 @@ def test_duplicate_folder_names_are_allowed(ctx):
     app.start(ctx.fixture.url("one"))
     new_folder(app, "Same")
     app.wait(lambda: app.folders() == ["Same"], 10, "first folder")
+    # A new tab shows Ramosus's own new-tab page, whose search box takes Cmd+T's
+    # place; go back to a page so the command bar opens.
+    app.press("AXRadioButton", next(n for n in app.ax_names("AXRadioButton") if n.startswith("one")))
     new_folder(app, "Same")
     app.wait(lambda: app.folders() == ["Same", "Same"], 10, "two folders named alike")
 

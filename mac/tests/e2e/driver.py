@@ -146,10 +146,24 @@ class Fixture:
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 name = self.path.strip("/").removesuffix(".html") or "index"
-                body = f"<!doctype html><title>{name}</title><h1>{name}</h1>".encode()
+                ctype = "text/html"
+                extra = []
+                if name == "download":
+                    body, ctype = b"synthetic download\n", "application/octet-stream"
+                    extra = [("Content-Disposition", 'attachment; filename="ramosus-e2e.bin"')]
+                elif name == "perm":
+                    body = (b"<!doctype html><title>perm</title><script>window.result='pending';"
+                            b"navigator.geolocation.getCurrentPosition(function(){window.result='granted'},"
+                            b"function(e){window.result='denied:'+e.code})</script>")
+                elif name == "cookie":
+                    body = b"<!doctype html><title>cookie</title><script>document.cookie='k=v; path=/'</script>"
+                else:
+                    body = f"<!doctype html><title>{name}</title><h1>{name}</h1>".encode()
                 self.send_response(200)
-                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(body)))
+                for k, v in extra:
+                    self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -159,8 +173,8 @@ class Fixture:
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def url(self, name: str) -> str:
-        return f"http://127.0.0.1:{self.port}/{name}.html"
+    def url(self, name: str, host: str = "127.0.0.1") -> str:
+        return f"http://{host}:{self.port}/{name}.html"
 
     def stop(self):
         self.server.shutdown()
