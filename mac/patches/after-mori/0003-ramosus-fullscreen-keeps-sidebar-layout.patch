@@ -1,0 +1,87 @@
+Ramosus: browser full screen keeps the sidebar layout (no immersive toolbar overlay; toolbar stays in the sidebar, page stays the inset card); a page's own full screen and apps are unchanged.
+
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -903,7 +903,7 @@
+   // and Zen's single toolbar).
+   const bool mori_content_card =
+       layout_data_->tab_strip_type == TabStripType::kVertical &&
+-      !is_fullscreen(layout_data_->window_state);
++      MoriKeepsSidebarLayout();
+   const bool mori_sidebar_toolbar = layout_data_->mori_sidebar_toolbar;
+   const bool mori_sidebar_hidden = layout_data_->mori_sidebar_hidden;
+   const bool mori_sidebar_peek = layout_data_->mori_sidebar_peek;
+@@ -1683,7 +1683,7 @@
+   // Mori: decide where the toolbar goes before anything measures it.
+   layout_data_->mori_sidebar_hidden =
+       layout_data_->tab_strip_type == TabStripType::kVertical &&
+-      !is_fullscreen(layout_data_->window_state) &&
++      MoriKeepsSidebarLayout() &&
+       mori::IsSidebarHidden(views().browser_view);
+   layout_data_->mori_sidebar_peek =
+       layout_data_->mori_sidebar_hidden &&
+@@ -1691,7 +1691,7 @@
+   layout_data_->mori_sidebar_toolbar =
+       (!layout_data_->mori_sidebar_hidden || layout_data_->mori_sidebar_peek) &&
+       layout_data_->tab_strip_type == TabStripType::kVertical &&
+-      !is_fullscreen(layout_data_->window_state) &&
++      MoriKeepsSidebarLayout() &&
+       GetVerticalTabStripCollapsedState() ==
+           VerticalTabStripCollapsedState::kExpanded &&
+       delegate().IsToolbarVisible() &&
+@@ -1725,6 +1725,15 @@
+       CalculateSidePanelContentAnimation();
+ }
+ 
++// Ramosus: browser full screen (not a page's own full screen, which has no
++// toolbar) keeps the sidebar layout: the toolbar stays in the sidebar and the
++// page stays the inset card, so entering and leaving full screen changes only
++// the window size.
++bool BrowserViewTabbedLayoutImpl::MoriKeepsSidebarLayout() const {
++  return !is_fullscreen(layout_data_->window_state) ||
++         delegate().IsToolbarVisible();
++}
++
+ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     const BrowserLayoutParams& params) {
+   // If the window goes out of glass mode, these changes won't hurt anything.
+@@ -1748,7 +1757,7 @@
+     views().multi_contents_view->SetBackgroundRadii(
+         // Mori: the page is an inset, rounded card beside the sidebar.
+         layout_data_->tab_strip_type == TabStripType::kVertical &&
+-                !is_fullscreen(layout_data_->window_state)
++                MoriKeepsSidebarLayout()
+             ? gfx::RoundedCornersF(mori::kContentCardRadius)
+             : gfx::RoundedCornersF());
+   }
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.h
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.h
+@@ -44,6 +44,9 @@
+       const BrowserLayoutParams& params,
+       CustomCornersBackground* background) override;
+   void DoPreLayoutComputations(const BrowserLayoutParams& params) override;
++  // Ramosus: see the definition.
++  bool MoriKeepsSidebarLayout() const;
++
+   void DoPostLayoutVisualAdjustments(
+       const BrowserLayoutParams& params) override;
+   void DoPostLayoutCleanup() override;
+
+--- a/chrome/browser/ui/window_feature_controller/window_feature_controller.cc
++++ b/chrome/browser/ui/window_feature_controller/window_feature_controller.cc
+@@ -60,10 +60,11 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ bool WindowFeatureController::UsesImmersiveFullscreenMode() const {
+-  const bool is_pwa = app_controller_ != nullptr;
+-  const bool is_tabbed_window =
+-      CanSupportWindowFeature(WindowFeature::kFeatureTabStrip);
+-  return is_pwa || is_tabbed_window;
++  // Ramosus: ordinary browser windows do not use immersive full screen. It
++  // moves the toolbar into a separate overlay window, but Ramosus keeps the
++  // toolbar in the sidebar, so full screen must leave the layout as it is.
++  // Apps (PWAs) keep Chromium's behaviour.
++  return app_controller_ != nullptr;
+ }
+ 
+ bool WindowFeatureController::UsesImmersiveFullscreenTabbedMode() const {
