@@ -19,6 +19,16 @@ if [ "$mode" = "--expect-developer-id" ]; then
   info=$(codesign -dvv "$app" 2>&1 || true)
   grep -q 'Authority=Developer ID Application' <<<"$info" && ok "Developer ID authority" || bad "not Developer ID signed"
   grep -q 'Timestamp=' <<<"$info" && ok "secure timestamp" || bad "no timestamp"
+  # Every Mach-O (not only bundles) needs the same: this is what notarization checks.
+  bad_macho=0
+  while IFS= read -r -d '' f; do
+    /usr/bin/file -b "$f" | grep -q 'Mach-O' || continue
+    mi=$(codesign -dvv "$f" 2>&1 || true)
+    if ! { grep -q 'Authority=Developer ID Application' <<<"$mi" && grep -q 'Timestamp=' <<<"$mi" && grep -q 'flags=.*runtime' <<<"$mi"; }; then
+      bad "Mach-O not Developer ID/timestamp/runtime: ${f#"$app"/}"; bad_macho=1
+    fi
+  done < <(find "$app" -type f -perm -u+x -print0; find "$app" -type f -name '*.dylib' -print0)
+  [ "$bad_macho" = 0 ] && ok "all Mach-O files Developer ID + timestamp + runtime"
   spctl --assess --type execute --verbose=2 "$app" 2>&1 && ok "Gatekeeper accepts" || bad "Gatekeeper rejects (not notarized/stapled?)"
   xcrun stapler validate "$app" && ok "notarization ticket stapled" || bad "no stapled ticket"
 fi

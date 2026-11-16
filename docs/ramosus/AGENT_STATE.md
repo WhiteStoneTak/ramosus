@@ -144,3 +144,10 @@
 - No app code changed since the 24/24 unsigned run; `dist/signed/Ramosus.app` is the same build, Developer ID signed. DMG/ZIP unchanged (sha256 verified with `shasum -c`; DMG codesign Developer ID + timestamp OK).
 - Notary preflight: profile `ramosus-notary` works (`notarytool history` returned prior submission history; nothing submitted by me). `RAMOSUS_NOTARY_PROFILE=ramosus-notary mac/release/notarize.sh dist/signed/Ramosus.app` dry run OK (192 MB zip prepared, **not uploaded**).
 - Awaiting explicit owner approval to run `... notarize.sh dist/signed/Ramosus.app --submit`; then staple, re-run `verify.sh --expect-developer-id` (Gatekeeper/stapler must pass), re-make DMG/ZIP (stapled app changes checksums).
+
+## Checkpoint 8 — 2026-11-16 (first notarization: Invalid → fixed, not resubmitted)
+
+- Owner ran the first submission (`notarize.sh --submit`, id `79012646-abe6-4c31-ad8e-4900fea64376`): **Invalid** (statusCode 4000). `notarytool log`: 3 loose executables in `Ramosus Framework.framework/Versions/<v>/Helpers/`
+  (`chrome_crashpad_handler`, `app_mode_loader`, `web_app_shortcut_copier`) were not signed with Developer ID, had no secure timestamp and no Hardened Runtime. (My earlier verify only checked `.app/.framework` bundles, so it missed them.)
+- Fix: `sign.sh` step 2b signs every loose Mach-O in `Helpers/`; `verify.sh --expect-developer-id` now checks **every** Mach-O file for Developer ID + timestamp + runtime (PASS after the fix). `dist/signed/Ramosus.app` re-signed; `test_core` 5/5 PASS on it (full suite last run 24/24 before this signing-only change).
+- DMG/ZIP in `dist/signed-out/` are now **stale** (made from the previous signature) — regenerate after notarization+stapling. **Not resubmitted**: needs owner approval again.

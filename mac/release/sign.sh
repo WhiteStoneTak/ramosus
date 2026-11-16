@@ -42,6 +42,10 @@ while IFS= read -r -d '' h; do
     *) if [ "$id" = "-" ]; then sign --entitlements "$ent/helper-jit.plist" "$h"; else sign "$h"; fi ;;
   esac
 done < <(find "$fw/Versions/Current/Helpers" -maxdepth 1 -name '*.app' -print0)
+# 2b. Loose helper executables (crashpad handler, app_mode_loader, ...): notarization rejects unsigned ones.
+while IFS= read -r -d '' x; do
+  /usr/bin/file -b "$x" | grep -q 'Mach-O' && sign "$x"
+done < <(find "$fw/Versions/Current/Helpers" -maxdepth 1 -type f -print0)
 # 3. Any other embedded frameworks, then ours, then the app.
 while IFS= read -r -d '' f; do [ "$f" = "$fw" ] || sign "$f"; done < <(find "$app/Contents/Frameworks" -maxdepth 1 -name '*.framework' -print0)
 sign "$fw"
