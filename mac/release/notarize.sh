@@ -13,7 +13,8 @@ set -euo pipefail
 _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 app="${1:?usage: notarize.sh <Ramosus.app> [--submit]}"; submit="${2:-}"
 "$_here/verify.sh" "$app"   # signature + hardened runtime + identifiers first
-codesign -dvv "$app" 2>&1 | grep -q 'Authority=Developer ID Application' \
+info=$(codesign -dvv "$app" 2>&1 || true)
+grep -q 'Authority=Developer ID Application' <<<"$info" \
   || { echo "refusing: app is not signed with a Developer ID Application identity" >&2; exit 2; }
 profile="${RAMOSUS_NOTARY_PROFILE:-}"
 zip="$(mktemp -d)/Ramosus-notarize.zip"

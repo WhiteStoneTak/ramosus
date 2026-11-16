@@ -16,8 +16,9 @@ while IFS= read -r -d '' b; do
   case "$b" in *.app|*.framework) echo "$flags" | grep -q 'runtime' && ok "hardened runtime: ${b##*/} ($cid)" || bad "no hardened runtime: $b";; esac
 done < <(find "$app" \( -name '*.app' -o -name '*.framework' \) -not -path '*/Versions/[A-Z]*/*/*/*/*' -print0)
 if [ "$mode" = "--expect-developer-id" ]; then
-  codesign -dvv "$app" 2>&1 | grep -q 'Authority=Developer ID Application' && ok "Developer ID authority" || bad "not Developer ID signed"
-  codesign -dvv "$app" 2>&1 | grep -q 'Timestamp=' && ok "secure timestamp" || bad "no timestamp"
+  info=$(codesign -dvv "$app" 2>&1 || true)
+  grep -q 'Authority=Developer ID Application' <<<"$info" && ok "Developer ID authority" || bad "not Developer ID signed"
+  grep -q 'Timestamp=' <<<"$info" && ok "secure timestamp" || bad "no timestamp"
   spctl --assess --type execute --verbose=2 "$app" 2>&1 && ok "Gatekeeper accepts" || bad "Gatekeeper rejects (not notarized/stapled?)"
   xcrun stapler validate "$app" && ok "notarization ticket stapled" || bad "no stapled ticket"
 fi

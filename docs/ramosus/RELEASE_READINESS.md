@@ -38,10 +38,12 @@ The default search engine is DuckDuckGo (a user-initiated search sends the query
 
 ## Signing / distribution — OWNER ACTION
 
-`dist/Ramosus.app` is **ad-hoc signed** (`codesign --verify --deep --strict` passes). It is **not** Developer-ID signed, **not**
-notarized and has no hardened-runtime/entitlement review; Gatekeeper will block it on other Macs. Needed from the owner: an
-Apple Developer ID certificate (none installed; pipeline in `mac/release/`, see RELEASE_PROCESS.md), a notarization credential, and a decision on an update channel. Domain/trademark clearance for
-the name "Ramosus" was not checked.
+Status (2026-11-16): the owner installed `Developer ID Application: Takumi Shiraishi (RLGU65PCTU)`. `dist/signed/Ramosus.app` is **Developer ID signed**
+with Hardened Runtime and a secure timestamp (`mac/release/sign.sh`; `verify.sh --expect-developer-id`: signature, runtime, identifiers, authority, timestamp PASS).
+It is **not notarized**: `spctl` reports "Unnotarized Developer ID" and no ticket is stapled, so Gatekeeper still rejects it. Signed DMG/ZIP are in
+`dist/signed-out/` (checksums in the `.sha256` file). No `notarytool` credential profile is configured and nothing has been uploaded.
+Still needed from the owner: `xcrun notarytool store-credentials` (profile name in `RAMOSUS_NOTARY_PROFILE`), approval of the first `notarize.sh --submit`,
+an update-channel decision, and name/trademark clearance for "Ramosus". The signed build's E2E was **not completed** (owner stopped the run): see AGENT_STATE Checkpoint 6.
 
 ## Licensing
 

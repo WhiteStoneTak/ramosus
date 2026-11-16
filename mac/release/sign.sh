@@ -38,7 +38,7 @@ while IFS= read -r -d '' lib; do sign "$lib"; done < <(find "$fw/Versions/Curren
 # 2. Helper apps (renderer/GPU need allow-jit; the others need none).
 while IFS= read -r -d '' h; do
   case "$h" in
-    *"(Renderer).app"|*"(GPU).app") sign --entitlements "$ent/helper-jit.plist" "$h" ;;
+    *"Renderer).app"|*"GPU).app") sign --entitlements "$ent/helper-jit.plist" "$h" ;;
     *) if [ "$id" = "-" ]; then sign --entitlements "$ent/helper-jit.plist" "$h"; else sign "$h"; fi ;;
   esac
 done < <(find "$fw/Versions/Current/Helpers" -maxdepth 1 -name '*.app' -print0)
