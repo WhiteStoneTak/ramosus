@@ -9,11 +9,22 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_IMPORT_H_
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_IMPORT_H_
 
+#include "base/functional/callback.h"
+
 class BrowserWindowInterface;
 
 namespace mori {
 
 enum class ImportSource { kZen, kFirefox, kArc };
+
+// Whether a source's data can be read on this Mac (checked in the background).
+enum class SourceStatus { kAvailable, kNotFound, kBlocked };
+struct SourceStatuses {
+  SourceStatus arc = SourceStatus::kNotFound;
+  SourceStatus zen = SourceStatus::kNotFound;
+  SourceStatus firefox = SourceStatus::kNotFound;
+};
+void ProbeImportSources(base::OnceCallback<void(SourceStatuses)> done);
 
 // Reads the source in the background, then adds its tabs to `browser`.
 void ImportTabs(BrowserWindowInterface* browser, ImportSource source);

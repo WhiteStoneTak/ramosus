@@ -16,6 +16,7 @@
 #include "chrome/browser/ui/views/mori/mori_command_ids.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_import.h"
+#include "chrome/browser/ui/views/mori/mori_onboarding.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
@@ -160,6 +161,8 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
     action(title, u"import migrate switch tabs workspaces essentials",
            "download", base::BindRepeating(&ImportTabs, browser, source));
   }
+  action(u"Welcome and Import", u"onboarding welcome bring your stuff migrate arc",
+         "sparkles", base::BindRepeating(&ShowOnboarding, browser));
   command(u"Import Bookmarks and History", u"import migrate passwords",
           "bookmark", IDC_IMPORT_SETTINGS);
   command(u"Keyboard Shortcuts", u"keys hotkeys cheatsheet help", "keyboard",

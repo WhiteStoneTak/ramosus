@@ -31,6 +31,7 @@
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_new_tab.h"
+#include "chrome/browser/ui/views/mori/mori_onboarding.h"
 #include "chrome/browser/ui/views/mori/mori_sidebar.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_sync.h"
@@ -283,6 +284,7 @@ class SidebarBar : public views::View {
             [](base::WeakPtr<BrowserWindowInterface> browser) {
               if (browser) {
                 WatchNewTabPages(browser.get());
+                MaybeShowOnboarding(browser.get());
               }
             },
             browser_->GetWeakPtr()));

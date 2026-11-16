@@ -4,6 +4,8 @@
 #include <iostream>
 
 #include "base/check.h"
+#include "base/files/file_path.h"
+#include "base/files/file_util.h"
 #include "base/json/json_reader.h"
 
 namespace {
@@ -236,5 +238,21 @@ int main() {
   ParentWithoutDirectTabs();
   FolderSessionRoundTrip();
   InvalidAndFirefox();
+  // Developer aid: RAMOSUS_ARC_FILE=<StorableSidebar.json> prints only counts
+  // (never titles or addresses) for a real Arc file.
+  if (const char* path = getenv("RAMOSUS_ARC_FILE")) {
+    std::string text;
+    CHECK(base::ReadFileToString(base::FilePath(path), &text));
+    const auto json = base::JSONReader::Read(text, base::JSON_PARSE_RFC);
+    CHECK(json) << "not JSON";
+    const auto imported = mori::importer::ParseArcSidebar(*json);
+    size_t tabs = 0;
+    for (const auto& space : imported.spaces) {
+      tabs += space.tabs.size();
+    }
+    std::cout << "real Arc file: found=" << imported.found
+              << " spaces=" << imported.spaces.size() << " tabs=" << tabs
+              << " favorites=" << imported.favorites.size() << "\n";
+  }
   std::cout << "Mori import regressions passed\n";
 }

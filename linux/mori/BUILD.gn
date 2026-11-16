@@ -41,6 +41,8 @@ source_set("mori") {
     "mori_import.cc",
     "mori_import.h",
     "mori_import_parser.h",
+    "mori_onboarding.cc",
+    "mori_onboarding.h",
     "mori_json_file.cc",
     "mori_json_file.h",
     "mori_layout.h",

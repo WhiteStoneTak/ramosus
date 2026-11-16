@@ -41,8 +41,13 @@ struct ImportedSpace {
   std::vector<ImportedTab> tabs;
 };
 
+// Why nothing was found, when nothing was: the app is not there, macOS
+// blocked reading its folder, or its file is not one we understand.
+enum class Problem { kNone, kNotFound, kBlocked, kUnrecognized };
+
 struct Imported {
   bool found = false;
+  Problem problem = Problem::kNone;
   std::vector<ImportedTab> favorites;
   std::vector<ImportedSpace> spaces;
 };

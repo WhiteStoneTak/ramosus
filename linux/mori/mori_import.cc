@@ -1,5 +1,6 @@
 #include "chrome/browser/ui/views/mori/mori_import.h"
 
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <set>
@@ -11,6 +12,7 @@
 #include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/files/file_enumerator.h"
+#include "base/files/file.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
@@ -35,6 +37,7 @@
 #include "chrome/browser/ui/views/mori/mori_import_parser.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "chrome/browser/platform_util.h"
 #include "components/sessions/core/serialized_navigation_entry.h"
 #include "components/sessions/core/serialized_user_agent_override.h"
 #include "url/gurl.h"
@@ -227,59 +230,116 @@ Imported ReadMozilla(ImportSource source) {
 
 // ---- Arc ------------------------------------------------------------------
 
+// Reads a file, saying why not when it cannot be read: missing, or present but
+// refused (on macOS, another app's data needs the user's permission).
+enum class ReadResult { kOk, kMissing, kBlocked };
+
+ReadResult ReadWithReason(const base::FilePath& path, std::string* out) {
+  if (base::ReadFileToString(path, out)) {
+    return ReadResult::kOk;
+  }
+  base::File probe(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
+  if (probe.IsValid()) {
+    return ReadResult::kBlocked;  // opens, yet reading failed
+  }
+  return probe.error_details() == base::File::FILE_ERROR_ACCESS_DENIED
+             ? ReadResult::kBlocked
+             : ReadResult::kMissing;
+}
+
+base::FilePath ArcFolder() {
+  base::FilePath home;
+  base::PathService::Get(base::DIR_HOME, &home);
+#if BUILDFLAG(IS_MAC)
+  return home.AppendASCII("Library/Application Support/Arc");
+#else
+  return home;
+#endif
+}
+
+// Arc's own sidebar file, then the dated copies it keeps beside it (newest
+// first), then, off macOS, a copy the user put in their home or Downloads.
+std::vector<base::FilePath> ArcCandidates() {
+  std::vector<base::FilePath> out;
+  const base::FilePath folder = ArcFolder();
+  out.push_back(folder.AppendASCII("StorableSidebar.json"));
+  std::vector<std::pair<base::Time, base::FilePath>> dated;
+  base::FileEnumerator files(folder, /*recursive=*/false,
+                             base::FileEnumerator::FILES,
+                             FILE_PATH_LITERAL("StorableSidebar.*.json"));
+  for (base::FilePath f = files.Next(); !f.empty(); f = files.Next()) {
+    dated.emplace_back(files.GetInfo().GetLastModifiedTime(), f);
+  }
+  std::sort(dated.begin(), dated.end(),
+            [](const auto& x, const auto& y) { return x.first > y.first; });
+  for (auto& [time, f] : dated) {
+    out.push_back(std::move(f));
+  }
+#if !BUILDFLAG(IS_MAC)
+  base::FilePath home;
+  base::PathService::Get(base::DIR_HOME, &home);
+  out.push_back(home.AppendASCII("Downloads/StorableSidebar.json"));
+#endif
+  return out;
+}
+
 Imported ReadArc() {
   // A test aid: read exactly this export instead of looking for Arc's own data
   // (so tests never touch a real profile). Also lets a user import a copy.
-  base::FilePath given = base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(
-      "ramosus-import-arc-file");
+  base::FilePath given =
+      base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(
+          "ramosus-import-arc-file");
+  std::vector<base::FilePath> candidates;
   if (!given.empty()) {
+    candidates.push_back(given);
+  } else {
+#if BUILDFLAG(IS_WIN)
+    // Arc for Windows is a packaged app:
+    // Packages\TheBrowserCompany.Arc_<id>\LocalCache\Local\Arc.
+    base::FilePath local;
+    if (base::PathService::Get(base::DIR_LOCAL_APP_DATA, &local)) {
+      base::FileEnumerator packages(
+          local.AppendASCII("Packages"), /*recursive=*/false,
+          base::FileEnumerator::DIRECTORIES,
+          FILE_PATH_LITERAL("TheBrowserCompany.Arc*"));
+      for (base::FilePath package = packages.Next(); !package.empty();
+           package = packages.Next()) {
+        candidates.push_back(package.AppendASCII("LocalCache")
+                                 .AppendASCII("Local")
+                                 .AppendASCII("Arc")
+                                 .AppendASCII("StorableSidebar.json"));
+      }
+    }
+#endif
+    for (base::FilePath& f : ArcCandidates()) {
+      candidates.push_back(std::move(f));
+    }
+  }
+  importer::Problem problem = importer::Problem::kNotFound;
+  for (const base::FilePath& path : candidates) {
     std::string text;
-    if (!base::ReadFileToString(given, &text)) {
-      return {};
+    const ReadResult read = ReadWithReason(path, &text);
+    if (read == ReadResult::kBlocked) {
+      problem = importer::Problem::kBlocked;
+      continue;
+    }
+    if (read == ReadResult::kMissing) {
+      continue;
     }
     std::optional<base::Value> json =
         base::JSONReader::Read(text, base::JSON_PARSE_RFC);
-    return json ? importer::ParseArcSidebar(*json) : Imported();
-  }
-  base::FilePath home;
-  base::PathService::Get(base::DIR_HOME, &home);
-  std::string text;
-#if BUILDFLAG(IS_WIN)
-  // Arc for Windows is a packaged app:
-  // Packages\TheBrowserCompany.Arc_<id>\LocalCache\Local\Arc.
-  base::FilePath local;
-  if (base::PathService::Get(base::DIR_LOCAL_APP_DATA, &local)) {
-    base::FileEnumerator packages(local.AppendASCII("Packages"),
-                                  /*recursive=*/false,
-                                  base::FileEnumerator::DIRECTORIES,
-                                  FILE_PATH_LITERAL("TheBrowserCompany.Arc*"));
-    for (base::FilePath package = packages.Next();
-         !package.empty() && text.empty(); package = packages.Next()) {
-      if (!base::ReadFileToString(package.AppendASCII("LocalCache")
-                                      .AppendASCII("Local")
-                                      .AppendASCII("Arc")
-                                      .AppendASCII("StorableSidebar.json"),
-                                  &text)) {
-        text.clear();
-      }
+    Imported imported = json ? importer::ParseArcSidebar(*json) : Imported();
+    if (imported.found) {
+      return imported;
+    }
+    // Readable but not understood; a dated copy may still be.
+    if (problem != importer::Problem::kBlocked) {
+      problem = importer::Problem::kUnrecognized;
     }
   }
-#endif
-  // Arc's own file on macOS (and Windows, above); elsewhere, a copy of it.
-  for (const char* where : {
-#if BUILDFLAG(IS_MAC)
-           "Library/Application Support/Arc/StorableSidebar.json",
-#endif
-           "StorableSidebar.json", "Downloads/StorableSidebar.json"}) {
-    if (!text.empty() ||
-        base::ReadFileToString(home.AppendASCII(where), &text)) {
-      break;
-    }
-  }
-  std::optional<base::Value> json =
-      text.empty() ? std::nullopt
-                   : base::JSONReader::Read(text, base::JSON_PARSE_RFC);
-  return json ? importer::ParseArcSidebar(*json) : Imported();
+  Imported none;
+  none.problem = problem;
+  return none;
 }
 
 // ---- Into the window ----------------------------------------------------
@@ -391,6 +451,27 @@ void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
                          : source == ImportSource::kFirefox ? u"Firefox"
                                                             : u"Arc";
   if (!imported.found) {
+    if (imported.problem == importer::Problem::kBlocked) {
+      // macOS keeps one app's data from another until the user allows it.
+      ShowConfirmDialog(
+          browser, std::u16string(u"Ramosus can't read ") + name + u"'s data",
+          std::u16string(u"macOS is blocking access to ") + name +
+              u"'s folder. Allow Ramosus under System Settings > Privacy & "
+              u"Security > Full Disk Access, restart Ramosus, then try again.",
+          u"Open System Settings",
+          base::BindOnce([]() {
+            platform_util::OpenExternal(GURL(
+                "x-apple.systempreferences:com.apple.preference.security?"
+                "Privacy_AllFiles"));
+          }));
+      return;
+    }
+    if (imported.problem == importer::Problem::kUnrecognized) {
+      ShowToast(browser, std::u16string(name) +
+                             u"'s data is in a format Ramosus doesn't "
+                             u"recognise yet");
+      return;
+    }
 #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
     ShowToast(browser, std::u16string(u"No ") + name + u" data found");
 #else
@@ -435,6 +516,34 @@ void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
 }
 
 }  // namespace
+
+void ProbeImportSources(base::OnceCallback<void(SourceStatuses)> done) {
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce([]() {
+        SourceStatuses out;
+        // Arc: is there a file we can open?
+        out.arc = SourceStatus::kNotFound;
+        for (const base::FilePath& path : ArcCandidates()) {
+          base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
+          if (file.IsValid()) {
+            out.arc = SourceStatus::kAvailable;
+            break;
+          }
+          if (file.error_details() == base::File::FILE_ERROR_ACCESS_DENIED) {
+            out.arc = SourceStatus::kBlocked;
+          }
+        }
+        out.zen = FindMozillaProfile(ImportSource::kZen)
+                      ? SourceStatus::kAvailable
+                      : SourceStatus::kNotFound;
+        out.firefox = FindMozillaProfile(ImportSource::kFirefox)
+                          ? SourceStatus::kAvailable
+                          : SourceStatus::kNotFound;
+        return out;
+      }),
+      std::move(done));
+}
 
 void ImportTabs(BrowserWindowInterface* browser, ImportSource source) {
   base::ThreadPool::PostTaskAndReplyWithResult(
