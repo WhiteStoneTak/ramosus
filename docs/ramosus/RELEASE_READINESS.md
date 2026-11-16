@@ -41,9 +41,9 @@ The default search engine is DuckDuckGo (a user-initiated search sends the query
 Status (2026-11-16): the owner installed `Developer ID Application: Takumi Shiraishi (RLGU65PCTU)`. `dist/signed/Ramosus.app` is **Developer ID signed**
 with Hardened Runtime and a secure timestamp (`mac/release/sign.sh`; `verify.sh --expect-developer-id`: signature, runtime, identifiers, authority, timestamp PASS).
 It is **not notarized**: `spctl` reports "Unnotarized Developer ID" and no ticket is stapled, so Gatekeeper still rejects it. Signed DMG/ZIP are in
-`dist/signed-out/` (checksums in the `.sha256` file). No `notarytool` credential profile is configured and nothing has been uploaded.
-Still needed from the owner: `xcrun notarytool store-credentials` (profile name in `RAMOSUS_NOTARY_PROFILE`), approval of the first `notarize.sh --submit`,
-an update-channel decision, and name/trademark clearance for "Ramosus". The signed build's E2E was **not completed** (owner stopped the run): see AGENT_STATE Checkpoint 6.
+`dist/signed-out/` (checksums in the `.sha256` file). The `ramosus-notary` notarytool profile now exists and the dry run passes, but nothing has been uploaded (awaiting owner approval).
+Still needed from the owner: approval of the first `RAMOSUS_NOTARY_PROFILE=ramosus-notary mac/release/notarize.sh --submit`,
+an update-channel decision, and name/trademark clearance for "Ramosus". Full E2E on the signed build: 24/24 PASS (AGENT_STATE Checkpoint 7).
 
 ## Licensing
 

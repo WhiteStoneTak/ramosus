@@ -136,3 +136,11 @@
 - Signed DMG/ZIP: `dist/signed-out/Ramosus-0.1.0-dev.78-arm64.dmg` sha256 `70e2db70eb8e59691d4e7451dbb3d474343e265f29a2affcfea62302ed47f84e`; `.zip` sha256 `c337baef65568e27b78c6f4c35e2817d157b9a60ec2711a6dcf4fb95c4fccfbf` (will change if re-signed/re-packed).
 - **E2E on the signed app was aborted by the owner** (changes since the 24/24 unsigned run are signing only). Observed before abort: PASS test_core x5 (identity, sandbox, nav, new window, close/reopen), test_folders duplicate-names; FAIL test_accessibility x2 (timeout waiting for the "new space" dialog) and test_folders.test_folder_create_rename_and_restart. Causes not investigated (could be signing, IME/focus or flake) — **not claimed as pass or as regression**.
 - Next: owner creates notary profile + approves `RAMOSUS_NOTARY_PROFILE=… mac/release/notarize.sh dist/signed/Ramosus.app --submit`; then staple, re-run `verify.sh --expect-developer-id`, repackage.
+
+## Checkpoint 7 — 2026-11-16 (signed build E2E green, notary preflight)
+
+- The 3 Checkpoint-6 failures did **not** reproduce: both accessibility tests and `test_folder_create_rename_and_restart` PASS alone on `dist/signed/Ramosus.app`, and the **full suite on the signed app is 24/24 PASS**
+  (log `/Volumes/Development/ramosus-verify/e2e-signed2.log`). Root cause of the earlier failures was not identified; the earlier run overlapped with my DMG build/verify work and a stray non-test Ramosus instance, so treat it as environmental/flaky-under-load (inferred, not proven). Run the suite with nothing else heavy running.
+- No app code changed since the 24/24 unsigned run; `dist/signed/Ramosus.app` is the same build, Developer ID signed. DMG/ZIP unchanged (sha256 verified with `shasum -c`; DMG codesign Developer ID + timestamp OK).
+- Notary preflight: profile `ramosus-notary` works (`notarytool history` returned prior submission history; nothing submitted by me). `RAMOSUS_NOTARY_PROFILE=ramosus-notary mac/release/notarize.sh dist/signed/Ramosus.app` dry run OK (192 MB zip prepared, **not uploaded**).
+- Awaiting explicit owner approval to run `... notarize.sh dist/signed/Ramosus.app --submit`; then staple, re-run `verify.sh --expect-developer-id` (Gatekeeper/stapler must pass), re-make DMG/ZIP (stapled app changes checksums).
