@@ -1,12 +1,11 @@
-#include "chrome/browser/ui/views/mori/mori_folder_session.h"
-#include "chrome/browser/ui/views/mori/mori_import_parser.h"
-
 #include <iostream>
 
 #include "base/check.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/json/json_reader.h"
+#include "chrome/browser/ui/views/mori/mori_folder_session.h"
+#include "chrome/browser/ui/views/mori/mori_import_parser.h"
 
 namespace {
 base::Value Json(std::string_view text) {
@@ -89,8 +88,10 @@ void ArcFolders() {
     ],"spaces":["S",{"title":"Work","containerIDs":["pinned","P","unpinned","U"]}]}]}
   })"));
   CHECK(imported.found);
-  CHECK_EQ(imported.spaces.size(), 1u);
-  const auto& tabs = imported.spaces[0].tabs;
+  CHECK_EQ(imported.profiles.size(), 1u);
+  CHECK(imported.profiles[0].is_default);
+  CHECK_EQ(imported.profiles[0].spaces.size(), 1u);
+  const auto& tabs = imported.profiles[0].spaces[0].tabs;
   CHECK_EQ(tabs.size(), 5u);
   CHECK_EQ(tabs[0].title, "Custom");
   CHECK_EQ(tabs[0].folder->id, "F");
@@ -102,6 +103,119 @@ void ArcFolders() {
   CHECK_EQ(tabs[3].folder->id, "G");
   CHECK_EQ(tabs[0].folder->name, tabs[3].folder->name);
   CHECK(!tabs[4].folder);
+}
+
+void ChromeBookmarks() {
+  const auto imported = mori::importer::ParseChromeBookmarks(Json(R"json({
+    "roots": {
+      "bookmark_bar": {"name":"Bookmarks bar","children":[
+        {"type":"url","name":"One","url":"https://one.test/","date_added":"13300000000000000"},
+        {"type":"folder","name":"Reading","children":[
+          {"type":"url","name":"Two","url":"https://two.test/"}
+        ]},
+        {"type":"folder","name":"Empty","children":[]},
+        {"type":"url","name":"Unsafe","url":"javascript:alert(1)"}
+      ]},
+      "other": {"name":"Other bookmarks","children":[
+        {"type":"url","name":"Three","url":"https://three.test/"}
+      ]}
+    }
+  })json"));
+  CHECK(imported.found);
+  CHECK_EQ(imported.entries.size(), 4u);
+  CHECK(imported.entries[0].in_toolbar);
+  CHECK_EQ(imported.entries[0].path.size(), 1u);
+  CHECK_EQ(imported.entries[0].path[0], "Bookmarks bar");
+  CHECK_EQ(imported.entries[0].creation_time_us, 13300000000000000);
+  CHECK_EQ(imported.entries[1].path.size(), 2u);
+  CHECK_EQ(imported.entries[1].path[0], "Bookmarks bar");
+  CHECK_EQ(imported.entries[1].path[1], "Reading");
+  CHECK(imported.entries[2].is_folder);
+  CHECK_EQ(imported.entries[2].path.size(), 1u);
+  CHECK_EQ(imported.entries[2].title, "Empty");
+  CHECK(!imported.entries[3].in_toolbar);
+  CHECK_EQ(imported.entries[3].url, "https://three.test/");
+  CHECK(!mori::importer::ParseChromeBookmarks(Json(R"({"roots":null})")).found);
+}
+
+void ArcProfilesAndTopTabs() {
+  const auto imported = mori::importer::ParseArcSidebar(Json(R"({
+    "sidebar":{"containers":[{"items":[
+      "P1",{"id":"P1","childrenIds":["t1"]},
+      "P1b",{"id":"P1b","childrenIds":["t1b"]},
+      "P2",{"id":"P2","childrenIds":["t2"]},
+      "T1",{"id":"T1","childrenIds":["f1"]},
+      "T2",{"id":"T2","childrenIds":["f2"]},
+      "t1",{"id":"t1","data":{"tab":{"savedURL":"https://one-space-a.test/"}}},
+      "t1b",{"id":"t1b","data":{"tab":{"savedURL":"https://one-space-b.test/"}}},
+      "t2",{"id":"t2","data":{"tab":{"savedURL":"https://two-space.test/"}}},
+      "f1",{"id":"f1","data":{"tab":{"savedURL":"https://one-top.test/"}}},
+      "f2",{"id":"f2","data":{"tab":{"savedURL":"https://two-top.test/"}}}
+    ],"spaces":[
+      "S1",{"title":"Work","profile":{"custom":{"_0":{
+        "directoryBasename":"Personal","machineID":"machine-one"}}},
+        "containerIDs":["pinned","P1"]},
+      "S1b",{"title":"Second","profile":{"custom":{"_0":{
+        "directoryBasename":"Personal","machineID":"machine-one"}}},
+        "containerIDs":["pinned","P1b"]},
+      "S2",{"title":"Default Work","profile":{"default":true},
+        "containerIDs":["pinned","P2"]}
+    ],"topAppsContainerIDs":[
+      {"custom":{"_0":{"directoryBasename":"Personal","machineID":"machine-one"}}},"T1",
+      {"default":true},"T2"
+    ]}]}
+  })"));
+  CHECK(imported.found);
+  CHECK_EQ(imported.profiles.size(), 2u);
+  const auto& custom = imported.profiles[0];
+  CHECK_EQ(custom.name, "Personal");
+  CHECK(!custom.is_default);
+  CHECK_EQ(custom.spaces.size(), 2u);
+  CHECK_EQ(custom.spaces[0].tabs[0].url, "https://one-space-a.test/");
+  CHECK_EQ(custom.spaces[1].tabs[0].url, "https://one-space-b.test/");
+  CHECK_EQ(custom.favorites.size(), 1u);
+  CHECK_EQ(custom.favorites[0].url, "https://one-top.test/");
+  const auto& standard = imported.profiles[1];
+  CHECK_EQ(standard.name, "Default");
+  CHECK(standard.is_default);
+  CHECK_EQ(standard.spaces.size(), 1u);
+  CHECK_EQ(standard.spaces[0].tabs[0].url, "https://two-space.test/");
+  CHECK_EQ(standard.favorites.size(), 1u);
+  CHECK_EQ(standard.favorites[0].url, "https://two-top.test/");
+}
+
+void ArcMultiProfileImportPlan() {
+  mori::importer::Imported imported;
+  imported.found = true;
+  for (size_t i = 0; i < 2; ++i) {
+    mori::importer::ImportedProfile profile;
+    profile.id = i == 0 ? "work" : "personal";
+    profile.name = i == 0 ? "Work" : "Work";
+    profile.favorites.push_back(
+        {i == 0 ? "https://work-top.test/" : "https://personal-top.test/",
+         "Top", std::nullopt});
+    profile.spaces.push_back(
+        {"Shared",
+         {{i == 0 ? "https://work-space.test/" : "https://personal-space.test/",
+           "Space", std::nullopt}}});
+    imported.profiles.push_back(std::move(profile));
+  }
+
+  // Selection order is retained, repeated or invalid rows are ignored, and
+  // both source and existing Ramosus names get deterministic suffixes.
+  auto plans = mori::importer::PlanArcProfileImports(
+      std::move(imported), {1, 0, 1, 99}, {"Arc — Work"});
+  CHECK_EQ(plans.size(), 2u);
+  CHECK_EQ(plans[0].source.id, "personal");
+  CHECK_EQ(plans[0].destination_name, "Arc — Work 2");
+  CHECK_EQ(plans[0].source.favorites[0].url, "https://personal-top.test/");
+  CHECK_EQ(plans[0].source.spaces[0].tabs[0].url,
+           "https://personal-space.test/");
+  CHECK_EQ(plans[1].source.id, "work");
+  CHECK_EQ(plans[1].destination_name, "Arc — Work 3");
+  CHECK_EQ(plans[1].source.favorites[0].url, "https://work-top.test/");
+  CHECK_EQ(plans[1].source.spaces[0].tabs[0].url, "https://work-space.test/");
+  CHECK(mori::importer::PlanArcProfileImports({}, {}).empty());
 }
 
 void EmptyFolders() {
@@ -120,9 +234,10 @@ void EmptyFolders() {
       {"id":"f","title":"Empty","data":{"list":{}},"childrenIds":[]}
     ],"spaces":[{"containerIDs":["pinned","p"]}]}]}
   })"));
-  CHECK_EQ(arc.spaces[0].tabs.size(), 1u);
-  CHECK_EQ(arc.spaces[0].tabs[0].folder->name, "Empty");
-  CHECK_EQ(arc.spaces[0].tabs[0].url, "chrome://newtab/");
+  CHECK_EQ(arc.profiles.size(), 1u);
+  CHECK_EQ(arc.profiles[0].spaces[0].tabs.size(), 1u);
+  CHECK_EQ(arc.profiles[0].spaces[0].tabs[0].folder->name, "Empty");
+  CHECK_EQ(arc.profiles[0].spaces[0].tabs[0].url, "chrome://newtab/");
 }
 
 void NestedTreeLayout() {
@@ -233,6 +348,9 @@ int main() {
   ZenFolders();
   ZenMissingMetadataAndCycles();
   ArcFolders();
+  ChromeBookmarks();
+  ArcProfilesAndTopTabs();
+  ArcMultiProfileImportPlan();
   EmptyFolders();
   NestedTreeLayout();
   ParentWithoutDirectTabs();
@@ -247,12 +365,19 @@ int main() {
     CHECK(json) << "not JSON";
     const auto imported = mori::importer::ParseArcSidebar(*json);
     size_t tabs = 0;
-    for (const auto& space : imported.spaces) {
-      tabs += space.tabs.size();
+    size_t spaces = 0;
+    size_t favorites = 0;
+    for (const auto& profile : imported.profiles) {
+      spaces += profile.spaces.size();
+      favorites += profile.favorites.size();
+      for (const auto& space : profile.spaces) {
+        tabs += space.tabs.size();
+      }
     }
     std::cout << "real Arc file: found=" << imported.found
-              << " spaces=" << imported.spaces.size() << " tabs=" << tabs
-              << " favorites=" << imported.favorites.size() << "\n";
+              << " profiles=" << imported.profiles.size()
+              << " spaces=" << spaces << " tabs=" << tabs
+              << " favorites=" << favorites << "\n";
   }
   std::cout << "Mori import regressions passed\n";
 }

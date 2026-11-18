@@ -15,25 +15,27 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/themed_background.h"
 #include "chrome/browser/ui/views/frame/top_container_view.h"
+#include "chrome/browser/ui/views/mori/mori_material.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
-#include "ui/compositor/layer.h"
-#include "ui/gfx/animation/linear_animation.h"
-#include "ui/gfx/geometry/cubic_bezier.h"
-#include "ui/gfx/geometry/rounded_corners_f.h"
-#include "ui/gfx/geometry/transform.h"
 #include "ui/base/class_property.h"
+#include "ui/compositor/layer.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/event_observer.h"
+#include "ui/gfx/animation/linear_animation.h"
+#include "ui/gfx/geometry/cubic_bezier.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/views/animation/animation_delegate_views.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
-#include "ui/views/widget/widget_delegate.h"
 #include "ui/views/event_monitor.h"
+#include "ui/views/focus/focus_manager.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/widget/widget_delegate.h"
 
 namespace mori {
 namespace {
@@ -63,11 +65,11 @@ constexpr int kCrossedEdgeError = 7;
 constexpr base::TimeDelta kShowAfterLeaving = base::Milliseconds(1000);
 // The slide in, on Zen's spring (--zen-compact-mode-func), and out, on CSS
 // `ease`.
-constexpr base::TimeDelta kSlideIn = base::Milliseconds(250);
-constexpr base::TimeDelta kSlideOut = base::Milliseconds(150);
+constexpr base::TimeDelta kSlideIn = material::kMotionPanel;
+constexpr base::TimeDelta kSlideOut = material::kMotionQuick;
 // --zen-compact-mode-func every 5%: a spring that overshoots by 1%.
 constexpr float kSpring[] = {
-    0.f,      0.058151f, 0.188662f, 0.344288f, 0.497f,    0.632052f,
+    0.f,       0.058151f, 0.188662f, 0.344288f, 0.497f,    0.632052f,
     0.743381f, 0.830233f, 0.894782f, 0.940547f, 0.971397f, 0.990984f,
     1.002456f, 1.008359f, 1.010649f, 1.010757f, 1.009681f, 1.008083f,
     1.006372f, 1.004782f, 1.003423f};
@@ -78,6 +80,13 @@ double Spring(double t) {
   const double at = std::clamp(t, 0.0, 1.0) * (std::size(kSpring) - 1);
   const size_t i = std::min(static_cast<size_t>(at), std::size(kSpring) - 2);
   return kSpring[i] + (kSpring[i + 1] - kSpring[i]) * (at - i);
+}
+
+// Check both: on Windows ShouldRenderRichAnimation consults the native setting
+// directly, while PrefersReducedMotion also honors the command-line override.
+bool ShouldAnimateSidebar() {
+  return !gfx::Animation::PrefersReducedMotion() &&
+         gfx::Animation::ShouldRenderRichAnimation();
 }
 
 enum class Edge { kNone, kTop, kBottom, kLeft, kRight };
@@ -97,8 +106,7 @@ class SidebarState : public ui::EventObserver,
   // takes the window at once and the sidebar glides out over it; docking,
   // it glides in first and the page makes room at the end.
   void Toggle() {
-    const bool animate = gfx::Animation::ShouldRenderRichAnimation() &&
-                         browser_view_->GetWidget() &&
+    const bool animate = ShouldAnimateSidebar() && browser_view_->GetWidget() &&
                          browser_view_->GetWidget()->IsVisible();
     if (docking_) {
       // Toggled again while sliding in to dock: slide back out.
@@ -110,10 +118,11 @@ class SidebarState : public ui::EventObserver,
     }
     if (!hidden_) {
       SetHidden(true, animate ? 1 : 0);
+      // Also suppress immediate re-reveal with reduced motion enabled.
+      suppress_reveal_ = true;
       if (animate) {
         // The pointer is likely on the sidebar (its toggle): don't let it
         // bring the sidebar straight back.
-        suppress_reveal_ = true;
         showing_ = false;
         StartSlide();
       }
@@ -213,6 +222,11 @@ class SidebarState : public ui::EventObserver,
 
   // gfx::AnimationDelegate:
   void AnimationProgressed(const gfx::Animation* animation) override {
+    if (!ShouldAnimateSidebar()) {
+      slide_.Stop();
+      FinishSlide();
+      return;
+    }
     const double t = slide_.GetCurrentValue();
     const double curve = showing_ ? Spring(t) : ease_.Solve(t);
     shown_ = slide_from_ + ((showing_ ? 1 : 0) - slide_from_) * curve;
@@ -381,8 +395,17 @@ class SidebarState : public ui::EventObserver,
     if (!showing_ || docking_) {
       return;
     }
-    if (HasOpenAnchoredUi()) {
-      // Try again once it closes.
+    const views::FocusManager* focus = browser_view_->GetFocusManager();
+    const views::View* focused = focus ? focus->GetFocusedView() : nullptr;
+    const auto peek_views = PeekViews();
+    const bool contains_focus =
+        focused &&
+        std::ranges::any_of(peek_views, [focused](views::View* view) {
+          return view->Contains(focused);
+        });
+    if (HasOpenAnchoredUi() || contains_focus) {
+      // Do not slide a keyboard-focused tab, Space or address field offscreen.
+      // Try again once the popup closes or focus leaves the sidebar.
       keep_timer_.Start(FROM_HERE, kKeepHover, this, &SidebarState::Hide);
       return;
     }
@@ -396,7 +419,9 @@ class SidebarState : public ui::EventObserver,
     slide_.Stop();
     slide_from_ = shown_;
     const double distance = std::abs((showing_ ? 1 : 0) - shown_);
-    if (distance < 0.01) {
+    // Every path comes through here, including pointer hover and reversals.
+    // Do not start a zero-duration LinearAnimation: settle synchronously.
+    if (!ShouldAnimateSidebar() || distance < 0.01) {
       FinishSlide();
       return;
     }
@@ -413,8 +438,7 @@ class SidebarState : public ui::EventObserver,
     shown_ = showing_ ? 1 : 0;
     ApplySlide();
     // macOS: the traffic lights go with the sidebar, as in Arc.
-    SetWindowButtonsVisible(browser_view_->GetWidget(),
-                            !hidden_ || showing_);
+    SetWindowButtonsVisible(browser_view_->GetWidget(), !hidden_ || showing_);
   }
 
   // How far left of its place the card is now.
@@ -441,8 +465,8 @@ class SidebarState : public ui::EventObserver,
       return;
     }
     views::View* tabs = TabsRegion();
-    const bool visible = peeking_ && tabs && tabs->GetVisible() &&
-                         !tabs->bounds().IsEmpty();
+    const bool visible =
+        peeking_ && tabs && tabs->GetVisible() && !tabs->bounds().IsEmpty();
     backdrop_->SetVisible(visible);
     if (visible) {
       const gfx::Rect bounds = CardBounds();
@@ -504,7 +528,8 @@ class SidebarState : public ui::EventObserver,
         }
       }
       UpdateBackdropBounds();
-      browser_view_->ReorderChildView(backdrop_, browser_view_->children().size());
+      browser_view_->ReorderChildView(backdrop_,
+                                      browser_view_->children().size());
       if (tabs && tabs->parent() == browser_view_) {
         browser_view_->ReorderChildView(tabs, browser_view_->children().size());
       }

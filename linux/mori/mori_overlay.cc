@@ -34,9 +34,8 @@ void PlaceChildWidget(BrowserView* browser_view,
   // retaining any titlebar inset between the frame and the BrowserView.
   gfx::Rect child_bounds = bounds;
   views::View::ConvertRectToScreen(browser_view, &child_bounds);
-  child_bounds.Offset(-browser_view->GetWidget()
-                           ->GetWindowBoundsInScreen()
-                           .OffsetFromOrigin());
+  child_bounds.Offset(
+      -browser_view->GetWidget()->GetWindowBoundsInScreen().OffsetFromOrigin());
 #else
   const gfx::Rect child_bounds = browser_view->ConvertRectToWidget(bounds);
 #endif
@@ -118,8 +117,10 @@ void Overlay::Show(const gfx::Rect& bounds) {
   if (!widget_->IsVisible()) {
     // Above the page and the panels opened before it.
     widget_->StackAtTop();
+    // Geometry updates (for example resizing Peek) must not re-show the native
+    // window and disturb focus or retrigger platform visibility animations.
+    widget_->Show();
   }
-  widget_->Show();
 }
 
 void Overlay::Hide() {
@@ -140,20 +141,16 @@ void Overlay::OnWidgetDestroying(views::Widget* widget) {
 void PaintPopover(const views::View* view,
                   gfx::Canvas* canvas,
                   const gfx::Rect& popover) {
-  const SkColor frame =
-      view->GetColorProvider()->GetColor(ui::kColorFrameActive);
-  const bool dark = color_utils::IsDark(frame);
-  const SkColor panel = dark ? SkColorSetRGB(0x18, 0x18, 0x18) : SK_ColorWHITE;
-  const SkColor edge =
-      dark ? SkColorSetRGB(0x4B, 0x4B, 0x4B) : SkColorSetRGB(0xE2, 0xE2, 0xE2);
+  const bool dark = IsDark(view);
+  const SkColor panel = Surface(view);
+  const SkColor edge = SurfaceEdge(view);
   const gfx::RectF bounds(popover);
   constexpr float kRadius = kRadiusPopover;
   cc::PaintFlags shadow;
   shadow.setAntiAlias(true);
   shadow.setColor(panel);
-  shadow.setLooper(gfx::CreateShadowDrawLooper(
-      {gfx::ShadowValue(gfx::Vector2d(0, 16), 60,
-                        SkColorSetA(SK_ColorBLACK, dark ? 90 : 36))}));
+  shadow.setLooper(gfx::CreateShadowDrawLooper({gfx::ShadowValue(
+      gfx::Vector2d(0, 16), 60, SkColorSetA(SK_ColorBLACK, dark ? 90 : 36))}));
   canvas->DrawRoundRect(bounds, kRadius, shadow);
   cc::PaintFlags fill;
   fill.setAntiAlias(true);

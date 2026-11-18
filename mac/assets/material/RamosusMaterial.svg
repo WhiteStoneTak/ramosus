@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>Ramosus — refractive branch</title>
+<desc>Original editable glass-ribbon icon. Two curved leaves branch from a single folded stem; chromatic dispersion is confined to reflective edges.</desc>
+<defs>
+  <linearGradient id="tile" x1="0" y1="0" x2=".8" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#f4f7fb"/><stop offset=".55" stop-color="#e2e7f3"/><stop offset="1" stop-color="#b8c9e0"/></linearGradient>
+  <linearGradient id="glass" x1="220" y1="260" x2="720" y2="700" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#f7ffff"/><stop offset=".12" stop-color="#d2e6f4"/><stop offset=".27" stop-color="#4d7d9d"/><stop offset=".32" stop-color="#122944"/><stop offset=".35" stop-color="#71e4db"/><stop offset=".39" stop-color="#f4f9ff"/><stop offset=".55" stop-color="#dce1f3" stop-opacity=".45"/><stop offset=".73" stop-color="#8c9fb9" stop-opacity=".7"/><stop offset=".84" stop-color="#f4f0fa"/><stop offset=".92" stop-color="#5c6a8a"/><stop offset="1" stop-color="#14213d"/>
+  </linearGradient>
+  <linearGradient id="front" x1="650" y1="220" x2="420" y2="820" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#ffffff"/><stop offset=".17" stop-color="#bde9f0"/><stop offset=".29" stop-color="#f3f1fc" stop-opacity=".75"/><stop offset=".46" stop-color="#9da8c8" stop-opacity=".55"/><stop offset=".56" stop-color="#243650"/><stop offset=".59" stop-color="#101e36"/><stop offset=".61" stop-color="#82dedf"/><stop offset=".64" stop-color="#f5faff"/><stop offset=".8" stop-color="#b4ccdf" stop-opacity=".65"/><stop offset=".94" stop-color="#f5edfa"/><stop offset="1" stop-color="#455a7a"/>
+  </linearGradient>
+  <linearGradient id="edge" x1="220" y1="260" x2="740" y2="810" gradientUnits="userSpaceOnUse"><stop stop-color="#192f50"/><stop offset=".13" stop-color="#7ee9f2"/><stop offset=".22" stop-color="#fffbd1"/><stop offset=".32" stop-color="#d48cbe"/><stop offset=".43" stop-color="#f8ffff"/><stop offset=".54" stop-color="#192d48"/><stop offset=".63" stop-color="#7096dc"/><stop offset=".73" stop-color="#81e7e0"/><stop offset=".82" stop-color="#f5d79e"/><stop offset=".92" stop-color="#a681c1"/><stop offset="1" stop-color="#e3fcff"/></linearGradient>
+  <filter id="shadow" x="-.3" y="-.2" width="1.6" height="1.6"><feGaussianBlur stdDeviation="16"/></filter>
+  <path id="back" d="M472 814C492 685 468 603 390 516C304 421 204 373 215 272C220 222 257 207 302 241C391 305 427 412 484 492C542 575 579 660 571 811C551 832 500 835 472 814Z"/>
+  <path id="branch" d="M473 814C448 683 489 573 568 480C632 402 649 318 718 246C754 208 801 227 809 264C824 344 741 424 661 491C562 574 540 687 571 811C547 829 501 832 473 814Z"/>
+</defs>
+<rect x="100" y="110" width="824" height="824" rx="186" fill="#0c1c39" opacity=".2" filter="url(#shadow)"/>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)"/>
+<rect x="101" y="101" width="822" height="822" rx="185" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width="2"/>
+<g transform="translate(0 22)" fill="#203753" opacity=".2" filter="url(#shadow)"><use href="#back"/><use href="#branch"/></g>
+<use href="#back" fill="url(#glass)" stroke="url(#edge)" stroke-width="5"/>
+<path d="M235 267C304 277 349 383 407 469C450 535 487 575 511 624C465 565 412 535 361 479C279 389 211 333 235 267Z" fill="#f8fcff" opacity=".38"/>
+<path d="M227 269C233 229 265 231 297 255C387 322 422 421 483 507" fill="none" stroke="#ffffff" stroke-opacity=".9" stroke-width="3"/>
+<use href="#branch" fill="url(#front)" stroke="url(#edge)" stroke-width="6"/>
+<path d="M784 259C748 242 702 311 675 367C645 433 596 476 562 520C646 462 777 384 784 259Z" fill="#fbffff" opacity=".5"/>
+<path d="M786 255C789 343 700 419 636 478C535 574 503 686 552 807" fill="none" stroke="url(#edge)" stroke-width="5"/>
+<path d="M777 249C741 216 692 310 668 359C638 422 603 464 563 513C487 606 465 703 482 804" fill="none" stroke="#ffffff" stroke-opacity=".88" stroke-width="3"/>
+<path d="M484 808C510 817 541 817 560 809" fill="none" stroke="#fff9ea" stroke-width="4"/>
+</svg>

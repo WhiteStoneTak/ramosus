@@ -51,6 +51,7 @@ source_set("mori") {
     "mori_little.cc",
     "mori_little.h",
     "mori_markdown.h",
+    "mori_material.h",
     "mori_menu.cc",
     "mori_menu.h",
     "mori_new_tab.cc",
@@ -92,11 +93,18 @@ source_set("mori") {
     "mori_typography.h",
     "mori_web_store.cc",
     "mori_web_store.h",
+    "mori_welcome_light.cc",
+    "mori_welcome_light.h",
+    "mori_welcome_shader.h",
     "mori_window_events.cc",
     "mori_window_events.h",
   ]
   if (is_mac) {
-    sources += [ "mori_window_events_mac.mm" ]
+    sources += [
+      "mori_import_mac.mm",
+      "mori_welcome_mac.mm",
+      "mori_window_events_mac.mm",
+    ]
   }
 
   # Like Chromium's own split targets: chrome/browser and chrome/browser/ui are
@@ -111,6 +119,8 @@ source_set("mori") {
     "//chrome/app/theme:chrome_unscaled_resources",
     "//chrome/app/theme:theme_resources",
     "//chrome/app/vector_icons",
+    "//chrome/browser/bookmarks",
+    "//chrome/browser/importer:impl",
     "//chrome/browser/ui/color:color_headers",
     "//components/base32",
     "//components/bookmarks/browser",
@@ -118,6 +128,7 @@ source_set("mori") {
     "//components/os_crypt/async/browser",
     "//components/os_crypt/async/common",
     "//components/vector_icons",
+    "//content/public/browser",
     "//crypto",
     "//net",
     "//services/network/public/cpp",

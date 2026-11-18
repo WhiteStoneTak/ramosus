@@ -46,6 +46,7 @@
 | B08 | Error states and import failures understandable | Malformed input and permission-denied screenshots | NOT RUN |
 | B09 | Coexistence with other browsers; rollback | Fresh test profiles and documented instructions | NOT RUN |
 | B10 | Clean checkout build docs are repeatable | Independent rerun / script idempotence test | NOT RUN |
+| B11 | First-run welcome: intro, appearance/theme, three ideas, import choice, hand-over | Real app walkthroughs + recordings, isolated profile | PARTIAL — 2026-11-18 scripted AX journeys (finish/Start fresh, Skip Intro→Skip, reduced motion→Skip) PASS with v2 completion records; frames `docs/ramosus/evidence/welcome-light/`; source contracts 18/18. E2E suite paused (owner); VoiceOver/keyboard-only not run |
 
 ## Release gates — public use (do not infer from beta passes)
 
@@ -78,3 +79,16 @@ Fix commit (if relevant):
 ```
 
 Do not store personal profile exports or secrets here. Prefer compact redacted logs; keep huge machine-generated logs out of Git.
+
+```text
+UTC timestamp: 2026-11-18T07:05Z
+Branch/commit: feat/material-welcome (local commit on top of 2506a5e, not pushed)
+macOS / Xcode / architecture: macOS 27.3 (Darwin 27.3.0) / MacOSX27.2 SDK / arm64
+Chromium/ungoogled versions: 157.0.8103.78 (verification tree root78)
+Test ID(s): B11 (welcome light)
+Command or interaction: mac/build.sh; isolated --user-data-dir, --use-mock-keychain, synthetic --ramosus-import-arc-file; AXPress-only drivers; ScreenCaptureKit limited to the test process's windows
+Result: PASS (scoped: finish, skip, reduced-motion skip)
+Evidence path (logs/screenshots/checksums): docs/ramosus/evidence/welcome-light/*.jpg; docs/ramosus/WELCOME_LIGHT.md
+Failures/limitations: native E2E suite not run (paused by owner); VoiceOver, keyboard-only, multi-display not exercised
+Fix commit (if relevant): n/a
+```

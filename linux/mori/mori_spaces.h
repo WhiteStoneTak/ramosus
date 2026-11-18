@@ -4,11 +4,13 @@
 // (pinned tabs) belong to every Space. Kept in "Ramosus Spaces.json".
 //
 // The window that switches saves its tabs as the Space it leaves, so with two
-// windows on one profile the last switch wins; see docs/ramosus/FEATURE_GAP_AUDIT.md.
+// windows on one profile the last switch wins; see
+// docs/ramosus/FEATURE_GAP_AUDIT.md.
 
 #ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_SPACES_H_
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_SPACES_H_
 
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,6 +37,7 @@ struct SpaceInfo {
 
 // The Spaces in order; empty until the profile's file has been read.
 std::vector<SpaceInfo> ListSpaces(Profile* profile);
+bool SpacesReady(Profile* profile);
 
 // Runs when a Space is made, renamed, removed or switched to.
 base::CallbackListSubscription AddSpacesChangedCallback(
@@ -71,8 +74,26 @@ void ShowConfirmDialog(BrowserWindowInterface* browser,
                        const std::u16string& accept_label,
                        base::OnceClosure accepted);
 
+// A modal multi-choice followed by confirmation. Every row starts selected;
+// Continue is disabled when none are selected. Cancel runs nothing. The
+// callback receives selected indices in their original order.
+void ShowMultiSelectionDialog(
+    BrowserWindowInterface* browser,
+    const std::u16string& title,
+    const std::u16string& message,
+    const std::vector<std::u16string>& choices,
+    const std::u16string& accept_label,
+    base::OnceCallback<void(std::vector<size_t>)> accepted);
+
+// A modal result with one dismiss button and no confirming side effect.
+void ShowMessageDialog(BrowserWindowInterface* browser,
+                       const std::u16string& title,
+                       const std::u16string& message,
+                       const std::u16string& dismiss_label);
+
 // The row of Space buttons at the bottom of the sidebar.
-std::unique_ptr<views::View> CreateSpaceSwitcher(BrowserWindowInterface* browser);
+std::unique_ptr<views::View> CreateSpaceSwitcher(
+    BrowserWindowInterface* browser);
 
 }  // namespace mori
 

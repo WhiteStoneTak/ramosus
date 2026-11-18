@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "base/files/file_path.h"
-#include "base/i18n/case_conversion.h"
 #include "base/functional/bind.h"
+#include "base/i18n/case_conversion.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
@@ -40,7 +40,6 @@
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
-#include "ui/menus/simple_menu_model.h"
 #include "ui/base/mojom/dialog_button.mojom.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/base/mojom/ui_base_types.mojom.h"
@@ -50,11 +49,14 @@
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/menus/simple_menu_model.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/context_menu_controller.h"
 #include "ui/views/controls/button/button.h"
+#include "ui/views/controls/button/checkbox.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/menu/menu_runner.h"
+#include "ui/views/controls/scroll_view.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/view.h"
@@ -80,7 +82,8 @@ class SpaceStore {
     const base::FilePath path = profile->GetOriginalProfile()->GetPath();
     auto& store = (*all)[path];
     if (!store) {
-      store = std::make_unique<SpaceStore>(path.AppendASCII("Ramosus Spaces.json"));
+      store =
+          std::make_unique<SpaceStore>(path.AppendASCII("Ramosus Spaces.json"));
     }
     return store.get();
   }
@@ -193,7 +196,8 @@ content::WebContents* RestoreSavedTab(BrowserWindowInterface* browser,
 }
 
 // Saves the window's tabs as the active Space, shows `id`, and returns.
-void Show(BrowserWindowInterface* browser, SpaceStore* spaces_store,
+void Show(BrowserWindowInterface* browser,
+          SpaceStore* spaces_store,
           const std::string& id) {
   spaces::Store& store = spaces_store->store();
   if (id == store.active || !spaces::Find(store, id)) {
@@ -223,11 +227,13 @@ void Show(BrowserWindowInterface* browser, SpaceStore* spaces_store,
   for (const spaces::SavedTab& tab : tabs) {
     if (content::WebContents* contents = RestoreSavedTab(browser, tab)) {
       if (!tab.custom_name.empty()) {
-        if (tabs::TabInterface* ti = tabs::TabInterface::GetFromContents(contents)) {
+        if (tabs::TabInterface* ti =
+                tabs::TabInterface::GetFromContents(contents)) {
           SetTabName(ti, base::UTF8ToUTF16(tab.custom_name));
         }
       }
-      added.push_back(tabs::TabInterface::GetFromContents(contents)->GetHandle());
+      added.push_back(
+          tabs::TabInterface::GetFromContents(contents)->GetHandle());
     }
   }
   if (added.empty()) {
@@ -287,7 +293,8 @@ class NameDialog : public views::DialogDelegate {
     field_->SetText(initial);
     field_->SelectAll(false);
     field_->GetViewAccessibility().SetName(u"Space name");
-    field_->SetPreferredSize(gfx::Size(280, field_->GetPreferredSize().height()));
+    field_->SetPreferredSize(
+        gfx::Size(280, field_->GetPreferredSize().height()));
     SetContentsView(std::move(contents));
     SetInitiallyFocusedView(field_);
     SetAcceptCallback(
@@ -295,10 +302,85 @@ class NameDialog : public views::DialogDelegate {
   }
 
  private:
-  void OnAccepted() { std::move(accepted_).Run(std::u16string(field_->GetText())); }
+  void OnAccepted() {
+    std::move(accepted_).Run(std::u16string(field_->GetText()));
+  }
 
   base::OnceCallback<void(std::u16string)> accepted_;
   raw_ptr<views::Textfield> field_ = nullptr;
+};
+
+// Asks for any number of items from a list, then confirms the selection.
+class MultiSelectionDialog : public views::DialogDelegate {
+ public:
+  MultiSelectionDialog(std::u16string title,
+                       std::u16string message,
+                       const std::vector<std::u16string>& choices,
+                       std::u16string accept_label,
+                       base::OnceCallback<void(std::vector<size_t>)> accepted)
+      : accepted_(std::move(accepted)) {
+    SetTitle(title);
+    SetButtonLabel(ui::mojom::DialogButton::kOk, std::move(accept_label));
+    SetModalType(ui::mojom::ModalType::kWindow);
+    SetShowCloseButton(false);
+    set_margins(gfx::Insets::VH(16, 20));
+    set_fixed_width(480);
+    auto contents = std::make_unique<views::View>();
+    contents->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 10));
+    auto* label =
+        contents->AddChildView(std::make_unique<views::Label>(message));
+    label->SetMultiLine(true);
+    label->SetMaximumWidth(440);
+    label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    auto list = std::make_unique<views::View>();
+    list->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 8));
+    for (size_t i = 0; i < choices.size(); ++i) {
+      auto checkbox = std::make_unique<views::Checkbox>(choices[i]);
+      checkbox->SetMultiLine(true);
+      checkbox->SetChecked(true);
+      checkbox->SetCallback(base::BindRepeating(
+          [](MultiSelectionDialog* dialog) { dialog->DialogModelChanged(); },
+          base::Unretained(this)));
+      if (i == 0) {
+        SetInitiallyFocusedView(checkbox.get());
+      }
+      checkboxes_.push_back(list->AddChildView(std::move(checkbox)));
+    }
+    auto scroll = std::make_unique<views::ScrollView>();
+    scroll->ClipHeightTo(0, 320);
+    scroll->SetHorizontalScrollBarMode(
+        views::ScrollView::ScrollBarMode::kDisabled);
+    scroll->SetContents(std::move(list));
+    contents->AddChildView(std::move(scroll));
+    SetContentsView(std::move(contents));
+    SetAcceptCallback(base::BindOnce(
+        [](MultiSelectionDialog* dialog) {
+          std::vector<size_t> selected;
+          for (size_t i = 0; i < dialog->checkboxes_.size(); ++i) {
+            if (dialog->checkboxes_[i]->GetChecked()) {
+              selected.push_back(i);
+            }
+          }
+          std::move(dialog->accepted_).Run(std::move(selected));
+        },
+        base::Unretained(this)));
+  }
+
+  bool IsDialogButtonEnabled(ui::mojom::DialogButton button) const override {
+    if (button != ui::mojom::DialogButton::kOk) {
+      return views::DialogDelegate::IsDialogButtonEnabled(button);
+    }
+    return std::ranges::any_of(
+        checkboxes_,
+        [](const views::Checkbox* checkbox) { return checkbox->GetChecked(); });
+  }
+
+ private:
+  std::vector<raw_ptr<views::Checkbox>> checkboxes_;
+  base::OnceCallback<void(std::vector<size_t>)> accepted_;
 };
 
 // Asks to confirm.
@@ -307,15 +389,19 @@ class ConfirmDialog : public views::DialogDelegate {
   ConfirmDialog(std::u16string title,
                 std::u16string message,
                 std::u16string accept_label,
-                base::OnceClosure accepted) {
+                base::OnceClosure accepted,
+                bool offer_cancel = true) {
     SetTitle(title);
     SetButtonLabel(ui::mojom::DialogButton::kOk, std::move(accept_label));
+    if (!offer_cancel) {
+      SetButtons(static_cast<int>(ui::mojom::DialogButton::kOk));
+    }
     SetModalType(ui::mojom::ModalType::kWindow);
     SetShowCloseButton(false);
     set_margins(gfx::Insets::VH(16, 20));
     auto label = std::make_unique<views::Label>(message);
     label->SetMultiLine(true);
-    label->SetMaximumWidth(300);
+    label->SetMaximumWidth(440);
     label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     SetContentsView(std::move(label));
     SetAcceptCallback(std::move(accepted));
@@ -340,8 +426,11 @@ class SpaceChip : public views::Button {
   METADATA_HEADER(SpaceChip, views::Button)
 
  public:
-  SpaceChip(PressedCallback callback, std::u16string label, std::u16string tooltip,
-            bool active, bool is_space = false)
+  SpaceChip(PressedCallback callback,
+            std::u16string label,
+            std::u16string tooltip,
+            bool active,
+            bool is_space = false)
       : views::Button(std::move(callback)),
         label_(std::move(label)),
         active_(active) {
@@ -371,7 +460,8 @@ class SpaceChip : public views::Button {
     }
     canvas->DrawStringRectWithFlags(
         label_,
-        gfx::FontList().DeriveWithWeight(gfx::Font::Weight::SEMIBOLD)
+        gfx::FontList()
+            .DeriveWithWeight(gfx::Font::Weight::SEMIBOLD)
             .DeriveWithSizeDelta(-2),
         colors->GetColor(active_ ? kColorTabForegroundActiveFrameActive
                                  : kColorTabForegroundInactiveFrameActive),
@@ -387,8 +477,14 @@ class SpaceChip : public views::Button {
   }
 
   void StateChanged(ButtonState old_state) override { SchedulePaint(); }
-  void OnFocus() override { views::Button::OnFocus(); SchedulePaint(); }
-  void OnBlur() override { views::Button::OnBlur(); SchedulePaint(); }
+  void OnFocus() override {
+    views::Button::OnFocus();
+    SchedulePaint();
+  }
+  void OnBlur() override {
+    views::Button::OnBlur();
+    SchedulePaint();
+  }
 
  private:
   std::u16string label_;
@@ -415,8 +511,9 @@ class SpaceSwitcher : public views::View,
  public:
   explicit SpaceSwitcher(BrowserWindowInterface* browser)
       : browser_(browser), menu_model_(this) {
-    SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 2))
+    SetLayoutManager(
+        std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 2))
         ->set_cross_axis_alignment(
             views::BoxLayout::CrossAxisAlignment::kCenter);
     GetViewAccessibility().SetName(u"Spaces");
@@ -440,8 +537,8 @@ class SpaceSwitcher : public views::View,
     menu_model_.AddItem(kDelete, u"Delete Space…");
     menu_model_.SetEnabledAt(1, ListSpaces(browser_->GetProfile()).size() > 1);
     runner_ = std::make_unique<views::MenuRunner>(
-        &menu_model_, views::MenuRunner::HAS_MNEMONICS |
-                          views::MenuRunner::CONTEXT_MENU);
+        &menu_model_,
+        views::MenuRunner::HAS_MNEMONICS | views::MenuRunner::CONTEXT_MENU);
     runner_->RunMenuAt(GetWidget(), nullptr, gfx::Rect(point, gfx::Size()),
                        views::MenuAnchorPosition::kTopLeft, type);
   }
@@ -493,7 +590,8 @@ class SpaceSwitcher : public views::View,
       auto* chip = AddChildView(std::make_unique<SpaceChip>(
           base::BindRepeating(&SpaceSwitcher::Switch, base::Unretained(this),
                               info->id),
-          FirstLetter(info->name), info->name, info->active, /*is_space=*/true));
+          FirstLetter(info->name), info->name, info->active,
+          /*is_space=*/true));
       chip->set_context_menu_controller(this);
       chip_ids_[chip] = info->id;
     }
@@ -561,6 +659,10 @@ std::vector<SpaceInfo> ListSpaces(Profile* profile) {
   return out;
 }
 
+bool SpacesReady(Profile* profile) {
+  return SpaceStore::For(profile)->loaded();
+}
+
 base::CallbackListSubscription AddSpacesChangedCallback(
     Profile* profile,
     base::RepeatingClosure callback) {
@@ -572,8 +674,8 @@ void NewSpace(BrowserWindowInterface* browser, const std::u16string& name) {
   if (!Ready(browser, spaces_store)) {
     return;
   }
-  std::optional<std::string> id = spaces::Create(
-      spaces_store->store(), NewId(), base::UTF16ToUTF8(name));
+  std::optional<std::string> id =
+      spaces::Create(spaces_store->store(), NewId(), base::UTF16ToUTF8(name));
   if (!id) {
     ShowToast(browser, u"That's as many Spaces as Ramosus keeps");
     return;
@@ -629,19 +731,18 @@ void PromptRenameSpace(BrowserWindowInterface* browser, const std::string& id) {
   if (!space) {
     return;
   }
-  ShowDialog(
-      browser,
-      std::make_unique<NameDialog>(
-          u"Rename Space", u"Rename", base::UTF8ToUTF16(space->name),
-          base::BindOnce(
-              [](Profile* profile, std::string id, std::u16string name) {
-                SpaceStore* store = SpaceStore::For(profile);
-                if (spaces::Rename(store->store(), id,
-                                   base::UTF16ToUTF8(name))) {
-                  store->Changed();
-                }
-              },
-              browser->GetProfile(), id)));
+  ShowDialog(browser,
+             std::make_unique<NameDialog>(
+                 u"Rename Space", u"Rename", base::UTF8ToUTF16(space->name),
+                 base::BindOnce(
+                     [](Profile* profile, std::string id, std::u16string name) {
+                       SpaceStore* store = SpaceStore::For(profile);
+                       if (spaces::Rename(store->store(), id,
+                                          base::UTF16ToUTF8(name))) {
+                         store->Changed();
+                       }
+                     },
+                     browser->GetProfile(), id)));
 }
 
 void PromptDeleteSpace(BrowserWindowInterface* browser, const std::string& id) {
@@ -675,8 +776,8 @@ void PromptDeleteSpace(BrowserWindowInterface* browser, const std::string& id) {
                     SpaceStore::For(browser->GetProfile());
                 spaces::Store& store = spaces_store->store();
                 const bool was_active = store.active == id;
-                const auto position = std::ranges::find(store.spaces, id,
-                                                        &spaces::Space::id);
+                const auto position =
+                    std::ranges::find(store.spaces, id, &spaces::Space::id);
                 const size_t index =
                     static_cast<size_t>(position - store.spaces.begin());
                 std::string neighbour;
@@ -696,8 +797,9 @@ void PromptDeleteSpace(BrowserWindowInterface* browser, const std::string& id) {
                   spaces_store->deleted =
                       std::make_pair(std::move(*removed), index);
                   spaces_store->Changed();
-                  ShowToast(browser, u"Space deleted. Undo Delete Space "
-                                     u"in the command bar brings it back");
+                  ShowToast(browser,
+                            u"Space deleted. Undo Delete Space "
+                            u"in the command bar brings it back");
                 }
               },
               browser->GetWeakPtr(), id)));
@@ -784,6 +886,30 @@ void ShowConfirmDialog(BrowserWindowInterface* browser,
                        base::OnceClosure accepted) {
   ShowDialog(browser, std::make_unique<ConfirmDialog>(
                           title, message, accept_label, std::move(accepted)));
+}
+
+void ShowMultiSelectionDialog(
+    BrowserWindowInterface* browser,
+    const std::u16string& title,
+    const std::u16string& message,
+    const std::vector<std::u16string>& choices,
+    const std::u16string& accept_label,
+    base::OnceCallback<void(std::vector<size_t>)> accepted) {
+  if (choices.empty()) {
+    return;
+  }
+  ShowDialog(browser,
+             std::make_unique<MultiSelectionDialog>(
+                 title, message, choices, accept_label, std::move(accepted)));
+}
+
+void ShowMessageDialog(BrowserWindowInterface* browser,
+                       const std::u16string& title,
+                       const std::u16string& message,
+                       const std::u16string& dismiss_label) {
+  ShowDialog(browser, std::make_unique<ConfirmDialog>(
+                          title, message, dismiss_label, base::DoNothing(),
+                          /*offer_cancel=*/false));
 }
 
 std::unique_ptr<views::View> CreateSpaceSwitcher(

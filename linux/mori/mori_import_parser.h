@@ -3,6 +3,8 @@
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_IMPORT_PARSER_H_
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <ranges>
@@ -12,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/json/json_writer.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/values.h"
@@ -45,11 +48,72 @@ struct ImportedSpace {
 // blocked reading its folder, or its file is not one we understand.
 enum class Problem { kNone, kNotFound, kBlocked, kUnrecognized };
 
+// Arc keeps Spaces and the saved tabs above them scoped to an Arc profile.
+// Other importers use Imported::favorites/spaces directly.
+struct ImportedProfile {
+  std::string id;
+  std::string name;
+  bool is_default = false;
+  std::vector<ImportedTab> favorites;
+  std::vector<ImportedSpace> spaces;
+};
+
 struct Imported {
   bool found = false;
   Problem problem = Problem::kNone;
   std::vector<ImportedTab> favorites;
   std::vector<ImportedSpace> spaces;
+  std::vector<ImportedProfile> profiles;
+};
+
+// One selected Arc identity and the distinct Ramosus browser profile it will
+// become. Moving the complete ImportedProfile prevents its Spaces or top saved
+// tabs from being flattened into another selected profile.
+struct ArcProfileImport {
+  ImportedProfile source;
+  std::string destination_name;
+};
+
+inline std::vector<ArcProfileImport> PlanArcProfileImports(
+    Imported imported,
+    const std::vector<size_t>& selected,
+    const std::set<std::string>& existing_profile_names = {}) {
+  std::vector<ArcProfileImport> out;
+  std::set<size_t> planned;
+  std::set<std::string> used_names = existing_profile_names;
+  for (size_t index : selected) {
+    if (index >= imported.profiles.size() || !planned.insert(index).second) {
+      continue;
+    }
+    ImportedProfile source = std::move(imported.profiles[index]);
+    const std::string base =
+        "Arc — " + (source.name.empty() ? std::string("Default") : source.name);
+    std::string destination = base;
+    for (size_t suffix = 2; !used_names.insert(destination).second; ++suffix) {
+      destination = base + " " + base::NumberToString(suffix);
+    }
+    out.push_back({std::move(source), std::move(destination)});
+  }
+  return out;
+}
+
+// Chromium does not ship a Chrome-to-Chromium importer. Its stable Bookmarks
+// JSON is nevertheless suitable for a read-only native import, with the same
+// path representation used by ProfileWriter::AddBookmarks after conversion.
+struct ImportedBookmark {
+  bool is_folder = false;
+  bool in_toolbar = false;
+  std::string title;
+  std::string url;
+  std::vector<std::string> path;
+  int64_t creation_time_us = 0;
+};
+
+struct ImportedBookmarks {
+  bool found = false;
+  Problem problem = Problem::kNone;
+  std::string profile_name;
+  std::vector<ImportedBookmark> entries;
 };
 
 // Pages worth bringing over (not about:, chrome:, file: pages...).
@@ -321,6 +385,76 @@ inline Imported ParseMozillaSession(const base::Value& json) {
   return out;
 }
 
+inline ImportedBookmarks ParseChromeBookmarks(const base::Value& json) {
+  const base::DictValue* roots =
+      json.is_dict() ? json.GetDict().FindDict("roots") : nullptr;
+  if (!roots) {
+    return {};
+  }
+  ImportedBookmarks out;
+  out.found = true;
+  auto walk = [&](auto& self, const base::DictValue& folder,
+                  std::vector<std::string> path, bool in_toolbar,
+                  bool is_root) -> void {
+    const std::string* title = Str(folder, "name");
+    const std::string name = title && !title->empty() ? *title : "Folder";
+    // ProfileWriter expects the root name as path[0]. For toolbar bookmarks
+    // imported directly into the bar it skips that component, not the first
+    // user-created nested folder.
+    path.push_back(name);
+    const base::ListValue* children = folder.FindList("children");
+    if (!is_root && (!children || children->empty())) {
+      ImportedBookmark empty;
+      empty.is_folder = true;
+      empty.in_toolbar = in_toolbar;
+      empty.title = name;
+      // A folder entry's path names its ancestors, not the folder itself.
+      empty.path.assign(path.begin(), path.end() - 1);
+      out.entries.push_back(std::move(empty));
+      return;
+    }
+    if (!children) {
+      return;
+    }
+    for (const base::Value& value : *children) {
+      const base::DictValue* child = value.GetIfDict();
+      if (!child) {
+        continue;
+      }
+      const std::string* type = Str(*child, "type");
+      if (type && *type == "folder") {
+        self(self, *child, path, in_toolbar, false);
+        continue;
+      }
+      const std::string* address = Str(*child, "url");
+      const GURL url(address ? *address : std::string());
+      if (!address || !url.is_valid() || url.SchemeIs("javascript") ||
+          url.SchemeIs("data")) {
+        continue;
+      }
+      ImportedBookmark bookmark;
+      bookmark.in_toolbar = in_toolbar;
+      bookmark.title = Str(*child, "name") ? *Str(*child, "name") : *address;
+      bookmark.url = *address;
+      bookmark.path = path;
+      if (const std::string* created = Str(*child, "date_added")) {
+        base::StringToInt64(*created, &bookmark.creation_time_us);
+      }
+      out.entries.push_back(std::move(bookmark));
+    }
+  };
+  for (const auto& [key, toolbar] :
+       std::array<std::pair<std::string_view, bool>, 3>{
+           std::pair{"bookmark_bar", true},
+           {"other", false},
+           {"synced", false}}) {
+    if (const base::DictValue* root = roots->FindDict(key)) {
+      walk(walk, *root, {}, toolbar, true);
+    }
+  }
+  return out;
+}
+
 inline std::optional<ImportedTab> ArcTab(const base::DictValue& item) {
   const base::DictValue* tab = item.FindDictByDottedPath("data.tab");
   const std::string* url = tab ? Str(*tab, "savedURL") : nullptr;
@@ -335,6 +469,26 @@ inline std::optional<ImportedTab> ArcTab(const base::DictValue& item) {
     title = *saved;
   }
   return ImportedTab{*url, title, std::nullopt};
+}
+
+inline ImportedProfile ArcProfile(const base::DictValue* profile) {
+  ImportedProfile out;
+  if (!profile || profile->Find("default")) {
+    out.id = "default";
+    out.name = "Default";
+    out.is_default = true;
+    return out;
+  }
+
+  // Custom profiles are serialized as
+  // {"custom":{"_0":{"directoryBasename":...,"machineID":...}}}.
+  // The complete value is the identity: a display name alone is not unique.
+  base::JSONWriter::Write(*profile, &out.id);
+  const base::DictValue* custom = profile->FindDictByDottedPath("custom._0");
+  const std::string* directory =
+      custom ? Str(*custom, "directoryBasename") : nullptr;
+  out.name = directory && !directory->empty() ? *directory : "Arc profile";
+  return out;
 }
 
 inline Imported ParseArcSidebar(const base::Value& json) {
@@ -388,6 +542,17 @@ inline Imported ParseArcSidebar(const base::Value& json) {
     }
     return out;
   };
+  auto profile_index = [&](const base::DictValue* profile) {
+    ImportedProfile description = ArcProfile(profile);
+    auto it =
+        std::ranges::find(out.profiles, description.id, &ImportedProfile::id);
+    if (it == out.profiles.end()) {
+      out.profiles.push_back(std::move(description));
+      return out.profiles.size() - 1;
+    }
+    return static_cast<size_t>(it - out.profiles.begin());
+  };
+
   // Keep the original folder chain on each tab, including empty leaves.
   std::set<std::string> visited;
   auto collect = [&](auto& self, const base::DictValue& item,
@@ -435,20 +600,14 @@ inline Imported ParseArcSidebar(const base::Value& json) {
                   ImportedTab{"chrome://newtab/", "New Tab", folder});
     }
   };
-  for (const std::string& top :
-       ids(container->FindList("topAppsContainerIDs"))) {
-    for (const base::DictValue* child : children(top)) {
-      if (std::optional<ImportedTab> tab = ArcTab(*child)) {
-        out.favorites.push_back(*tab);
-      }
-    }
-  }
+
   if (const base::ListValue* spaces = container->FindList("spaces")) {
     for (const base::Value& value : *spaces) {
       const base::DictValue* space = value.GetIfDict();
       if (!space) {
         continue;
       }
+      const size_t profile = profile_index(space->FindDict("profile"));
       visited.clear();
       ImportedSpace imported;
       if (const std::string* title = Str(*space, "title")) {
@@ -472,7 +631,33 @@ inline Imported ParseArcSidebar(const base::Value& json) {
         }
       }
       OrderFolderTabs(imported.tabs);
-      out.spaces.push_back(std::move(imported));
+      out.profiles[profile].spaces.push_back(std::move(imported));
+    }
+  }
+
+  // Unlike Spaces, top saved tabs are not global. Each entry is a flattened
+  // [profile, container ID] pair. Older exports contain unscoped string IDs;
+  // assign those to the default profile for backwards compatibility.
+  auto add_favorites = [&](size_t profile, const std::string& root) {
+    for (const base::DictValue* child : children(root)) {
+      if (std::optional<ImportedTab> tab = ArcTab(*child)) {
+        out.profiles[profile].favorites.push_back(*tab);
+      }
+    }
+  };
+  const base::DictValue* pending_profile = nullptr;
+  if (const base::ListValue* top = container->FindList("topAppsContainerIDs")) {
+    for (const base::Value& value : *top) {
+      if (const base::DictValue* profile = value.GetIfDict()) {
+        pending_profile = profile;
+        continue;
+      }
+      if (!value.is_string()) {
+        continue;
+      }
+      const size_t profile = profile_index(pending_profile);
+      add_favorites(profile, value.GetString());
+      pending_profile = nullptr;
     }
   }
   return out;

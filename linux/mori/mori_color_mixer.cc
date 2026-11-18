@@ -1,6 +1,5 @@
-// Mori's palette was sampled from Zen Browser: neutral greys,
-// a #131313 window in dark mode and #E9E9E9
-// in light mode.
+// Restrained navy chrome with translucent controls and cyan focus accents.
+// Light mode retains Mori's original neutral palette.
 
 #include "chrome/browser/ui/views/mori/mori_color_mixer.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
@@ -19,17 +18,17 @@ namespace {
 // gradient wash shows through them; over the plain window they come out as
 // the greys Zen uses.
 struct Palette {
-  SkColor window;          // Sidebar, toolbar and the margin around the page.
-  SkColor selected;        // The active tab.
-  SkColor hover;           // A hovered tab.
-  SkColor tile;            // A favorite at rest.
-  SkColor field;           // The address field.
+  SkColor window;    // Sidebar, toolbar and the margin around the page.
+  SkColor selected;  // The active tab.
+  SkColor hover;     // A hovered tab.
+  SkColor tile;      // A favorite at rest.
+  SkColor field;     // The address field.
   SkColor field_hover;
-  SkColor popover;         // Command bar and suggestion lists.
-  SkColor card;            // An empty page (the new tab page).
+  SkColor popover;  // Command bar and suggestion lists.
+  SkColor card;     // An empty page (the new tab page).
   SkColor foreground;
   SkColor foreground_dim;
-  SkColor menu;                   // Menus (Zen's #1f1f1f / #f4f4f4).
+  SkColor menu;  // Menus (Zen's #1f1f1f / #f4f4f4).
   SkColor menu_border;
   SkColor menu_hover;
   SkColor menu_separator;
@@ -38,23 +37,23 @@ struct Palette {
 };
 
 constexpr Palette kDark = {
-    .window = SkColorSetRGB(0x13, 0x13, 0x13),
+    .window = material::kInk,
     // Mori: white at 17% (selected), 7% (hover), 12% (pill and tiles).
     .selected = SkColorSetA(SK_ColorWHITE, 0x2B),
     .hover = SkColorSetA(SK_ColorWHITE, 0x12),
     .tile = SkColorSetA(SK_ColorWHITE, 0x1F),
     .field = SkColorSetA(SK_ColorWHITE, 0x1F),
     .field_hover = SkColorSetA(SK_ColorWHITE, 0x2B),
-    .popover = SkColorSetRGB(0x1B, 0x1B, 0x1D),
-    .card = SkColorSetRGB(0x2B, 0x2B, 0x2B),
-    .foreground = SkColorSetRGB(0xEE, 0xEE, 0xEF),
-    .foreground_dim = SkColorSetRGB(0xA0, 0xA1, 0xA2),
-    .menu = SkColorSetRGB(0x1F, 0x1F, 0x1F),
-    .menu_border = SkColorSetRGB(0x4C, 0x4C, 0x4C),
-    .menu_hover = SkColorSetRGB(0x35, 0x35, 0x35),
-    .menu_separator = SkColorSetRGB(0x31, 0x31, 0x31),
-    .menu_icon = SkColorSetRGB(0x9B, 0x9B, 0x9B),
-    .menu_secondary = SkColorSetRGB(0x8E, 0x8F, 0x90),
+    .popover = material::kSurface,
+    .card = material::kSurface,
+    .foreground = material::kText,
+    .foreground_dim = material::kMuted,
+    .menu = material::kSurface,
+    .menu_border = kSurfaceEdgeDark,
+    .menu_hover = SkColorSetRGB(0x27, 0x34, 0x49),
+    .menu_separator = SkColorSetRGB(0x2B, 0x38, 0x4D),
+    .menu_icon = material::kMuted,
+    .menu_secondary = material::kMuted,
 };
 
 constexpr Palette kLight = {
@@ -82,8 +81,7 @@ constexpr Palette kLight = {
 
 void AddMoriColorMixer(ui::ColorProvider* provider,
                        const ui::ColorProviderKey& key) {
-  if (key.custom_theme ||
-      key.system_theme != ui::SystemTheme::kDefault) {
+  if (key.custom_theme || key.system_theme != ui::SystemTheme::kDefault) {
     return;
   }
   const bool dark = key.color_mode == ui::ColorProviderKey::ColorMode::kDark;
@@ -161,8 +159,9 @@ void AddMoriColorMixer(ui::ColorProvider* provider,
   mixer[ui::kColorButtonBackgroundTonal] = {p.field};
   mixer[ui::kColorButtonForegroundTonal] = {p.foreground};
   mixer[ui::kColorButtonBorder] = {p.menu_border};
-  mixer[ui::kColorFocusableBorderFocused] = {primary};
-  mixer[ui::kColorLinkForeground] = {primary};
+  const SkColor accent = dark ? material::kCyan : primary;
+  mixer[ui::kColorFocusableBorderFocused] = {accent};
+  mixer[ui::kColorLinkForeground] = {accent};
 
   // Infobars ("Klein started debugging this browser") are part of the
   // window above the page card, not a white band across it.

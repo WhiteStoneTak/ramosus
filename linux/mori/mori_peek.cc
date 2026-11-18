@@ -20,11 +20,12 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
-#include "chrome/browser/ui/views/mori/mori_window_events.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_layout.h"
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
+#include "chrome/browser/ui/views/mori/mori_window_events.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/web_contents.h"
@@ -37,6 +38,8 @@
 #include "ui/base/models/image_model.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
+#include "ui/events/event.h"
+#include "ui/events/event_observer.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/color_utils.h"
@@ -46,14 +49,14 @@
 #include "ui/gfx/shadow_value.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/views/controls/button/button.h"
+#include "ui/views/controls/focus_ring.h"
+#include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/native/native_view_host.h"
 #include "ui/views/controls/webview/unhandled_keyboard_event_handler.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/event_monitor.h"
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
-#include "ui/events/event.h"
-#include "ui/events/event_observer.h"
-#include "ui/views/event_monitor.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 
@@ -79,8 +82,7 @@ constexpr int kControlShadowRoom = 6;
 constexpr int kControlGap = 12;
 constexpr float kCardRadius = 10;
 
-// One of Zen's Glance buttons: a light grey disc with a slate glyph, in
-// both appearances.
+// Quiet floating controls, with a circular keyboard focus ring.
 class ControlButton : public views::Button {
   METADATA_HEADER(ControlButton, views::Button)
 
@@ -92,6 +94,10 @@ class ControlButton : public views::Button {
     // No tooltip: a child widget's tooltip lands in the wrong place on
     // Wayland and stays there.
     SetAccessibleName(tooltip);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallCircleHighlightPathGenerator(this,
+                                               gfx::Insets(kControlShadowRoom));
+    views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
     SetPreferredSize(gfx::Size(kControlSize + 2 * kControlShadowRoom,
                                kControlSize + 2 * kControlShadowRoom));
   }
@@ -103,19 +109,20 @@ class ControlButton : public views::Button {
         GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    flags.setColor(hovered ? SkColorSetRGB(0xCF, 0xD1, 0xD3)
-                           : SkColorSetRGB(0xDF, 0xE0, 0xE1));
-    flags.setLooper(gfx::CreateShadowDrawLooper(
-        {gfx::ShadowValue(gfx::Vector2d(0, 2), 8,
-                          SkColorSetA(SK_ColorBLACK, 0x40))}));
+    flags.setColor(IsDark(this) ? (hovered ? SurfaceEdge(this) : Surface(this))
+                                : (hovered ? SkColorSetRGB(0xCF, 0xD1, 0xD3)
+                                           : SkColorSetRGB(0xDF, 0xE0, 0xE1)));
+    flags.setLooper(gfx::CreateShadowDrawLooper({gfx::ShadowValue(
+        gfx::Vector2d(0, 2), 8, SkColorSetA(SK_ColorBLACK, 0x40))}));
     canvas->DrawCircle(disc.CenterPoint(), kControlSize / 2.f, flags);
     constexpr int kGlyph = 15;
     canvas->Save();
-    canvas->Translate(gfx::Vector2d(
-        static_cast<int>(disc.CenterPoint().x()) - kGlyph / 2,
-        static_cast<int>(disc.CenterPoint().y()) - kGlyph / 2));
-    gfx::PaintVectorIcon(canvas, *icon_, kGlyph,
-                         SkColorSetRGB(0x50, 0x62, 0x78));
+    canvas->Translate(
+        gfx::Vector2d(static_cast<int>(disc.CenterPoint().x()) - kGlyph / 2,
+                      static_cast<int>(disc.CenterPoint().y()) - kGlyph / 2));
+    gfx::PaintVectorIcon(
+        canvas, *icon_, kGlyph,
+        IsDark(this) ? Foreground(this) : SkColorSetRGB(0x50, 0x62, 0x78));
     canvas->Restore();
   }
 
@@ -152,6 +159,8 @@ class PeekView : public views::View,
                             WindowOpenDisposition::NEW_SPLIT_VIEW),
         "columns-2", u"Open in Split View"));
     AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
+    // TabStripModelObserver tracks its observed models natively; the generic
+    // ScopedObservation specialization is deliberately unavailable.
     browser_view->browser()->GetTabStripModel()->AddObserver(this);
   }
 
@@ -205,9 +214,9 @@ class PeekView : public views::View,
     }
     hide_.Run();
     DropContents();
-    if (content::WebContents* active =
-            browser_view_->browser()->GetTabStripModel()
-                ->GetActiveWebContents()) {
+    if (content::WebContents* active = browser_view_->browser()
+                                           ->GetTabStripModel()
+                                           ->GetActiveWebContents()) {
       active->Focus();
     }
   }
@@ -228,8 +237,7 @@ class PeekView : public views::View,
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
-    const SkColor frame =
-        GetColorProvider()->GetColor(ui::kColorFrameActive);
+    const SkColor frame = GetColorProvider()->GetColor(ui::kColorFrameActive);
     const bool dark = color_utils::IsDark(frame);
     cc::PaintFlags dim;
     dim.setAntiAlias(true);
@@ -239,7 +247,7 @@ class PeekView : public views::View,
     // The card's shadow; the page covers the card itself.
     cc::PaintFlags card;
     card.setAntiAlias(true);
-    card.setColor(dark ? SkColorSetRGB(0x2B, 0x2B, 0x2B) : SK_ColorWHITE);
+    card.setColor(Surface(this));
     card.setLooper(gfx::CreateShadowDrawLooper(
         {gfx::ShadowValue(gfx::Vector2d(0, 12), 48,
                           SkColorSetA(SK_ColorBLACK, dark ? 0x80 : 0x40))}));
@@ -253,6 +261,11 @@ class PeekView : public views::View,
   }
 
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    // Let fullscreen consume Escape first, just as the WebContents handler
+    // and window event monitor do.
+    if (!contents_ || contents_->IsFullscreen()) {
+      return false;
+    }
     Close();
     return true;
   }
@@ -270,8 +283,7 @@ class PeekView : public views::View,
           content::NavigationController::LoadURLParams(params));
       return source;
     }
-    NavigateParams nav(browser_view_->browser(), params.url,
-                       params.transition);
+    NavigateParams nav(browser_view_->browser(), params.url, params.transition);
     nav.FillNavigateParamsFromOpenURLParams(params);
     Navigate(&nav);
     return nav.navigated_or_inserted_contents;
@@ -296,11 +308,10 @@ class PeekView : public views::View,
       const input::NativeWebKeyboardEvent& event) override {
     // Escape closes Peek before the page sees it, as Zen's Glance.
     if (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown &&
-        event.windows_key_code == ui::VKEY_ESCAPE &&
-        !source->IsFullscreen()) {
+        event.windows_key_code == ui::VKEY_ESCAPE && !source->IsFullscreen()) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-          FROM_HERE, base::BindOnce(&PeekView::Close,
-                                    weak_factory_.GetWeakPtr()));
+          FROM_HERE,
+          base::BindOnce(&PeekView::Close, weak_factory_.GetWeakPtr()));
       return content::KeyboardEventProcessingResult::HANDLED;
     }
     return content::KeyboardEventProcessingResult::NOT_HANDLED;
@@ -320,7 +331,24 @@ class PeekView : public views::View,
         base::BindOnce(&PeekView::Close, weak_factory_.GetWeakPtr()));
   }
 
+  // Once the preview page exhausts its tab stops, continue through Peek's
+  // native controls instead of losing keyboard access to close/promote.
+  bool TakeFocus(content::WebContents* source, bool reverse) override {
+    if (reverse) {
+      split_->RequestFocus();
+    } else {
+      close_->RequestFocus();
+    }
+    return true;
+  }
+
   // TabStripModelObserver:
+  void OnTabStripModelDestroyed(TabStripModel* model) override {
+    // No queued close may attempt to restore focus through a destroyed model.
+    weak_factory_.InvalidateWeakPtrs();
+    escape_monitor_.reset();
+  }
+
   void OnTabStripModelChanged(
       TabStripModel* tab_strip_model,
       const TabStripModelChange& change,
@@ -339,9 +367,9 @@ class PeekView : public views::View,
   gfx::Rect CardBounds() const {
     const gfx::Rect area = GetLocalBounds();
     const int room = std::max(200, area.width() - 2 * kControlsGutter);
-    const int width = std::min(
-        {static_cast<int>(area.width() * kCardWidthRatio), kCardMaxWidth,
-         room});
+    const int width =
+        std::min({static_cast<int>(area.width() * kCardWidthRatio),
+                  kCardMaxWidth, room});
     return gfx::Rect(area.x() + (area.width() - width) / 2, area.y(), width,
                      area.height());
   }
@@ -352,6 +380,9 @@ class PeekView : public views::View,
     if (!contents_) {
       return;
     }
+    // A close queued by Escape or a tab change belongs to this preview, not
+    // to a later one opened before that task runs.
+    weak_factory_.InvalidateWeakPtrs();
     hide_.Run();
     escape_monitor_.reset();
     web_view_->SetWebContents(nullptr);
@@ -368,6 +399,7 @@ class PeekView : public views::View,
   }
 
   void DropContents() {
+    weak_factory_.InvalidateWeakPtrs();
     escape_monitor_.reset();
     if (!contents_) {
       return;
@@ -441,8 +473,8 @@ class Peek : public views::ViewObserver {
     if (!area) {
       return;
     }
-    overlay_->Show(views::View::ConvertRectToTarget(
-        area, browser_view_, area->GetLocalBounds()));
+    overlay_->Show(views::View::ConvertRectToTarget(area, browser_view_,
+                                                    area->GetLocalBounds()));
   }
 
   raw_ptr<BrowserView> browser_view_;

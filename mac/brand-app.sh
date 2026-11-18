@@ -10,8 +10,9 @@ test -f "${_plist}"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleName Ramosus' "${_plist}"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleIconFile app.icns' "${_plist}"
 /usr/bin/plutil -replace CFBundleIconName -string AppIcon "${_plist}"
-cp "${_mac}/assets/Ramosus.icns" "${_app}/Contents/Resources/app.icns"
-cp "${_mac}/assets/Ramosus.car" "${_app}/Contents/Resources/Assets.car"
+# Original Mori and Ramosus artwork remains untouched in assets/.
+cp "${_mac}/assets/material/RamosusMaterial.icns" "${_app}/Contents/Resources/app.icns"
+cp "${_mac}/assets/material/RamosusMaterial.car" "${_app}/Contents/Resources/Assets.car"
 for _strings in "${_app}"/Contents/Resources/*.lproj/InfoPlist.strings; do
     [ -f "${_strings}" ] || continue
     /usr/bin/plutil -convert binary1 "${_strings}"
@@ -19,6 +20,7 @@ for _strings in "${_app}"/Contents/Resources/*.lproj/InfoPlist.strings; do
     /usr/bin/plutil -replace CFBundleName -string Ramosus "${_strings}"
 done
 
-# Resource/plist changes invalidate a previously signed bundle.
-/usr/bin/codesign --force --sign - --preserve-metadata=entitlements,flags,runtime "${_app}"
+# Resource/plist changes invalidate a previously signed bundle. Re-sign nested
+# frameworks/helpers first so strict deep verification also sees valid seals.
+/usr/bin/codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime "${_app}"
 /usr/bin/touch "${_app}"

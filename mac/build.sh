@@ -11,6 +11,10 @@
 set -euo pipefail
 _mori="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 _root="${RAMOSUS_VENDOR_ROOT:-${_mori}/ungoogled-chromium-mac}"
+_root="$(cd "${_root}" && pwd -P)"
+if [ "${RAMOSUS_LOCKED_ROOT:-}" != "${_root}" ]; then
+    exec python3 "${_mori}/mac/tools/with-build-lock.py" "${_root}" /bin/bash "$0" "$@"
+fi
 _src="${_root}/build/src"
 _main="${_root}/ungoogled-chromium"
 _out="${_src}/out/Default"

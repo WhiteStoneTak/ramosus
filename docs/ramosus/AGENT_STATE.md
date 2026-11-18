@@ -151,3 +151,11 @@
   (`chrome_crashpad_handler`, `app_mode_loader`, `web_app_shortcut_copier`) were not signed with Developer ID, had no secure timestamp and no Hardened Runtime. (My earlier verify only checked `.app/.framework` bundles, so it missed them.)
 - Fix: `sign.sh` step 2b signs every loose Mach-O in `Helpers/`; `verify.sh --expect-developer-id` now checks **every** Mach-O file for Developer ID + timestamp + runtime (PASS after the fix). `dist/signed/Ramosus.app` re-signed; `test_core` 5/5 PASS on it (full suite last run 24/24 before this signing-only change).
 - DMG/ZIP in `dist/signed-out/` are now **stale** (made from the previous signature) — regenerate after notarization+stapling. **Not resubmitted**: needs owner approval again.
+
+## Checkpoint 9 — 2026-11-18 (welcome remade: the welcome light)
+
+- Branch `feat/material-welcome`, committed locally on 2026-11-18 together with the previously uncommitted material-welcome work (not pushed). Verification tree `root78` (Chromium 157.0.8103.78), `mac/build.sh` exit 0 after every change.
+- New: `linux/mori/mori_welcome_shader.h` (SkSL), `mori_welcome_light.{h,cc}` (LightView, Tweened, films), `mori_welcome_mac.mm` (New York serif); `mori_onboarding.cc` rewritten (intro, five steps, appearance + theme ripples, Bring thread, card-to-window hand-over, compact window after intro, idle rest); `BUILD.gn` sources; `mac/tests/test_welcome_light_contract.py` (7 tests); `mac/tests/e2e/test_onboarding.py` updated to the new flow (not run).
+- Results: source contracts 18/18 OK. Scripted AX journeys on isolated profiles (finish with Start fresh; Skip Intro → Skip; reduced-motion → Skip) PASS with correct `Ramosus Welcome.json` (v2). Frames in `docs/ramosus/evidence/welcome-light/`; local showcase video `dist/welcome-showcase/ramosus-welcome.mp4` (ignored by Git).
+- Native E2E suite still paused at the owner's request; next step when resumed: `python3 mac/tests/e2e/run.py -k onboarding` against a fresh `mac/build.sh`.
+- Not established: VoiceOver, keyboard-only walkthrough, small/multiple displays, lower-end GPU performance, Linux/Windows.

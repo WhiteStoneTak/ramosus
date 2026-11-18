@@ -27,16 +27,16 @@
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
 #include "chrome/browser/ui/views/mori/mori_assistant.h"
-#include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_folders.h"
+#include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_new_tab.h"
 #include "chrome/browser/ui/views/mori/mori_onboarding.h"
 #include "chrome/browser/ui/views/mori/mori_sidebar.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/mori/mori_sync.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
-#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/saved_tab_groups/public/tab_group_sync_service.h"
@@ -54,6 +54,8 @@
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/button/image_button.h"
 #include "ui/views/controls/button/image_button_factory.h"
+#include "ui/views/controls/focus_ring.h"
+#include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/layout/box_layout.h"
@@ -76,14 +78,6 @@ constexpr int kRowIconGap = 8;
 
 constexpr base::TimeDelta kArchiveCheckInterval = base::Minutes(10);
 
-// Mori's muted sidebar text ("Add Tab").
-SkColor MutedColor(const views::View* view) {
-  const SkColor frame =
-      view->GetColorProvider()->GetColor(ui::kColorFrameActive);
-  return color_utils::IsDark(frame) ? SkColorSetRGB(0xA0, 0xA1, 0xA2)
-                                    : SkColorSetRGB(0x5A, 0x5C, 0x5E);
-}
-
 // The hairline under the favorites (Mori), across the header.
 class FavoritesSeparator : public views::View {
   METADATA_HEADER(FavoritesSeparator, views::View)
@@ -92,12 +86,10 @@ class FavoritesSeparator : public views::View {
   FavoritesSeparator() { SetPreferredSize(gfx::Size(0, 1)); }
 
   void OnPaint(gfx::Canvas* canvas) override {
-    const SkColor frame =
-        GetColorProvider()->GetColor(ui::kColorFrameActive);
-    canvas->FillRect(GetLocalBounds(),
-                     color_utils::IsDark(frame)
-                         ? SkColorSetA(SK_ColorWHITE, 0x17)
-                         : SkColorSetA(SK_ColorBLACK, 0x14));
+    const SkColor frame = GetColorProvider()->GetColor(ui::kColorFrameActive);
+    canvas->FillRect(GetLocalBounds(), color_utils::IsDark(frame)
+                                           ? SkColorSetA(SK_ColorWHITE, 0x17)
+                                           : SkColorSetA(SK_ColorBLACK, 0x14));
   }
 };
 
@@ -124,11 +116,17 @@ class AddTabRow : public views::Button {
     label_->SetSubpixelRenderingEnabled(false);
     SetPreferredSize(gfx::Size(0, kRowHeight));
     SetAccessibleName(u"Add Tab");
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
+                                                  kRowRadius);
+    // Keep the ring inside the row so the narrow tab-strip clip cannot cut it.
+    views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
+    views::FocusRing::Get(this)->SetHaloInset(2);
   }
 
   void OnThemeChanged() override {
     views::Button::OnThemeChanged();
-    const SkColor muted = MutedColor(this);
+    const SkColor muted = Muted(this);
     icon_->SetImage(ui::ImageModel::FromVectorIcon(kAddIcon, muted, 13));
     label_->SetEnabledColor(muted);
   }
@@ -140,7 +138,9 @@ class AddTabRow : public views::Button {
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     flags.setColor(GetColorProvider()->GetColor(
-        kColorTabBackgroundInactiveHoverFrameActive));
+        GetState() == STATE_PRESSED
+            ? kColorTabBackgroundActiveFrameActive
+            : kColorTabBackgroundInactiveHoverFrameActive));
     canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), kRowRadius, flags);
   }
 
@@ -183,10 +183,13 @@ class MoriTabListHeader : public views::View, public TabStripModelObserver {
   }
 
   // TabStripModelObserver:
-  void OnTabStripModelDestroyed(TabStripModel* model) override { model_ = nullptr; }
-  void OnTabStripModelChanged(TabStripModel* tab_strip_model,
-                              const TabStripModelChange& change,
-                              const TabStripSelectionChange& selection) override {
+  void OnTabStripModelDestroyed(TabStripModel* model) override {
+    model_ = nullptr;
+  }
+  void OnTabStripModelChanged(
+      TabStripModel* tab_strip_model,
+      const TabStripModelChange& change,
+      const TabStripSelectionChange& selection) override {
     if (change.type() != TabStripModelChange::kSelectionOnly) {
       Update();
     }
@@ -198,8 +201,9 @@ class MoriTabListHeader : public views::View, public TabStripModelObserver {
  private:
   void Update() {
     // Separate saved folders from Add Tab and the ordinary tabs below it.
-    const bool has_saved_items = model_ &&
-        (model_->IndexOfFirstNonPinnedTab() > 0 || !ListFolders(browser_).empty());
+    const bool has_saved_items =
+        model_ && (model_->IndexOfFirstNonPinnedTab() > 0 ||
+                   !ListFolders(browser_).empty());
     separator_->SetVisible(has_saved_items);
     add_tab_->SetProperty(views::kMarginsKey,
                           gfx::Insets::TLBR(has_saved_items ? 8 : 4, 0, 0, 0));
@@ -222,8 +226,8 @@ class SidebarBar : public views::View {
  public:
   explicit SidebarBar(BrowserWindowInterface* browser) : browser_(browser) {
     SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kHorizontal,
-        gfx::Insets::VH(6, kBarInset), 2))
+                         views::BoxLayout::Orientation::kHorizontal,
+                         gfx::Insets::VH(6, kBarInset), 2))
         ->set_cross_axis_alignment(
             views::BoxLayout::CrossAxisAlignment::kCenter);
     // Mori: the library (history and bookmarks) at the start. Toolbar
@@ -259,9 +263,9 @@ class SidebarBar : public views::View {
     archive_timer_.Start(FROM_HERE, kArchiveCheckInterval, this,
                          &SidebarBar::ArchiveIdleTabs);
     if (auto* state = tabs::VerticalTabStripStateController::From(browser_)) {
-      collapse_subscription_ = state->RegisterOnCollapseChanged(
-          base::BindRepeating(&SidebarBar::OnCollapseChanged,
-                              base::Unretained(this)));
+      collapse_subscription_ =
+          state->RegisterOnCollapseChanged(base::BindRepeating(
+              &SidebarBar::OnCollapseChanged, base::Unretained(this)));
       // Chromium's icon-only collapsed sidebar isn't Mori's; a profile or
       // session that saved it opens expanded.
       if (state->IsCollapsed()) {
@@ -279,15 +283,20 @@ class SidebarBar : public views::View {
     // Mori's new tab page, in this window (once the window is set up:
     // the sidebar joins it while the BrowserView is still being built).
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE,
-        base::BindOnce(
-            [](base::WeakPtr<BrowserWindowInterface> browser) {
-              if (browser) {
-                WatchNewTabPages(browser.get());
-                MaybeShowOnboarding(browser.get());
-              }
-            },
-            browser_->GetWeakPtr()));
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<BrowserWindowInterface> browser) {
+                         if (browser) {
+                           WatchNewTabPages(browser.get());
+#if !BUILDFLAG(IS_MAC)
+                           // macOS gates BrowserView::Show/ShowInactive before
+                           // the first browser frame. Other hosts retain the
+                           // deferred integration: AddedToWidget runs while
+                           // BrowserView is still being built.
+                           MaybeShowOnboarding(browser.get());
+#endif
+                         }
+                       },
+                       browser_->GetWeakPtr()));
   }
 
  private:
@@ -323,8 +332,8 @@ class SidebarBar : public views::View {
   }
 
   // Arc's auto-archive (Mori's default of 24 hours): tabs nobody looked
-  // at for a day close. Favorites, folder tabs, sound and the active tab stay; closed
-  // tabs stay in History and Reopen Closed Tab.
+  // at for a day close. Favorites, folder tabs, sound and the active tab stay;
+  // closed tabs stay in History and Reopen Closed Tab.
   void ArchiveIdleTabs() {
     TabStripModel* model = browser_->GetTabStripModel();
     const int hours = ArchiveAfterHours(browser_->GetProfile());
@@ -336,8 +345,8 @@ class SidebarBar : public views::View {
     for (int i = 0; i < model->count(); ++i) {
       tabs::TabInterface* tab = model->GetTabAtIndex(i);
       content::WebContents* contents = tab->GetContents();
-      if (i == model->active_index() || tab->IsPinned() || GetTabFolder(tab) || tab->IsSplit() ||
-          !contents || contents->IsCurrentlyAudible() ||
+      if (i == model->active_index() || tab->IsPinned() || GetTabFolder(tab) ||
+          tab->IsSplit() || !contents || contents->IsCurrentlyAudible() ||
           !contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS() ||
           contents->GetLastActiveTime() > cutoff) {
         continue;
