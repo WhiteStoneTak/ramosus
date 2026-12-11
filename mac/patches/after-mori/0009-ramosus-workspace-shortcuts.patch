@@ -1,0 +1,15 @@
+Ramosus: Shift+Cmd+S saves the selected tabs for later (docs/ramosus/
+NEXT_GEN_SPEC.md 5.3, 14.1). The command does nothing while the workspace
+is off.
+
+--- a/chrome/browser/global_keyboard_shortcuts_mac.mm
++++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
+@@ -127,6 +127,8 @@
+       {true,  true,  false, false, kVK_ANSI_P,            mori::kCommandTogglePin},
+       {true,  true,  false, false, kVK_ANSI_C,            IDC_COPY_URL},
+       {true,  false, false, true,  kVK_ANSI_S,            mori::kCommandSleepBackgroundTabs},
++      // Ramosus: Save for Later (docs/ramosus/NEXT_GEN_SPEC.md 5.3).
++      {true,  true,  false, false, kVK_ANSI_S,            mori::kCommandSaveForLater},
+       {false, false, true,  false, kVK_Tab,               mori::kCommandSwitchRecentTab},
+       {false, true,  true,  false, kVK_Tab,               mori::kCommandSwitchRecentTabBack},
+       {true,  false, false, false, kVK_ANSI_Slash,        mori::kCommandShowShortcuts},
