@@ -221,3 +221,9 @@
 - Blocker for the remaining real-app checks (environmental): test windows open on another macOS Space, so AX (the only allowed way to press UI on the owner's Mac) sees no window; DevTools-only checks still work. Resume with any AX check, e.g.:
   `python3 mac/tests/workspace/check_phase1.py /tmp/ramosus-p1` (needs the test window on the current desktop).
 - Next exact steps: drive C04 (MTF), C06 (Done/Delete/Kept ⌘W), C10 (Focus), C05 (Space switch keeps back/forward), C03 Undo/Library Later; then light mode/3 widths captures; then decide default-on per row.
+
+## Checkpoint 17 — 2026-12-12 (checks resumed, then blocked again)
+
+- C04 Move-to-Front verified in the real app (commit 5a9305f). Loopback page loads now stall on this Mac regardless of flags (network service opens no socket); checks use `data:` pages instead.
+- Remaining checks (Focus C10, Kept close / Done / Delete+Undo C06, Space switch keeps back/forward C05) are scripted in `mac/tests/workspace/check_phase2_more.py`; 10 attempts over ~55 min all failed with "no window": the test window opens on a macOS Space AX cannot see (CGWindowList shows it).
+- Resume: with a normal desktop active on the owner's Mac, run `python3 mac/tests/workspace/check_phase2_more.py /tmp/ramosus-more` (prints a RESULTS line), then update C05/C06/C10.
