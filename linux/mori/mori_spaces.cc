@@ -41,6 +41,7 @@
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "chrome/browser/ui/views/mori/mori_workspace_hooks.h"
+#include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "components/constrained_window/constrained_window_views.h"
 #include "components/sessions/core/serialized_navigation_entry.h"
 #include "components/sessions/core/serialized_user_agent_override.h"
@@ -181,6 +182,42 @@ std::vector<spaces::SavedTab> Snapshot(TabStripModel* model, int* selected) {
 // An unloaded tab at the end of the window, as session restore makes them.
 content::WebContents* RestoreSavedTab(BrowserWindowInterface* browser,
                                       const spaces::SavedTab& tab) {
+  // With the workspace on, the page's whole back/forward list (C2).
+  if (!tab.page_id.empty()) {
+    if (WorkspaceService* service =
+            WorkspaceService::For(browser->GetProfile());
+        service && service->loaded()) {
+      auto page = service->model().pages.find(tab.page_id);
+      if (page != service->model().pages.end() &&
+          !page->second.nav_hash.empty()) {
+        if (std::optional<NavigationList> navigation =
+                service->CachedNavigation(page->second.nav_hash)) {
+          std::map<std::string, std::string> extra_data;
+          if (!tab.folder.empty()) {
+            extra_data[kTabFolderKey] = tab.folder;
+          }
+          if (!tab.custom_name.empty()) {
+            extra_data[kTabNameKey] = tab.custom_name;
+          }
+          extra_data[kTabPageKey] = tab.page_id;
+          content::WebContents* contents = chrome::AddRestoredTab(
+              browser, navigation->entries,
+              browser->GetTabStripModel()->count(), navigation->selected,
+              std::string(), std::nullopt, /*select=*/false, /*pin=*/false,
+              base::TimeTicks(), base::Time(), nullptr,
+              sessions::SerializedUserAgentOverride(), extra_data,
+              /*from_session_restore=*/false, std::nullopt);
+          if (contents) {
+            FetchIconForUnloadedTab(contents);
+            if (!tab.folder.empty()) {
+              PersistTabFolder(contents);
+            }
+          }
+          return contents;
+        }
+      }
+    }
+  }
   sessions::SerializedNavigationEntry entry;
   entry.set_index(0);
   entry.set_virtual_url(GURL(tab.url));

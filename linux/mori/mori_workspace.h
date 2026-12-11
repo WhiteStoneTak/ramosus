@@ -124,6 +124,11 @@ class WorkspaceService : public ProfileObserver,
                       base::OnceCallback<void(std::optional<NavigationList>)>
                           done);
 
+  // A navigation list already in memory (saved this session, or prefetched
+  // for pages a Space switch may bring back), for code that must restore
+  // synchronously. Nullopt if not cached.
+  std::optional<NavigationList> CachedNavigation(const std::string& hash) const;
+
   // Checkpoints (8). `label` is shown in Rewind.
   void Checkpoint(const std::string& space_id, int reason, std::string label);
   void ListCheckpoints(
@@ -175,6 +180,9 @@ class WorkspaceService : public ProfileObserver,
   workspace::WriteBatch pending_;
   // Blobs not yet written, so a load right after a save finds them.
   std::map<std::string, std::string> unwritten_blobs_;
+  // Encoded navigation lists kept for synchronous restores (Spaces).
+  std::map<std::string, std::string> navigation_cache_;
+  void PrefetchSavedNavigations();
   base::OneShotTimer flush_timer_;
   base::RepeatingTimer cleanup_timer_;
   base::RepeatingTimer periodic_checkpoint_timer_;

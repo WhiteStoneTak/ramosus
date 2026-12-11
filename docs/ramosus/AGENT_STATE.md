@@ -212,3 +212,12 @@
 - New: after-mori **0010** (Ctrl+Cmd+←/→/↓ dock, ↑ float); `mori_peek` Dock Left/Right/Bottom (buttons, grip drag with 22% edge zones, Esc cancels), `FloatTabIntoPeek` (DetachWebContentsAtForInsertion → Peek::Adopt, no reload); Scene recording on `OnSplitTabChanged` + same-container join (`RecordActivityScenes`); tab menu: Float into Peek, Keep in Activity / Let Loose, Move to Activity; `mori_rewind.{h,cc}` (list, preview diff, Open as New Activity, Restore Here with before_restore checkpoint, bring back gone pages, Keep) + Library Rewind section (Sonnet, compiled; not yet driven).
 - Verified in the real app: `check_phase2_docking.py` run p2a — no-reload docking/floating, scene record, split restored by Resume.
 - Next: drive Rewind via AX (Library → Rewind); S14 Focus + Peripheral Signals; contract test; MTF check; performance baseline; then decide default-on for flags whose rows pass.
+
+## Checkpoint 16 — 2026-12-11 (end of this session's run)
+
+- Commits on `feat/material-welcome` (local, not pushed): 5f12a9f, 9471075, 3ac984c, (0009), 1d14bc6, 8dfac0f, d5b4922, C01 commit, and this one.
+- Flags `RamosusWorkspace`, `RamosusMoveToFront` stay **default OFF** (D-08); try with `--enable-features=RamosusWorkspace,RamosusMoveToFront`.
+- Acceptance: C01 PASS (guest by contract only); C02, C03, C05, C06, C07, C08, C09 PARTIAL; C04, C10 built/not driven; C11–C15 not started (Phase 3–5, out of this run's scope per spec §0.3).
+- Blocker for the remaining real-app checks (environmental): test windows open on another macOS Space, so AX (the only allowed way to press UI on the owner's Mac) sees no window; DevTools-only checks still work. Resume with any AX check, e.g.:
+  `python3 mac/tests/workspace/check_phase1.py /tmp/ramosus-p1` (needs the test window on the current desktop).
+- Next exact steps: drive C04 (MTF), C06 (Done/Delete/Kept ⌘W), C10 (Focus), C05 (Space switch keeps back/forward), C03 Undo/Library Later; then light mode/3 widths captures; then decide default-on per row.

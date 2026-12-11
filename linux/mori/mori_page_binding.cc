@@ -435,6 +435,11 @@ class WindowTracker : public TabStripModelObserver {
     if (KeepOnClose()[browser_] > 0 ||
         (page.container == Container::kActivity && !activity_open)) {
       page.nav_hash = service_->SaveNavigation(contents);
+      // A Space switch: no longer a tab (an Activity keeps was_live, which
+      // Resume uses).
+      if (page.container != Container::kActivity) {
+        page.was_live = false;
+      }
       service_->PutPage(page);
       return;
     }

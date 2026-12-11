@@ -1682,6 +1682,22 @@ VoiceOver（見出し・Saved 一覧・棚・チップ・パネルの読み上�
 12. Chromium の通知表示に、アプリ内の通知一覧を作るための入口があるか（§12.3）。
 13. 既存の Space 切り替えの `CloseWebContentsAt(…, CLOSE_NONE)` で `beforeunload` が出るか（§6.6。出ないなら、Space 切り替えでも保護の確認を足す）。
 
+### 20.3 実装で確かめたこと（2026-12-11）
+
+| §20.2 | 結果 |
+| --- | --- |
+| 2 `NEW_SPLIT_VIEW` の側 | 保証されない前提で実装した: 昇格後に `SplitTabData::ListTabs()` の順を見て、望む側でなければ `ReverseTabsInSplit`。実機で Dock Left / Right とも正しい側になった |
+| 4 切り離し後の再昇格 | `DetachWebContentsAtForInsertion` → Peek → `NEW_SPLIT_VIEW` で、ページの `window.__probe` が残る（再読み込みなし）。タイトル・アイコンも戻る |
+| 5 `VACUUM INTO` | Chromium の SQLite で使える（ストアのテストで確認） |
+| 6 `DeletionInfo` | `IsAllHistory()`, `time_range()`, `restrict_urls()`, `deleted_rows()`, `is_from_expiration()` |
+| 7 フック | `CreateRestoredBrowser`（session_restore）と `BrowserLiveTabContext::Create` の中で呼ぶ。0007 は 4 ファイル。フックは **キーと値の表をまるごと** 受け渡すので、今後のキーにパッチは要らない（§13.4 の 1 関数ずつの案から変更） |
+| 8 deps | `//sql`, `//components/history/core/browser`, `//components/sessions` |
+| — | Chromium の SQLite は **UPSERT を使えない**（`SQLITE_OMIT_UPSERT` 相当）。`INSERT OR REPLACE` と `COALESCE((SELECT created …))` で代えた |
+| — | タブの休止（Discard）は `WebContents` を差し替える（`kReplaced`）。ページ ID は差し替え時に新しい `WebContents` へ移す |
+| — | この Mac ではプロキシの自動検出でページの読み込みが 20 秒以上止まることがある。検証は `--no-proxy-server` で行う。テスト用ウィンドウが別の macOS の操作スペースに開くと AX から見えない（CGWindowList には出る） |
+
+実装上の決定の追加: ⌘W の Kept は休止（Favorites・フォルダと同じ）、タブを閉じた Kept は Saved に残る。Space 切り替えで離れるページは `was_live = 0`、Activity の一時停止では `was_live` を保つ（Resume が使う）。新しいタブページ（⌘T、Clear の空白タブ）は opener の Activity に入らない。
+
 ---
 
 ## 付録A 構想レポートとの対応

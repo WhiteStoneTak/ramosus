@@ -178,6 +178,7 @@ void WorkspaceService::OnOpened(WorkspaceStore::OpenResult result,
     LOG(WARNING) << "Ramosus Workspace database was unreadable; kept a copy";
   }
   loaded_ = true;
+  PrefetchSavedNavigations();
   cleanup_timer_.Start(FROM_HERE, kCleanupInterval,
                        base::BindRepeating(&WorkspaceService::DailyCleanup,
                                            base::Unretained(this)));
@@ -658,12 +659,48 @@ std::string WorkspaceService::SaveNavigation(
     const NavigationList& navigation) {
   const std::string bytes = EncodeNavigation(navigation);
   const std::string hash = workspace::Sha256Hex(bytes);
+  navigation_cache_[hash] = bytes;
   if (!unwritten_blobs_.contains(hash)) {
     unwritten_blobs_[hash] = bytes;
     pending_.blobs.push_back({hash, bytes});
     ScheduleFlush(false);
   }
   return hash;
+}
+
+std::optional<NavigationList> WorkspaceService::CachedNavigation(
+    const std::string& hash) const {
+  if (auto it = navigation_cache_.find(hash); it != navigation_cache_.end()) {
+    return DecodeNavigation(it->second);
+  }
+  if (auto it = unwritten_blobs_.find(hash); it != unwritten_blobs_.end()) {
+    return DecodeNavigation(it->second);
+  }
+  return std::nullopt;
+}
+
+// Pages a Space switch restores (Today and Pinned pages without a tab):
+// their navigation lists, read once, so switching keeps back and forward
+// (NEXT_GEN_SPEC 6.6, C2).
+void WorkspaceService::PrefetchSavedNavigations() {
+  for (const auto& [id, page] : model_.pages) {
+    if ((page.container != Container::kRecent &&
+         page.container != Container::kPinned) ||
+        page.was_live || page.nav_hash.empty() ||
+        navigation_cache_.contains(page.nav_hash)) {
+      continue;
+    }
+    store_.AsyncCall(&WorkspaceStore::GetBlob)
+        .WithArgs(page.nav_hash)
+        .Then(base::BindOnce(
+            [](base::WeakPtr<WorkspaceService> self, std::string hash,
+               std::optional<std::string> bytes) {
+              if (self && bytes) {
+                self->navigation_cache_[hash] = std::move(*bytes);
+              }
+            },
+            weak_factory_.GetWeakPtr(), page.nav_hash));
+  }
 }
 
 void WorkspaceService::LoadNavigation(
