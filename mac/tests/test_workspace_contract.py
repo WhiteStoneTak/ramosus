@@ -182,6 +182,26 @@ class AutoRulesTest(unittest.TestCase):
                       function(read("mori_auto_rules.cc"),
                                "void ResumeOnRevisit("))
 
+    def test_window_close_pauses_but_quit_does_not(self):
+        """Research Q1: quitting is left to session restore."""
+        body = function(read("mori_auto_rules.cc"),
+                        "void WillCloseAllTabs(TabStripModel* model) override")
+        self.assertIn("browser_shutdown::IsTryingToQuit()", body)
+        self.assertIn("PauseActivitiesForClosingWindow", body)
+        stopped = function(read("mori_auto_rules.cc"),
+                           "void CloseAllTabsStopped(")
+        self.assertIn("kCloseAllCanceled", stopped)
+
+    def test_pause_waits_for_someone_present(self):
+        body = function(read("mori_auto_rules.cc"), "void CheckIdle()")
+        self.assertIn("ui::CalculateIdleTime()", body)
+        self.assertIn("IsActive()", body)
+
+    def test_revisit_ignores_history(self):
+        body = function(read("mori_auto_rules.cc"), "void CheckRevisit(")
+        self.assertIn("IsHistory()", body)
+        self.assertIn("StartedWithTransientActivation()", body)
+
     def test_pause_respects_discard_protection(self):
         body = function(read("mori_auto_rules.cc"),
                         "bool Protected(content::WebContents* contents)")

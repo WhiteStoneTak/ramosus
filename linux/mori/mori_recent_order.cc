@@ -17,6 +17,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
+#include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
@@ -101,6 +102,10 @@ void Retry(base::WeakPtr<BrowserWindowInterface> weak, int attempt) {
 }  // namespace
 
 bool SidebarBusy(BrowserWindowInterface* browser) {
+  // A tab drag anywhere (the pointer may be outside the sidebar).
+  if (TabDragController::IsActive()) {
+    return true;
+  }
   auto* view = BrowserView::GetBrowserViewForBrowser(browser);
   auto* region = view ? views::AsViewClass<VerticalTabStripRegionView>(
                             view->tab_strip_view())

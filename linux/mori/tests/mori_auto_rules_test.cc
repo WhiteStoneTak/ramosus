@@ -137,6 +137,14 @@ void Revisit() {
   CHECK(!MatchPausedPage(model, GURL("https://ex.com/a"), "s", {}));
   // Non-web pages never match.
   CHECK(!SamePage(GURL("chrome://newtab/"), GURL("chrome://newtab/")));
+  // The switch-to-tab rule: www., http/https and the fragment don't matter;
+  // the path (with or without its trailing slash) and query do.
+  CHECK(SamePage(GURL("https://www.ex.com/a#x"), GURL("http://ex.com/a")));
+  CHECK(SamePage(GURL("https://ex.com"), GURL("https://ex.com/")));
+  CHECK(!SamePage(GURL("https://ex.com/a"), GURL("https://ex.com/a/")));
+  CHECK(!SamePage(GURL("https://ex.com/a?b=1"), GURL("https://ex.com/a?b=2")));
+  CHECK(!SamePage(GURL("https://wwwex.com/"), GURL("https://ex.com/")));
+  CHECK(SamePage(GURL("file:///tmp/a.html"), GURL("file:///tmp/a.html#t")));
 }
 
 void Resting() {

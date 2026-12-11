@@ -223,13 +223,31 @@ inline std::vector<std::string> IdleActivities(
 
 // ---- AU-04 Resume on revisit -----------------------------------------------
 
-// Pages compare without the fragment; only web and file pages count.
-inline bool SamePage(const GURL& a, const GURL& b) {
-  if (!a.is_valid() || !b.is_valid() ||
-      !(a.SchemeIsHTTPOrHTTPS() || a.SchemeIsFile())) {
-    return false;
+// The parts of a URL that make it "the same page", following Chromium's
+// switch-to-tab match (AutocompleteMatch::GURLToStrippedGURL via
+// GetIndexOfExistingTabMatchingURL): no fragment, "www." dropped from the
+// host, http and https alike. Path and query must match exactly.
+inline std::string PageKey(const GURL& url) {
+  if (!url.is_valid() || !(url.SchemeIsHTTPOrHTTPS() || url.SchemeIsFile())) {
+    return std::string();
   }
-  return a.GetWithoutRef() == b.GetWithoutRef();
+  GURL::Replacements replacements;
+  replacements.ClearRef();
+  std::string host(url.host());
+  if (base::StartsWith(host, "www.")) {
+    host.erase(0, 4);
+    replacements.SetHostStr(host);
+  }
+  if (url.SchemeIs("https")) {
+    replacements.SetSchemeStr("http");
+  }
+  return url.ReplaceComponents(replacements).spec();
+}
+
+// Only web and file pages count.
+inline bool SamePage(const GURL& a, const GURL& b) {
+  const std::string key = PageKey(a);
+  return !key.empty() && key == PageKey(b);
 }
 
 struct PausedMatch {

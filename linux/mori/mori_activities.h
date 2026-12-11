@@ -86,6 +86,17 @@ void PauseActivity(BrowserWindowInterface* browser,
 void ResumeActivity(BrowserWindowInterface* browser,
                     const std::string& activity_id,
                     bool keep_selection = false);
+// A window closing (not quitting, NEXT_GEN_SPEC 6.8 AU-03): its open
+// Activities are saved as paused (scene, navigations, was_live) without
+// closing anything, so the Resume shelf has them when the tabs are gone.
+// Returns their ids for ReopenActivitiesAfterCancelledClose.
+std::vector<std::string> PauseActivitiesForClosingWindow(
+    BrowserWindowInterface* browser);
+// The close was cancelled (an unload dialog): the ones still with tabs are
+// open again.
+void ReopenActivitiesAfterCancelledClose(
+    BrowserWindowInterface* browser,
+    const std::vector<std::string>& activity_ids);
 void MarkActivityDone(BrowserWindowInterface* browser,
                       const std::string& activity_id);
 void PromptRenameActivity(BrowserWindowInterface* browser,

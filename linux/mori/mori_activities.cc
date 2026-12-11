@@ -1600,6 +1600,71 @@ void ResumeActivity(BrowserWindowInterface* browser,
                  keep_selection);
 }
 
+std::vector<std::string> PauseActivitiesForClosingWindow(
+    BrowserWindowInterface* browser) {
+  WorkspaceService* service = ServiceFor(browser);
+  if (!service) {
+    return {};
+  }
+  std::vector<std::string> paused;
+  for (const std::string& id : OpenActivities(browser)) {
+    const Activity* activity = FindActivity(service, id);
+    if (!activity) {
+      continue;
+    }
+    std::vector<tabs::TabInterface*> tabs = TabsOf(browser, id);
+    std::vector<workspace::Op> ops;
+    {
+      workspace::SetScene set;
+      set.activity = id;
+      set.path = activity->current_path_id;
+      set.scene = SceneOf(browser, tabs);
+      ops.push_back(set);
+    }
+    for (tabs::TabInterface* tab : tabs) {
+      std::optional<std::string> page_id = PageIdOf(tab->GetContents());
+      if (!page_id) {
+        continue;
+      }
+      workspace::SavePage save;
+      save.page = *page_id;
+      save.nav_hash = service->SaveNavigation(tab->GetContents());
+      save.was_live = true;
+      ops.push_back(save);
+    }
+    if (!service->ApplyAll(ops, nullptr, std::string())) {
+      ops.erase(ops.begin());
+      service->ApplyAll(ops, nullptr, std::string());
+    }
+    TouchActivity(service, id, /*opened=*/false);
+    paused.push_back(id);
+  }
+  for (const std::string& id : paused) {
+    RemoveOpen(browser, id);
+  }
+  if (!paused.empty()) {
+    service->FlushNow();
+    NotifyChanged();
+  }
+  return paused;
+}
+
+void ReopenActivitiesAfterCancelledClose(
+    BrowserWindowInterface* browser,
+    const std::vector<std::string>& activity_ids) {
+  WorkspaceService* service = ServiceFor(browser);
+  if (!service) {
+    return;
+  }
+  for (const std::string& id : activity_ids) {
+    if (!TabsOf(browser, id).empty()) {
+      TouchActivity(service, id, /*opened=*/true);
+      AddOpen(browser, id);
+    }
+  }
+  NotifyChanged();
+}
+
 void MarkActivityDone(BrowserWindowInterface* browser,
                       const std::string& activity_id) {
   WorkspaceService* service = ServiceFor(browser);

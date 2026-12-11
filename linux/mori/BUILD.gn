@@ -154,6 +154,7 @@ source_set("mori") {
     "//sql",
     "//skia",
     "//ui/base",
+    "//ui/base/idle",
     "//ui/color",
     "//ui/compositor",
     "//ui/gfx",

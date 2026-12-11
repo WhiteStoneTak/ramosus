@@ -18,6 +18,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/performance_manager/policies/discard_eligibility_policy.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
@@ -43,6 +44,7 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/browser/web_contents_user_data.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+#include "ui/base/idle/idle.h"
 #include "ui/base/page_transition_types.h"
 #include "url/gurl.h"
 
@@ -59,6 +61,7 @@ namespace autorules = workspace::autorules;
 constexpr base::TimeDelta kTick = base::Seconds(60);
 constexpr base::TimeDelta kBusyRetry = base::Seconds(1);
 constexpr int kBusyRetries = 10;
+constexpr int kPresentSeconds = 60;
 
 int64_t Now() {
   return base::Time::Now().ToDeltaSinceWindowsEpoch().InMicroseconds();
@@ -87,13 +90,20 @@ std::u16string SearchTermsOf(Profile* profile, const GURL& url) {
   if (!templates || !templates->loaded() || !url.is_valid()) {
     return std::u16string();
   }
-  const TemplateURL* engine = templates->GetDefaultSearchProvider();
+  // The default engine first, then any engine registered for this host
+  // (the terms as typed, not lower-cased as ExtractSearchMetadata does).
   std::u16string terms;
-  if (!engine || !engine->ExtractSearchTermsFromURL(
-                     url, templates->search_terms_data(), &terms)) {
-    return std::u16string();
+  const TemplateURLService* lookup = templates;
+  for (const TemplateURL* engine :
+       {lookup->GetDefaultSearchProvider(),
+        lookup->GetTemplateURLForHost(std::string(url.host()))}) {
+    if (engine && engine->ExtractSearchTermsFromURL(
+                      url, templates->search_terms_data(), &terms) &&
+        !terms.empty()) {
+      return terms;
+    }
   }
-  return terms;
+  return std::u16string();
 }
 
 std::string DomainOf(const GURL& url) {
@@ -312,8 +322,10 @@ class PageWatcher : public content::WebContentsObserver,
                     tabs::TabInterface* tab,
                     content::NavigationHandle* handle) {
     const ui::PageTransition transition = handle->GetPageTransition();
-    if (transition & (ui::PAGE_TRANSITION_CLIENT_REDIRECT |
-                      ui::PAGE_TRANSITION_FORWARD_BACK)) {
+    // Back/forward and session restore are not "opening" a page.
+    if (handle->IsHistory() ||
+        (transition & (ui::PAGE_TRANSITION_CLIENT_REDIRECT |
+                       ui::PAGE_TRANSITION_FORWARD_BACK))) {
       return;
     }
     const bool typed =
@@ -323,7 +335,8 @@ class PageWatcher : public content::WebContentsObserver,
         (transition & ui::PAGE_TRANSITION_FROM_ADDRESS_BAR);
     const bool clicked =
         ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_LINK) &&
-        (!handle->IsRendererInitiated() || handle->HasUserGesture());
+        (!handle->IsRendererInitiated() ||
+         handle->StartedWithTransientActivation());
     if (!typed && !clicked) {
       return;
     }
@@ -383,6 +396,25 @@ class WindowRules : public TabStripModelObserver {
     }
   }
 
+  // AU-03 on close: a window closed (not the app quitting, which session
+  // restore brings back) leaves its Activities paused, on the shelf.
+  // Sent while the tabs are still in the model.
+  void WillCloseAllTabs(TabStripModel* model) override {
+    if (!AutoRuleOn(browser_->GetProfile(), Rule::kPause) ||
+        browser_shutdown::IsTryingToQuit()) {
+      return;
+    }
+    paused_on_close_ = PauseActivitiesForClosingWindow(browser_);
+  }
+
+  void CloseAllTabsStopped(TabStripModel* model,
+                           CloseAllStoppedReason reason) override {
+    if (reason == kCloseAllCanceled && !paused_on_close_.empty()) {
+      ReopenActivitiesAfterCancelledClose(browser_, paused_on_close_);
+    }
+    paused_on_close_.clear();
+  }
+
  private:
   static void Watch(content::WebContents* contents) {
     if (contents) {
@@ -394,8 +426,11 @@ class WindowRules : public TabStripModelObserver {
   // and the sidebar is not in use.
   void CheckIdle() {
     Profile* profile = browser_->GetProfile();
+    // In front, someone at the Mac in the last minute (so they see the
+    // toast), the sidebar not in use. Time is wall-clock: a night of sleep
+    // counts (TimeTicks would not).
     if (!AutoRuleOn(profile, Rule::kPause) || !browser_->IsActive() ||
-        SidebarBusy(browser_)) {
+        ui::CalculateIdleTime() > kPresentSeconds || SidebarBusy(browser_)) {
       return;
     }
     WorkspaceService* service = LoadedService(profile);
@@ -436,6 +471,7 @@ class WindowRules : public TabStripModelObserver {
 
   raw_ptr<BrowserWindowInterface> browser_;
   base::RepeatingTimer timer_;
+  std::vector<std::string> paused_on_close_;
 };
 
 std::map<BrowserWindowInterface*, std::unique_ptr<WindowRules>>& Windows() {

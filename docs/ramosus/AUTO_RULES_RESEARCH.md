@@ -82,3 +82,16 @@
 ## 答えの返し方
 
 チャットに貼ってください。項目番号（Q1 など）と「ファイル:行」があれば十分です。受け取った内容は、ソースで照合してから仕様書の付録B（確認記録）に入れます。
+
+## 回答と反映（2026-12-12）
+
+オーナーが 157.0.8103.78 の検証ツリーで調べた結果を受け取り、主要な宣言をソースで照合してから反映した（照合: `browser_shutdown.h:122` `IsTryingToQuit()`、`tab_strip_model_observer.h:603-605` `WillCloseAllTabs` / `CloseAllTabsStopped`、`:509-513` `kCloseAllCanceled`、`tab_drag_controller.h:153` `IsActive()`、`template_url_service.h:238-239` `GetTemplateURLForHost`、`navigation_handle.h:375` `StartedWithTransientActivation()`・`:489` `IsHistory()`、`idle_mac.mm` の `CalculateIdleTime()` が `CGEventSourceSecondsSinceLastEventType` を直接読み、idle monitor を使わないこと）。
+
+| 項目 | 分かったこと | 反映 |
+| --- | --- | --- |
+| Q1 | 終了は `browser_shutdown::IsTryingToQuit()`（⌘Q で、ウィンドウを閉じ始める前に真）。`WillCloseAllTabs()` はタブがまだモデルにある時点で来る。取り消しは `CloseAllTabsStopped(kCloseAllCanceled)`。Dock から開き直しても閉じたタブは自動では復元されない | `WindowRules::WillCloseAllTabs` で、終了中でなければ開いている Activity を一時停止として保存する（タブは閉じない、トーストなし）。取り消されたら開き直す（`PauseActivitiesForClosingWindow` / `ReopenActivitiesAfterCancelledClose`） |
+| Q2 | omnibox の候補は `TYPED｜FROM_ADDRESS_BAR`、ブックマークは `AUTO_BOOKMARK`、リンクは `LINK`。switch-to-tab の比較は `GURLToStrippedGURL`（`www.` を外す、https を http にそろえる、フラグメントを外す）。`IsHistory()` は戻る・進むとセッション復元で真 | `IsHistory()` を除外。レンダラー起点の LINK は `StartedWithTransientActivation()` で判定。URL の比較を `PageKey()`（フラグメント・`www.`・http/https を無視、パスとクエリは完全一致）にし、ユニットテストを追加 |
+| Q3 | `SessionTab::last_active_time` は戻るが、「生成」と「表示」が同じ値に入るので区別できない | 変更なし（今回の起動中の `UnseenTag` だけ。再起動をまたいだものは Archive） |
+| Q4 | macOS の `TimeTicks` はスリープ中に進まない。`ui::CalculateIdleTime()` は最後の入力からの秒数 | 壁時計のまま。判定は、前面にあって、直近 60 秒に入力があるときだけにする（トーストを見る人がいるときに動く） |
+| Q5 | `TabDragController::IsActive()` は縦のタブ列にも効く。外部からの OS ドラッグをウィンドウ単位で問い合わせる公開 API はない | `SidebarBusy()` に `TabDragController::IsActive()` を追加。OS ドラッグは未対応のまま（§6.8.5） |
+| Q6 | 組み込みの既定は DuckDuckGo（`q`）。登録済みなら `GetTemplateURLForHost()` で既定以外も取れる | 既定のあと、ホストで見つかったエンジンでも検索語を取り出す（表記はそのまま） |

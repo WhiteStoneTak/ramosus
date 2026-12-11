@@ -240,3 +240,9 @@
 - Verified: unit tests, contract tests, `mac/build.sh`, real app AU-02 + AU-04 (C16 PARTIAL). AX could see the test window this time.
 - Owner is researching APIs listed in `docs/ramosus/AUTO_RULES_RESEARCH.md` (Q1 window close vs quit, Q2 transition/URL normalisation, Q3 never-shown across restart, Q4 sleep time, Q5 drag in progress, Q6 search engine). Each has a conservative fallback already in code; swap in the answers when they arrive.
 - Next: S14b (AU-01 group, AU-06 Keep, AU-07 Focus, "Why is this here?", schema v2 columns). Then C05/C06/C10 checks via `check_phase2_more.py` while AX works.
+
+## Checkpoint 20 — 2026-12-12 (owner's API research applied)
+
+- Applied Q1–Q6 from `AUTO_RULES_RESEARCH.md` (answers table there): window close (not quit) pauses open Activities and a cancelled close reopens them; revisit uses the switch-to-tab URL rule and skips history navigations; idle pause only with input in the last minute; tab drags make `SidebarBusy()` true; search terms from non-default registered engines.
+- Verified: unit tests, Python tests (72), `mac/build.sh`. Real app with this build: AU-02 PASS again (/tmp/ramosus-auto1e); AU-04 not re-run — 2 of 3 runs lost the window to another macOS Space (AX "no AXButton 'New…'"). AU-04 passed every check on the previous build. Window-close pause not driven in the real app.
+- Next: rerun `check_auto_stage1.py` when AX sees the window; then S14b.
