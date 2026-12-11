@@ -227,3 +227,9 @@
 - C04 Move-to-Front verified in the real app (commit 5a9305f). Loopback page loads now stall on this Mac regardless of flags (network service opens no socket); checks use `data:` pages instead.
 - Remaining checks (Focus C10, Kept close / Done / Delete+Undo C06, Space switch keeps back/forward C05) are scripted in `mac/tests/workspace/check_phase2_more.py`; 10 attempts over ~55 min all failed with "no window": the test window opens on a macOS Space AX cannot see (CGWindowList shows it).
 - Resume: with a normal desktop active on the owner's Mac, run `python3 mac/tests/workspace/check_phase2_more.py /tmp/ramosus-more` (prints a RESULTS line), then update C05/C06/C10.
+
+## Checkpoint 18 — 2026-12-12 (spec 1.1: features fire automatically)
+
+- Owner: features should hook in and fire on their own, not wait for a menu button. Approved the design ("この案で書いて").
+- `NEXT_GEN_SPEC.md` 1.1: D-02 and D-07 revised (automatic is allowed when the trigger is the user's own action or elapsed time, deterministic, undone in one step, visible, and never moves the tab being viewed; guesses stay suggestions; delete/purge never automatic). New §6.8 Auto Rules AU-01…AU-09, flag `RamosusAutoRules`, steps S14a–S14c, row C16; done-definition now includes S14a–c / C16.
+- Next: implement S14a (AU-02 name, AU-05 Later, AU-03 pause, AU-04 resume, AU-09 resting) — pure decisions in `mori_workspace_core.h` with unit tests first, then `mori_auto_rules.{h,cc}`. Real-app checks still need the test window on the current macOS Space (Checkpoint 17).

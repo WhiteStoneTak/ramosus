@@ -71,6 +71,7 @@ Design and requirement IDs: [`NEXT_GEN_SPEC.md`](NEXT_GEN_SPEC.md) (§17.5 lists
 | C13 | Workspace Sync (Mori Sync collections), Share a Scene, Recipes | Two isolated browsers + local sync server; sanitiser unit tests | NOT RUN |
 | C14 | Ready ranking and Reflex suggestions; LLM layers only after owner approval | H5–H7; recorded owner approval for Layer 3–4 | NOT RUN |
 | C15 | Base quality: ad/tracker blocking spike, What's New, Resting display, Tor stance in Help | Spike report and decision, real-app checks | NOT RUN |
+| C16 | Automatic rules (NEXT_GEN_SPEC 6.8: group, name, pause, resume, Later, Keep, Focus, side by side, resting) | Decision unit tests, contract tests (6.8.6), real-app record per rule that it fires from normal use alone and that the toast's Undo restores it | NOT RUN — specified 2026-12-12 (spec 1.1, D-02/D-07 revised at the owner's request); not implemented |
 
 ## Release gates — public use (do not infer from beta passes)
 

@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 版 | 1.0（2026-12-11 確定。0.1 は 2026-11-19） |
+| 版 | 1.1（2026-12-12 改訂: D-02・D-07 を改め、自動の規則 §6.8 を追加。1.0 は 2026-12-11、0.1 は 2026-11-19） |
 | 状態 | **設計方針は確定**（§0.3）。Phase 1–2 はこのまま実装する。Phase 3–5 は境界・データ・インターフェースを確定済みで、各ステップの着手前に該当節を改訂する |
 | 入力 | 2026-11-18 オーナーのブレインストーミング「Ramosus 次世代ブラウザ構想 — 総合研究レポート」（チャットで共有。リポジトリ未収録。章ごとの対応は付録A） |
 | 前提文書 | `PRD.md`, `TECH_SPEC.md`, `BEYOND_ARC.md`, `FILM_CHROME.md`, `docs/SYNC.md`, リポジトリ直下 `AGENTS.md` |
@@ -31,7 +31,7 @@
 
 ### 0.2 要件 ID とフェーズ
 
-- 要件 ID は `NG-<領域>-<番号>`。領域は WS（保存基盤）, NAV（ナビゲーション）, ACT（Activity）, SCN（Scene と空間操作）, RWD（Rewind）, PTH（Path）, EVD（Evidence）, TRL（Trail）, SYN（同期）, SHR（共有）, RCP（Recipe）, INT（知能）, BQ（基礎品質）, PRV（プライバシー）, PRF（性能）, A11Y（アクセシビリティ）。
+- 要件 ID は `NG-<領域>-<番号>`。領域は WS（保存基盤）, NAV（ナビゲーション）, ACT（Activity）, SCN（Scene と空間操作）, RWD（Rewind）, PTH（Path）, EVD（Evidence）, TRL（Trail）, SYN（同期）, SHR（共有）, RCP（Recipe）, AUT（自動の規則）, INT（知能）, BQ（基礎品質）, PRV（プライバシー）, PRF（性能）, A11Y（アクセシビリティ）。
 - Phase 1–2 の要件は番号まで確定している。Phase 3–5 の要件は領域だけを `NG-PTH-*` のように示し、番号はその節を着手前に改訂するときに振る。
 - 受け入れは `ACCEPTANCE_MATRIX.md` の新セクション「P2 — Next-gen」の C01–C15 で管理する（§17.5）。`PASS` は実機の証拠があるときだけ付ける（既存の運用と同じ）。
 - フェーズ（§19）: Phase 0 = Arc parity の維持、Phase 1 = 保存基盤 + Adaptive Navigation + Activities v1、Phase 2 = Living Interface + Rewind、Phase 3 = Thought Workspace、Phase 4 = Continuity、Phase 5 = Intelligence。基礎品質トラック（§12）は並行。
@@ -45,7 +45,7 @@
 1. 中心は「開いているページ」ではなく「進めている作業（Activity）」。**タブは廃止せず、中心から外す**（D-01）。
 2. 3 本柱 — Living Interface（Scene・Gecko Docking）、Thought Workspace（Path・Evidence・Trail）、Continuity Engine（Activity・Rewind・Sync・Ready）。土台は Arc parity（Phase 0）で、それを壊す変更は入れない。
 3. **機能が増えるほど操作が減る**ことを価値基準にする。AI の存在感ではなく摩擦の削減で測る（構想 11.3, 12.1）。
-4. 「予測する」より「準備する」。予測は提案だけで、構造を自動で変えない（D-07）。
+4. 「予測する」より「準備する」。**利用者の操作をきっかけにした、決定的で、1 回で戻せて、目に見える規則**は、ボタンを待たずに自動で動かす（§6.8）。先の意図を推測して動くものは提案に留める（D-07、1.1 で改訂）。
 
 **保留だった決定の確定**
 
@@ -55,10 +55,11 @@
 | D-06 | 端末内・構造だけの学習。**Phase 1–2 で記録するのは `last_active` のみ**なので、既定値（有効）が実際に効くのは Phase 3（Trail）以降。その節の着手時に、設定での表示・停止・消去を同時に実装し、既定値をもう一度オーナー報告に明記する | プライバシーは構造で守る（§1.4-5） |
 | D-17 | 1 Space = 同時に 1 ウィンドウ。“Move Here” でタブを再読み込みせずに移す | 「最後に切り替えた方が勝つ」の解消 |
 | D-16 | LLM（Layer 3–4）は**本実行の範囲外**。オーナーの再承認まで実装しない | 2026-11-18 の AI 撤去判断を維持 |
+| D-02, D-07（1.1） | 2026-12-12、オーナーが「機能がメニューのボタンを押さないと発動しない。もっと自動でフックされて発動する方がよい」と指摘し、自動化の設計案を承認した（「この案で書いて」）。D-02 と D-07 を §3.3 の新しい文面に改め、§6.8 の自動の規則を追加する | 線引きを「予測かどうか」から「戻せるかどうか」に変える |
 
 **「完成」の定義（本実行の終了条件）**
 
-- 対象は **Phase 1–2（§19 の S0–S14）** と、それに対応する受け入れ C01–C10。
+- 対象は **Phase 1–2（§19 の S0–S14、1.1 で追加した自動の規則 S14a–S14c）** と、それに対応する受け入れ C01–C10 と C16。
 - 各ステップは「ユニット／ストア／契約テストが通り、`mac/build.sh` が通り、隔離プロファイルの実アプリで AX による短い確認ができた」ときに完了とする。`ACCEPTANCE_MATRIX.md` の `PASS` は既存の運用どおり実機の証拠があるときだけ付け、ネイティブ E2E（オーナーの指示で一時停止中）を要する行は「E2E 待ち」と明記する。
 - Phase 3–4（S15–S18）は Phase 1–2 の完了後に続けて進めてよい。Phase 5a（S19）は Layer 2（LLM なし）に限る。Phase 5b（S20）はオーナーの承認が要る。
 - 機能はすべて `BASE_FEATURE` フラグの裏に置き、受け入れが PASS になるまで既定は無効（D-08）。したがって途中で止まっても既存の操作感は変わらない。
@@ -102,7 +103,7 @@
 | G1 | 前日の作業に戻って「作業できる状態」になるまでの時間を、Phase 0 の手順（タブ復元・検索・開き直し）の半分以下にする | H2（§18） |
 | G2 | 一日の終わりに Today に残るタブ数の中央値を Phase 0 より減らす | ラボ記録（§18.1） |
 | G3 | 既存の受け入れ（A03–A10, B01, B02, B13）に回帰がない | 既存スイート |
-| G4 | 予測が外れても、利用者の現在の作業が変わらない（予測による自動構造変更はゼロ） | 契約テスト + 手動確認 |
+| G4 | 自動の規則（§6.8）が外れても、利用者の現在の作業が変わらない。見ているタブと操作中のサイドバーは動かず、自動の変更はすべて 1 回の Undo で戻る。推測だけを根拠にした自動構造変更はゼロ | 契約テスト + 手動確認 |
 | G5 | 同期や LLM を利用者が明示的に有効にしない限り、新機能は端末外へ何も送らない | `mac/tests/e2e/test_privacy.py`（待機中・入力中に外部接続がないことを `lsof` で確かめる既存の試験）の拡張と、契約テスト（§15.3, §17.3） |
 
 ### 1.3 非目的
@@ -112,12 +113,12 @@
 - Web ページ内部状態（未送信フォーム、JavaScript の状態、動画の再生位置）の完全な保存・復元。
 - Tor Browser 相当の匿名性の提供、またはその主張（§12.2）。
 - Ramosus が運営するクラウド。同期は利用者自身のサーバ（既存の Mori Sync）だけ。
-- 予測に基づく Activity の自動切り替え、タブの自動移動・自動クローズ。
+- 推測に基づく Activity の自動切り替え（見ている Activity を勝手に変えること）、見ているタブの自動移動・自動クローズ。§6.8 の規則は、利用者の操作をきっかけにした決定的なものに限る。
 
 ### 1.4 全フェーズで守る約束
 
 1. **Instant**: クリックとキー操作の経路に LLM、ネットワーク、ディスク待ちを入れない。ストアの書き込みはすべて UI スレッド外。
-2. **予測は提案だけ**: 構造（どのページがどこにあるか）を変えるのは、利用者の操作と、目に見える決定的なルール（Recent の Move-to-Front と既存の自動アーカイブ）だけ。
+2. **自動は戻せるものだけ、推測は提案だけ**: 構造（どのページがどこにあるか）を変えるのは、利用者の操作と、目に見える決定的な規則（Recent の Move-to-Front、自動アーカイブ、§6.8 の自動の規則）だけ。自動の規則はすべて Op を通り、1 回の Undo で戻り、何が起きたかを表示する。
 3. **失わない**: 構造を変える操作はすべて取り消せる（トーストの Undo、または Rewind）。
 4. **Chromium の境界を崩さない**: サンドボックス、サイト分離、権限、Cookie とストレージの分離、`beforeunload` の確認を迂回しない。
 5. **プライバシーは構造で守る**: 保存も学習も端末内。シークレットウィンドウとゲストでは何も記録しない。ページ本文は読まない（利用者が選択して Evidence に残した文字列だけが例外）。
@@ -215,12 +216,12 @@ Session（タブ） ←0..1→ Page item（ページ ID は extra data `ramosus_
 | # | 【決定】 | 理由 | 覆す条件 |
 | --- | --- | --- | --- |
 | D-01 | タブは廃止しない。タブ行は Anchors・開いている Activity・Recent に残る | 素早い切り替えにはタブ行が最適。問題は責任の集中であって行そのものではない（構想 6.6, 21.3） | H2 で「タブ行を減らしたほうが速い」と示されたとき |
-| D-02 | Activity は利用者が明示的に作る。システムは提案するだけ（Phase 5） | 構造の予測可能性と信頼（構想 21.1, 12.4） | H6 で提案より自動作成を好む結果が繰り返し出たとき |
+| D-02 | （1.1 で改訂）Activity は利用者が作るほか、§6.8 の規則 AU-01 で**名前なしの Activity として自動でまとめてもよい**。自動でまとめた Activity は、利用者が名前を変えるか Keep するまで「仮」で、1 枚まで減れば Today に戻る。1.0 の文面は「利用者が明示的に作る。システムは提案するだけ」 | 2026-12-12 のオーナーの判断: ボタンを押さないと何も起きない設計では摩擦が減らない。信頼は「提案だけ」ではなく「必ず戻せる・何が起きたか見える」で守る | 自動でまとめた Activity の Undo 率が 30% を超えたとき（§6.8.4）は AU-01 の既定を「提案」に戻す |
 | D-03 | Space ⊃ Activity。Activity とフォルダは入れ子にしない。Activity は Space 間を移動できる | 階層を 1 段だけ増やし、Arc の Space / Pinned / Today の型を保つ（構想 21.2） | H2/H4 でフォルダの中に Activity を置きたいという要求が繰り返し出たとき |
 | D-04 | サイドバーは Anchors、**このウィンドウで開いている** Activity、Recent を出す。一時停止中の Activity は「Resume 棚」（最大 3 件）と Library に出す | 普段の画面を静かに保つ（Progressive complexity） | — |
 | D-05 | Fork & Merge の UI 語は “Explore another path” / “Keep in Main” / “Close path”。Git の語（branch, merge, commit）は UI に出さない | 一般の利用者に分かる語（構想 21.4） | H4 の理解度が 70% 未満のとき語を再検討 |
 | D-06 | 行動の学習は端末内・構造だけ（ページ ID、時刻、遷移の種類）。記録が始まるのは Phase 3 の Trail と Phase 5a の Ready・Reflex からで、Phase 1–2 で記録するのは各ページの `last_active`（Chromium もタブごとに持つ値）だけ。学習は設定で見える・止められる・消せる。既定は有効。LLM は既定で無効で、Phase 5b まで実装しない | プライバシーを構造で守る（構想 16.2, 21.5）。端末の外へ出ないので、PRD の「任意の連携（外部への連携）は既定でオフ」には当たらないと判断した | オーナーが学習を既定オフにすると決めたとき |
-| D-07 | 予測から構造を自動で変えない。自動で変わるのは Recent の Move-to-Front と既存の自動アーカイブだけ（どちらも決定的で目に見える規則） | 予測が外れたときの不信（構想 12.4, 21.6） | — |
+| D-07 | （1.1 で改訂）自動で構造を変えてよいのは、次の 4 つをすべて満たす規則だけ: (1) きっかけが利用者自身の操作か経過時間で、決定的に判定できる、(2) 1 回の Undo で完全に戻る、(3) 何が起きたかが画面に出る、(4) 見ているタブとサイドバーで操作中の行を動かさない。先の意図を推測するもの（どの Activity を次に開くか、など）と、削除・完全削除は自動にしない。1.0 の文面は「自動で変わるのは Move-to-Front と既存の自動アーカイブだけ」 | 予測が外れたときの不信（構想 12.4, 21.6）は、Undo・表示・規則ごとの Off で抑える。2026-12-12 のオーナーの判断 | 規則ごとに §6.8.4 の降格条件で自動から提案に戻る |
 | D-08 | 機能ごとに `BASE_FEATURE` のフラグを持ち、受け入れ（C 行）が PASS になるまで既定は無効。性能は基準値との差で判定する | PRD の「計測で決める」に従う（構想 21.7） | — |
 | D-09 | **Page item = タブの永続 ID**。1 件のページは 1 つのコンテナにだけ属する。同じ URL を 2 か所に置くと 2 件になる | 「同じページを複数の Activity で共有したらログイン状態は？」という問題（構想 14.2）を、タブと同じ意味論にして消す | — |
 | D-10 | 新しい保存先は SQLite（`<profile>/Ramosus Workspace.db`）。JSON 全体書き直し、Chromium の保存済みタブグループ、セッションサービス単独は採らない（§4.1） | 数千件のページ、チェックポイント、イベントを部分更新でき、トランザクションで一貫性を保てる | 計測で SQLite の起動コストが予算を超えたとき |
@@ -606,7 +607,8 @@ SidebarBusy() = ポインタがサイドバーの中 || タブのドラッグ中
 
 - **Kept と Loose（NG-ACT-02）**: Activity は Space の縮小版として振る舞う。Kept は「この作業に必要と決めたもの」（Arc の Pinned に当たる）、Loose は「作業の途中で開いたもの」（Arc の Today に当たる）。利用者は一枚ずつ整理しなくてよく、残したいものだけ Keep する（Organize without organizing）。
 - **Loose の自然な整理（NG-ACT-08）**: Loose のページは、7 日【初期値】使われないと Archive に入る（Activity が開いていても一時停止中でも同じ）。Kept は自動では動かない。設定 “Forget loose Activity pages after” = 3 / 7 / 14 / 30 日 / Never。
-- Kept になる自動の条件はない（D-07）。ただし Scene のペインに使われているページは、Loose でもアーカイブしない。
+- Kept になる自動の条件は §6.8 の AU-06 だけ（別々の 3 日に使った Loose のページ）。Scene のペインに使われているページは、Loose でもアーカイブしない。
+- 上の表の「入口」は手動の入口。同じ結果を自動で起こす規則は §6.8 にまとめる（作る・名前・一時停止・再開・Later・Keep・Focus・横並び・休眠）。
 
 ### 6.2 データ上の振る舞い
 
@@ -696,6 +698,71 @@ Resume(A, window W):
 - Note: 複数行テキスト（4 KiB まで）。Activity 全体のメモ。
 - 入口: “Rewind…”（Phase 2）、“Paths”（Phase 3）、“Evidence”（Phase 3）、“Share Scene…” と “Save as Recipe…”（Phase 4）。その Phase までは出さない。
 - 変更はその場で反映（既存の Edit Space と同じ）。Esc か外側のクリックで閉じる。
+
+### 6.8 自動の規則（Auto Rules、NG-AUT-01〜NG-AUT-12、1.1 で追加）
+
+2026-12-12 のオーナーの指摘（「ボタンをわざわざ押さないと発動しない。もっと自動でフックされて発動する方がよい」）を受けた節。§6.1・§7.7・§11.3 の機能を、メニューを待たずに利用者の普段の操作から起こす。線引きは D-07（1.1）の 4 条件。
+
+#### 6.8.1 自動化の 4 段階（NG-AUT-01）
+
+| 段階 | 条件 | 当てはまるもの |
+| --- | --- | --- |
+| A 黙って自動 | 記録だけで、見た目の構造を変えない | ページの結び付け、ナビゲーションの保存、Scene の記録、チェックポイント（実装済み） |
+| B 自動 ＋ 事後の表示 | D-07 の 4 条件をすべて満たす | AU-01〜AU-07, AU-09。昇格後の AU-08 |
+| C 提案 | 推測の要素が強い、または画面の配置が大きく変わる | AU-08 の初期状態、Reflex R4（§11.3） |
+| D 手動だけ | 戻すのが重い | Activity の削除、Archive の完全削除、Rewind の Restore Here |
+
+すでに自動のもの（変更なし）: Move-to-Front（§5.2）、Today の 24 時間の自動アーカイブ、Loose の 7 日の整理（§6.1）、リンクから開いたタブの Activity への割り当て（§3.5）、Activity の外のタブを選んだときの Focus の解除（§7.7）。
+
+#### 6.8.2 規則（NG-AUT-02〜NG-AUT-10）
+
+| ID | 名前 | きっかけ【初期値】 | 結果（Op） | 表示（英語。付録C に追記） | 既定 | 段階 |
+| --- | --- | --- | --- | --- | --- | --- |
+| AU-01 | まとめる | Today で、同じ opener のページから 30 分以内に開いたタブが 3 枚以上になった。opener が Favorites・フォルダ・Pinned のときは子だけ、Today のときは opener も含める。新しいタブのページは数えない | 名前なしの「仮」Activity を作り、対象を Loose で移す（`CreateActivity` + `MovePage` を 1 つの一括として。3 件以上なのでチェックポイントも取る） | “Grouped 4 tabs as ‘<name>’ · Undo” | 自動 | 2 |
+| AU-02 | 名前 | Activity が AU-01 で作られた、または手動の New Activity で名前が空のまま確定した | 次の順で最初に得られたものを名前にする（`UpdateActivity`）: (1) opener の URL が既定の検索エンジンの結果ページなら検索語（`TemplateURLService::GetDefaultSearchProvider()` と `TemplateURL::ExtractSearchTermsFromURL()`【確認済：宣言】）、(2) opener のタイトル（40 文字で切る）、(3) 対象ページに共通する登録可能ドメイン、(4) “Untitled Activity”。名前欄は普段どおり編集でき、ダイアログは出さない | AU-01 の表示に含める | 自動 | 1 |
+| AU-03 | 一時停止 | 開いている Activity のどのタブも 4 時間選ばれていない。または、その Activity を表示しているウィンドウが閉じられた | §6.4 の Pause と同じ（チェックポイント → 保存 → タブを閉じる）。`DiscardEligibilityPolicy::CanDiscard(..., PROACTIVE)` が `kProtected` / `kDisallowed` を返すタブ（音声・キャプチャ・PiP・フォーム入力あり など、§3.4）が 1 枚でもあれば、その回は見送る | “Paused ‘<name>’ · Undo”（ウィンドウを閉じたときは表示しない。次に開いたとき棚に出る） | 自動 | 1 |
+| AU-04 | 再開 | アドレスバー・コマンドバー・リンクから開いた URL が、一時停止中の Activity X の保存済みページと一致した（フラグメントを除いて比較） | X を §6.5 の手順で再開する。いま開いたタブは閉じずに選択したまま X の該当ページとして結び付け（重複ページを作らない）、行は X の区画へ移る。他のページは未読み込みのタブで戻す | “Resumed ‘<name>’ · Undo” | 自動 | 1 |
+| AU-05 | Later へ | 24 時間の自動アーカイブの対象のうち、**背景で開いたまま一度も選ばれていない**タブ | Archive ではなく Later へ（`MovePage{container = later}`）。「一度も選ばれていない」は `PageTag` の実行時の印で判定し、再起動をまたいで分からないものは Archive（従来どおり）に倒す | 自動アーカイブのトーストに “· 3 saved for Later” を足す | 自動 | 1 |
+| AU-06 | Keep | Loose のページを、別々の 3 日（端末の地方時）に 1 秒以上使った（Move-to-Front と同じ滞在の判定） | Kept にする（`MovePage{kept = true}`） | 行に “Kept” の小さな印を 3 秒出す（トーストは出さない）。行の右クリックの “Let Loose” で戻せる | 自動 | 2 |
+| AU-07 | Focus | 同じウィンドウで 10 分間、Activity A の中のタブだけを選び続けた（A のタブが 3 枚以上、この間に A の中で 3 回以上選んだ） | §7.7 の Focus に入る（表示だけ。何も閉じず移さない） | 要約行に “Focused on ‘<name>’ · Exit” | 自動 | 2 |
+| AU-08 | 横並び | §11.3 の R1（分割していない 2 枚を 90 秒以内に 4 回以上交互に選んだ） | 提案のチップ “Compare side by side”。押すと横並びにする。**3 回受け入れると自動に昇格**し、以後は直接横並びにする | 昇格後は “Side by side · Undo” | 提案 | 3 |
+| AU-09 | 休眠 | 一時停止中の Activity が 14 日触れられていない | 構造は変えない。Resume 棚から外し、Library の Activities で “Resting” の見出しにまとめる（表示の規則だけ。Done にはしない） | なし | 自動 | 1 |
+
+- 「段階」は導入の順（§6.8.6）。Reflex の R1–R4（§11.3）との関係: R1 → AU-08、R2 → AU-04、R3 → AU-01（きっかけを 4 枚から 3 枚にし、提案ではなく自動にする）、R4 は提案のまま残す（AU-05 が溜まりの多くを先に減らすため）。
+- 仮の Activity（AU-01）: 見出しの名前を淡く表示する。利用者が名前を変えるか、どれかのページを Keep すると仮でなくなる。仮のあいだに Loose が 1 枚まで減ったら、残りを Today に戻して Activity を消す（`DeleteActivity` ではなく、AU-01 の一括の逆操作として扱う。ページは消えない）。
+
+#### 6.8.3 表示と取り消し（NG-AUT-11）
+
+- 自動の構造変更は、どれも 1 つの Op の一括として `WorkspaceService::Apply` を通す。逆の Op はウィンドウごとの Undo の積み重ねに載り、トーストの “Undo” と ⌘Z（サイドバーにフォーカスがあるとき）で戻る。3 件以上動く規則は §8.1 の `bulk` のチェックポイントも取るので、トーストが消えた後も Rewind で戻せる。
+- 表示は既存のトースト（Clear と同じもの）を使う。自動の構造変更のトーストは 3 分に 1 回まで。上限に当たった規則はその回は**動かない**（黙って動かすことはしない）。次の判定の機会に回す。
+- 行の右クリックに “Why is this here?” を足す。そのページを最後に動かした規則と時刻（“Grouped automatically · 10:42”）を出し、その場で “Undo” と “Don't do this again”（その規則を Off）を選べる。記録はウィンドウごとの実行時の直近 50 件だけで、保存しない。
+
+#### 6.8.4 モード、昇格、降格（NG-AUT-12）
+
+- 規則ごとに Off / Suggest / Auto を持つ（Settings → Tabs → “Automatic organizing”、§14.4）。Suggest のときは §11.3 のチップで同じ結果を提案する。
+- 昇格: Suggest の規則は、14 日以内に 3 回受け入れられ、その間に一度も断られなければ Auto に上がる。昇格するのは AU-01・AU-04・AU-08 だけ。
+- 降格: Auto の規則が 7 日以内に 2 回 Undo されたら Suggest に戻り、一度だけ “Ramosus will ask before grouping tabs” のように知らせる。D-02 の覆す条件（AU-01 の Undo 率が 30% 超）は、端末内のこの記録で判定する。
+- 記録はスキーマ v2 の `suggestion` 表（§11.3）に `mode INTEGER, undone INTEGER, last_undone INTEGER` を足して持つ。AU-06 の日数は `page` 表に `use_days INTEGER, last_use_day INTEGER` を足す。どちらも構造の記録（ページ ID と回数）だけで、URL や本文は持たない。
+- Privacy → “Learn from how I use Ramosus” が Off のとき（D-06）: 昇格・降格をしない（モードは既定か利用者の選んだもののまま）。AU-06 は日数を記録できないので動かない。
+
+#### 6.8.5 守ること
+
+1. 見ているタブを閉じない・中身を替えない・選択を外さない。行の位置が変わるのは AU-01・AU-04 だけで、それも `SidebarBusy()` のあいだは待つ。いまの `SidebarBusy()` が見るのは「ポインタがサイドバーの上にある」「フォーカスがサイドバーの中にある（名前の編集を含む）」の 2 つ【確認済：`mori_recent_order.cc`】。ポインタがサイドバーの外にあるドラッグ中の判定はないので、段階 2 で足す【未確認：判定に使える API】。
+2. Favorites・フォルダ・Pinned・Kept のページを自動で動かさない（AU-06 は Loose → Kept の向きだけ）。
+3. 削除と完全削除（`DeleteActivity`, `PurgePages`）を自動の規則から呼ばない。
+4. シークレットとゲストでは動かない（`WorkspaceService` がないので自然にそうなる。§15.3 の契約テストで固定）。
+5. ネットワーク・LLM・ページ本文を使わない。判定に使うのは opener、選ばれた時刻と回数、コンテナ、URL の一致（AU-04）だけ。
+6. 判定は `mori_workspace_core.h` の純粋関数（入力は構造と時刻）にして、ユニットテストで固定する。
+
+#### 6.8.6 実装と導入の順序
+
+- 新規 `linux/mori/mori_auto_rules.{h,cc}`: ウィンドウごとの観察者。`WindowTracker` が既に受けている出来事（タブの挿入と opener、選択、滞在 1 秒、取り外し、ウィンドウを閉じる）と 60 秒のタイマーで判定し、Op を `WorkspaceService::Apply` に渡し、トーストを出す。規則の判定は core の純粋関数 `ClusterToGroup`, `NameForActivity`, `PauseDue`, `MatchPausedPage`, `LaterInsteadOfArchive`, `KeepDue`, `FocusDue`, `AlternationDue`, `RestingActivities`。
+- フラグ `RamosusAutoRules`（依存: Activities）。規則ごとのモードは設定で、フラグは全体のスイッチ。
+- 受け入れは C16（§17.5）。導入の順:
+  - **段階 1**（S14a）: AU-02 名前、AU-05 Later へ、AU-03 一時停止、AU-04 再開、AU-09 休眠。
+  - **段階 2**（S14b）: AU-01 まとめる、AU-06 Keep、AU-07 Focus。“Why is this here?”。
+  - **段階 3**（S14c）: AU-08 横並びと、提案のチップ（§11.3 の表示を前倒しで作る）、昇格・降格。
+- 契約テスト（§17.3 に追加）: `mori_auto_rules.cc` が `DeleteActivity` / `PurgePages` / ネットワーク API を含まない、構造を変える経路がすべてトーストと Undo を通る、`SidebarBusy` を確かめてから並べ替える。
 
 ---
 
@@ -1088,6 +1155,8 @@ score(A) = 0.6 × recency + 0.3 × rhythm + 0.1 × unfinished          【初期
 
 決定的な規則で「今できること」を 1 つだけ控えめに出す（構想 13.2）。**提案は構造を変えない。押したときだけ変える。**
 
+（1.1）R1–R3 は §6.8 の自動の規則に移した（R1 → AU-08、R2 → AU-04、R3 → AU-01）。下の表は、規則が Suggest のときの見え方として残す。チップの表示は S14c で前倒しして作る。
+
 | 規則 | 条件【初期値】 | 提案 | 押したとき |
 | --- | --- | --- | --- |
 | R1 行き来 | 同じウィンドウで、分割していない 2 枚のタブ A・B を 90 秒以内に 4 回以上交互に選んだ | “Compare side by side” | A と B を横並びに（§7.4 と同じ） |
@@ -1369,6 +1438,7 @@ Linux と Windows のショートカットは、`mori_command_ids.cc` の `Apply
 | `RamosusPaths` / `RamosusEvidence` | Phase 3 | Activities | C11 / C12 |
 | `RamosusTrails` | Trail（実験） | Workspace | C12 と、オーナーの判断 |
 | `RamosusWorkspaceSync` / `RamosusShare` | Phase 4 | Activities | C13 |
+| `RamosusAutoRules` | 自動の規則（§6.8） | Activities | C16 |
 | `RamosusReflex` | Ready の順位と提案 | Activities | C14 |
 
 ---
@@ -1423,6 +1493,7 @@ Linux と Windows のショートカットは、`mori_command_ids.cc` の `Apply
 | Tabs | Archive Today's tabs after（既存） | 24 時間（既存） |
 | Tabs | Forget loose Activity pages after: 3 / 7 / 14 / 30 days / Never | 7 days【初期値】 |
 | Tabs | Resume reopens up to: 6 / 12 / 24 tabs | 12【初期値】 |
+| Tabs | Automatic organizing（§6.8）: 規則ごとに Off / Suggest / Auto（Group related tabs, Name Activities, Pause idle Activities, Resume when I revisit, Save unread tabs for Later, Keep pages I return to, Focus automatically, Side by side） | §6.8.2 の「既定」列 |
 | Tabs | Suggestions（Reflex、Phase 5a） | On |
 | Privacy | Learn from how I use Ramosus (on this Mac only) | On（D-06） |
 | Privacy | Don't learn from these sites（一覧） | 空 |
@@ -1579,6 +1650,7 @@ PRD の「決め打ちの閾値ではなく計測で」に従い、Phase 1 の�
 | C13 | 同期・共有・Recipe（NG-SYN-*, NG-SHR-*, NG-RCP-*） | 2 台の隔離ブラウザとローカルの同期サーバでの往復、消毒のユニットテスト |
 | C14 | 知能（NG-INT-*） | H5〜H7。Layer 3–4 はオーナーの承認の記録 |
 | C15 | 基礎品質（NG-BQ-01〜05） | 広告ブロックの調査報告と採否、What's New の実機の確認、Resting の表示、Help の文言 |
+| C16 | 自動の規則（NG-AUT-01〜12、§6.8） | 判定関数のユニットテスト、§6.8.6 の契約テスト、実機で各規則が操作だけで起きることと、トーストの Undo で元に戻ることの記録（規則ごと） |
 
 各行は既存の運用どおり `NOT RUN` で始め、実機の証拠があるときだけ `PASS` にする。
 
@@ -1637,6 +1709,9 @@ VoiceOver（見出し・Saved 一覧・棚・チップ・パネルの読み上�
 | S12 | 2 | Local Controls（比率の吸着、取っ手） | scenes | 画面の記録 |
 | S13 | 2 | Rewind の UI | rewind, library | J10 → C09 |
 | S14 | 2 | Focus と Peripheral Signals | activities | → C10 |
+| S14a | 2 | 自動の規則 段階 1（AU-02, 03, 04, 05, 09） | core, auto_rules, settings | 判定のユニットテスト、実機の記録 |
+| S14b | 2 | 自動の規則 段階 2（AU-01, 06, 07）、“Why is this here?”、スキーマ v2 の列 | core, auto_rules, store, menu | 同上 |
+| S14c | 2 | 自動の規則 段階 3（AU-08、提案のチップ、昇格・降格） | auto_rules, reflex | 同上 → C16 |
 | S15 | 3 | Path | activities, core | → C11, H4 |
 | S16 | 3 | Evidence、Trail（実験フラグ） | activities, menu, store | → C12 |
 | S17 | 4 | Workspace Sync | sync_sources | → C13（同期部分） |
