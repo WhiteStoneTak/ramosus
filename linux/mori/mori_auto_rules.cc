@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ui/views/mori/mori_auto_rules.h"
 
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -14,10 +15,12 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/i18n/time_formatting.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "base/uuid.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/performance_manager/policies/discard_eligibility_policy.h"
 #include "chrome/browser/profiles/profile.h"
@@ -75,6 +78,47 @@ WorkspaceService* LoadedService(Profile* profile) {
 std::map<BrowserWindowInterface*, int64_t>& LastNotice() {
   static base::NoDestructor<std::map<BrowserWindowInterface*, int64_t>> last;
   return *last;
+}
+
+// "Why is this here?" (6.8.3): the last 50 placements per window, this run.
+struct PlacementEntry {
+  std::string page;
+  Rule rule;
+  base::Time at;
+};
+std::map<BrowserWindowInterface*, std::deque<PlacementEntry>>& Placements() {
+  static base::NoDestructor<
+      std::map<BrowserWindowInterface*, std::deque<PlacementEntry>>>
+      placements;
+  return *placements;
+}
+
+void NotePlacement(BrowserWindowInterface* browser,
+                   const std::vector<std::string>& pages,
+                   Rule rule) {
+  std::deque<PlacementEntry>& log = Placements()[browser];
+  for (const std::string& page : pages) {
+    log.push_back({page, rule, base::Time::Now()});
+  }
+  while (log.size() > 50) {
+    log.pop_front();
+  }
+}
+
+// AU-01: Activities grouped automatically and still provisional (their
+// title when made), and openers whose grouping the user undid. This run.
+std::map<std::string, std::string>& Provisional() {
+  static base::NoDestructor<std::map<std::string, std::string>> provisional;
+  return *provisional;
+}
+std::set<std::string>& DeclinedOpeners() {
+  static base::NoDestructor<std::set<std::string>> declined;
+  return *declined;
+}
+
+int64_t LocalDay() {
+  return (base::Time::Now().LocalMidnight() - base::Time::UnixEpoch())
+      .InDays();
 }
 
 // Activities waiting for a name from their first page (AU-02); this run only.
@@ -195,6 +239,7 @@ void ResumeOnRevisit(base::WeakPtr<BrowserWindowInterface> weak,
   service->PutPage(joined);
   service->DropPage(before_tab.id);
   ResumeActivity(browser, match.activity, /*keep_selection=*/true);
+  NotePlacement(browser, {joined.id}, Rule::kResume);
   ShowToastWithAction(
       browser, u"Resumed “" + title + u"”", "layers", u"Undo",
       base::BindOnce(
@@ -368,6 +413,164 @@ class PageWatcher : public content::WebContentsObserver,
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PageWatcher);
 
+// The live pages of a window.
+std::set<std::string> LivePages(BrowserWindowInterface* browser) {
+  std::set<std::string> live;
+  TabStripModel* model = browser->GetTabStripModel();
+  for (int i = 0; i < model->count(); ++i) {
+    if (std::optional<std::string> id =
+            PageIdOf(model->GetTabAtIndex(i)->GetContents())) {
+      live.insert(*id);
+    }
+  }
+  return live;
+}
+
+tabs::TabInterface* TabOfPage(BrowserWindowInterface* browser,
+                              const std::string& page_id) {
+  TabStripModel* model = browser->GetTabStripModel();
+  for (int i = 0; i < model->count(); ++i) {
+    tabs::TabInterface* tab = model->GetTabAtIndex(i);
+    if (PageIdOf(tab->GetContents()) == page_id) {
+      return tab;
+    }
+  }
+  return nullptr;
+}
+
+// AU-01: after a tab is added, its opener's recent Today children may make
+// an Activity.
+void CheckGroup(base::WeakPtr<BrowserWindowInterface> weak,
+                tabs::TabHandle handle,
+                int attempt) {
+  BrowserWindowInterface* browser = weak.get();
+  tabs::TabInterface* tab = handle.Get();
+  if (!browser || !tab || !AutoRuleOn(browser->GetProfile(), Rule::kGroup)) {
+    return;
+  }
+  WorkspaceService* service = LoadedService(browser->GetProfile());
+  std::optional<std::string> page_id = PageIdOf(tab->GetContents());
+  if (!service || !page_id) {
+    return;
+  }
+  auto page = service->model().pages.find(*page_id);
+  if (page == service->model().pages.end()) {
+    return;
+  }
+  std::optional<autorules::GroupPlan> plan = autorules::GroupToMake(
+      service->model(), LivePages(browser), page->second.opener_id,
+      DeclinedOpeners(), Now());
+  if (!plan) {
+    return;
+  }
+  if (SidebarBusy(browser)) {
+    if (attempt < kBusyRetries) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE, base::BindOnce(&CheckGroup, weak, handle, attempt + 1),
+          kBusyRetry);
+    }
+    return;
+  }
+  if (!TakeNoticeSlot(browser)) {
+    return;  // The next new tab from the same page tries again.
+  }
+  // Named from the opened pages (their shared opener's search or title).
+  std::vector<tabs::TabInterface*> children;
+  for (const std::string& id : plan->pages) {
+    if (id != plan->opener) {
+      if (tabs::TabInterface* child = TabOfPage(browser, id)) {
+        children.push_back(child);
+      }
+    }
+  }
+  const std::u16string name = AutoActivityName(browser, children);
+  const std::string id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  if (!service->ApplyAll(autorules::GroupOps(*plan, id,
+                                             WorkspaceSpaceOf(browser), name),
+                         browser, "Grouped tabs")) {
+    return;
+  }
+  Provisional()[id] = base::UTF16ToUTF8(name);
+  NoteActivityOpenIn(browser, id);
+  NotePlacement(browser, plan->pages, Rule::kGroup);
+  RefreshSidebarRows();
+  ShowToastWithAction(
+      browser,
+      u"Grouped " + base::NumberToString16(plan->pages.size()) +
+          u" tabs as “" + name + u"”",
+      "layers", u"Undo",
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak, std::string id,
+             std::string opener) {
+            BrowserWindowInterface* browser = weak.get();
+            WorkspaceService* service =
+                browser ? LoadedService(browser->GetProfile()) : nullptr;
+            if (!service) {
+              return;
+            }
+            DeclinedOpeners().insert(opener);
+            Provisional().erase(id);
+            std::vector<workspace::Op> ops =
+                autorules::DissolveOps(service->model(), id);
+            if (!ops.empty()) {
+              service->ApplyAll(ops, nullptr, std::string());
+            }
+            RefreshSidebarRows();
+          },
+          weak, id, plan->opener));
+}
+
+// A provisional Activity down to one live tab goes back to Today; renamed
+// or with a Kept page, it is the user's now.
+void CheckProvisional(base::WeakPtr<BrowserWindowInterface> weak) {
+  BrowserWindowInterface* browser = weak.get();
+  WorkspaceService* service =
+      browser ? LoadedService(browser->GetProfile()) : nullptr;
+  if (!service || Provisional().empty()) {
+    return;
+  }
+  const std::vector<std::string> open = OpenActivities(browser);
+  std::vector<std::string> done;
+  for (const auto& [id, title] : Provisional()) {
+    auto activity = service->model().activities.find(id);
+    if (activity == service->model().activities.end() ||
+        activity->second.title != title) {
+      done.push_back(id);
+      continue;
+    }
+    if (std::ranges::find(open, id) == open.end()) {
+      continue;  // Paused or in another window.
+    }
+    size_t live = 0;
+    bool kept = false;
+    TabStripModel* model = browser->GetTabStripModel();
+    for (int i = 0; i < model->count(); ++i) {
+      std::optional<ActivitySlot> slot =
+          ActivitySlotOf(browser, model->GetTabAtIndex(i));
+      if (slot && slot->id == id) {
+        ++live;
+        kept |= slot->kept;
+      }
+    }
+    if (kept) {
+      done.push_back(id);
+    } else if (live <= 1) {
+      std::vector<workspace::Op> ops =
+          autorules::DissolveOps(service->model(), id);
+      if (!ops.empty()) {
+        service->ApplyAll(ops, nullptr, std::string());
+      }
+      done.push_back(id);
+    }
+  }
+  for (const std::string& id : done) {
+    Provisional().erase(id);
+  }
+  if (!done.empty()) {
+    RefreshSidebarRows();
+  }
+}
+
 // One window: the idle check (AU-03) and the tabs' watchers.
 class WindowRules : public TabStripModelObserver {
  public:
@@ -390,7 +593,16 @@ class WindowRules : public TabStripModelObserver {
     if (change.type() == TabStripModelChange::kInserted) {
       for (const auto& inserted : change.GetInsert()->contents) {
         Watch(inserted.contents);
+        // After the page binding has given it a page.
+        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE, base::BindOnce(&CheckGroup, browser_->GetWeakPtr(),
+                                      inserted.tab->GetHandle(), 0));
       }
+    } else if (change.type() == TabStripModelChange::kRemoved ||
+               change.type() == TabStripModelChange::kMoved) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE,
+          base::BindOnce(&CheckProvisional, browser_->GetWeakPtr()));
     } else if (change.type() == TabStripModelChange::kReplaced) {
       Watch(change.GetReplace()->new_contents);
     }
@@ -425,6 +637,7 @@ class WindowRules : public TabStripModelObserver {
   // AU-03: one idle Activity per tick, only while the window is in front
   // and the sidebar is not in use.
   void CheckIdle() {
+    CheckFocus();
     Profile* profile = browser_->GetProfile();
     // In front, someone at the Mac in the last minute (so they see the
     // toast), the sidebar not in use. Time is wall-clock: a night of sleep
@@ -457,6 +670,78 @@ class WindowRules : public TabStripModelObserver {
     }
   }
 
+ public:
+  // AU-06 and AU-07, from the page binding's one-second dwell.
+  void TabUsed(tabs::TabInterface* tab) {
+    Profile* profile = browser_->GetProfile();
+    WorkspaceService* service = LoadedService(profile);
+    std::optional<std::string> page_id =
+        tab && tab->GetContents() ? PageIdOf(tab->GetContents())
+                                  : std::nullopt;
+    if (!service || !page_id) {
+      return;
+    }
+    std::optional<ActivitySlot> slot = ActivitySlotOf(browser_, tab);
+    focus_.Note(slot ? slot->id : std::string(), Now());
+    if (AutoRuleOn(profile, Rule::kKeep)) {
+      auto page = service->model().pages.find(*page_id);
+      if (page != service->model().pages.end()) {
+        Page used = autorules::WithUse(page->second, LocalDay());
+        if (!(used == page->second)) {
+          service->PutPage(used);
+        }
+        if (autorules::KeepDue(used) && !SidebarBusy(browser_) &&
+            TakeNoticeSlot(browser_)) {
+          SetTabKept(browser_, tab, true);
+          NotePlacement(browser_, {used.id}, Rule::kKeep);
+          ShowToastWithAction(
+              browser_,
+              u"Kept “" + base::UTF8ToUTF16(used.title) +
+                  u"” — you keep coming back to it",
+              "pin", u"Undo",
+              base::BindOnce(
+                  [](base::WeakPtr<BrowserWindowInterface> weak,
+                     tabs::TabHandle handle) {
+                    if (weak && handle.Get()) {
+                      SetTabKept(weak.get(), handle.Get(), false);
+                    }
+                  },
+                  browser_->GetWeakPtr(), tab->GetHandle()));
+        }
+      }
+    }
+    CheckFocus();
+  }
+
+  // AU-07: visual only (nothing moves), so no notice slot; the summary row
+  // says it and ends it.
+  void CheckFocus() {
+    const std::optional<std::string> focused = FocusedActivity(browser_);
+    if (auto_focused_ && focused != auto_focused_) {
+      user_ended_[*auto_focused_] = Now();  // Ended or left: respect it.
+      auto_focused_.reset();
+    }
+    if (focused || !AutoRuleOn(browser_->GetProfile(), Rule::kFocus)) {
+      return;
+    }
+    size_t tabs = 0;
+    TabStripModel* model = browser_->GetTabStripModel();
+    for (int i = 0; i < model->count(); ++i) {
+      std::optional<ActivitySlot> slot =
+          ActivitySlotOf(browser_, model->GetTabAtIndex(i));
+      tabs += slot && slot->id == focus_.activity;
+    }
+    std::optional<int64_t> ended;
+    if (auto it = user_ended_.find(focus_.activity); it != user_ended_.end()) {
+      ended = it->second;
+    }
+    if (autorules::FocusDue(focus_, tabs, ended, Now())) {
+      SetFocusedActivity(browser_, focus_.activity);
+      auto_focused_ = focus_.activity;
+    }
+  }
+
+ private:
   bool HasProtectedTab(const std::string& activity_id) {
     TabStripModel* model = browser_->GetTabStripModel();
     for (int i = 0; i < model->count(); ++i) {
@@ -472,6 +757,10 @@ class WindowRules : public TabStripModelObserver {
   raw_ptr<BrowserWindowInterface> browser_;
   base::RepeatingTimer timer_;
   std::vector<std::string> paused_on_close_;
+  autorules::FocusRun focus_;
+  std::optional<std::string> auto_focused_;
+  std::map<std::string, int64_t> user_ended_;
+
 };
 
 std::map<BrowserWindowInterface*, std::unique_ptr<WindowRules>>& Windows() {
@@ -522,6 +811,7 @@ void AttachAutoRules(BrowserWindowInterface* browser) {
       browser->RegisterBrowserDidClose(base::BindRepeating(
           [](BrowserWindowInterface* browser) {
             LastNotice().erase(browser);
+            Placements().erase(browser);
             auto it = Windows().find(browser);
             if (it != Windows().end()) {
               std::unique_ptr<WindowRules> rules = std::move(it->second);
@@ -630,6 +920,44 @@ bool IsRestingActivity(BrowserWindowInterface* browser,
                                       WorkspaceSpaceOf(browser),
                                       OpenActivitiesAnywhere(profile), Now())
       .contains(activity_id);
+}
+
+void NoteTabUsed(BrowserWindowInterface* browser, tabs::TabInterface* tab) {
+  auto it = Windows().find(browser);
+  if (it != Windows().end()) {
+    it->second->TabUsed(tab);
+  }
+}
+
+std::optional<PlacementReason> ExplainPlacement(BrowserWindowInterface* browser,
+                                          const std::string& page_id) {
+  auto it = Placements().find(browser);
+  if (it == Placements().end()) {
+    return std::nullopt;
+  }
+  for (auto entry = it->second.rbegin(); entry != it->second.rend(); ++entry) {
+    if (entry->page != page_id) {
+      continue;
+    }
+    std::u16string what;
+    switch (entry->rule) {
+      case Rule::kGroup:
+        what = u"Grouped automatically";
+        break;
+      case Rule::kResume:
+        what = u"Brought back when you opened it again";
+        break;
+      case Rule::kKeep:
+        what = u"Kept because you came back on three days";
+        break;
+      default:
+        what = u"Placed automatically";
+        break;
+    }
+    return PlacementReason{
+        what + u" · " + base::TimeFormatTimeOfDay(entry->at), entry->rule};
+  }
+  return std::nullopt;
 }
 
 std::set<std::string> OpenActivitiesAnywhere(Profile* profile) {

@@ -68,7 +68,9 @@ struct CheckpointRow {
 // in a base::SequenceBound on a MayBlock sequence.
 class WorkspaceStore {
  public:
-  static constexpr int kVersion = 1;
+  // v2 added page.use_days and page.last_use_day (6.8 AU-06). A v1 build
+  // still reads and writes v2 files (the columns default to 0).
+  static constexpr int kVersion = 2;
   static constexpr int kCompatibleVersion = 1;
   static constexpr char kFileName[] = "Ramosus Workspace.db";
 

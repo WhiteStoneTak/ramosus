@@ -34,6 +34,7 @@
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/views/mori/mori_auto_rules.h"
 #include "chrome/browser/ui/views/mori/mori_peek.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
 #include "chrome/browser/ui/views/mori/mori_boosts.h"
@@ -633,6 +634,33 @@ void ShowTabMenu(BrowserWindowInterface* browser,
                                   }
                                 },
                                 browser)));
+    }
+  }
+  // 6.8.3: why an automatic rule put this tab here, and a way to stop it.
+  if (std::optional<std::string> page_id = PageIdOf(contents)) {
+    if (std::optional<PlacementReason> reason =
+            ExplainPlacement(browser, *page_id)) {
+      host->Item(
+          u"Why Is This Here?", "info",
+          base::BindRepeating(
+              [](base::WeakPtr<BrowserWindowInterface> weak,
+                 PlacementReason reason) {
+                if (BrowserWindowInterface* b = weak.get()) {
+                  ShowToastWithAction(
+                      b, reason.text, "info", u"Don't Do This Again",
+                      base::BindOnce(
+                          [](base::WeakPtr<BrowserWindowInterface> weak,
+                             workspace::autorules::Rule rule) {
+                            if (BrowserWindowInterface* b = weak.get()) {
+                              SetAutoRuleMode(
+                                  b->GetProfile(), rule,
+                                  workspace::autorules::Mode::kOff);
+                            }
+                          },
+                          b->GetWeakPtr(), reason.rule));
+                }
+              },
+              browser->GetWeakPtr(), *reason));
     }
   }
   if (!selected && !favorite && !contents->WasDiscarded() &&

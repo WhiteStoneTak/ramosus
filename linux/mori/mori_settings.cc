@@ -1160,7 +1160,7 @@ class SettingsSheet : public views::View {
                u"library's Archive. Favorites and playing tabs stay.");
     if (base::FeatureList::IsEnabled(kRamosusAutoRules) &&
         WorkspaceService::IsEnabledFor(profile())) {
-      // NEXT_GEN_SPEC 6.8: rules built so far; Suggest arrives with the
+      // NEXT_GEN_SPEC 6.8: stages 1 and 2; Suggest arrives with the
       // suggestion chip (stage 3).
       using workspace::autorules::Mode;
       using workspace::autorules::Rule;
@@ -1170,6 +1170,9 @@ class SettingsSheet : public views::View {
           {Rule::kResume, u"Resume when I revisit"},
           {Rule::kLater, u"Save unread tabs for Later"},
           {Rule::kResting, u"Rest untouched Activities"},
+          {Rule::kGroup, u"Group related tabs"},
+          {Rule::kKeep, u"Keep pages I return to"},
+          {Rule::kFocus, u"Focus automatically"},
       };
       for (const auto& [rule, label] : kRules) {
         const bool on = AutoRuleMode(profile(), rule) == Mode::kAuto;

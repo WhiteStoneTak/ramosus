@@ -308,6 +308,193 @@ inline std::set<std::string> RestingActivities(
   return resting;
 }
 
+// ---- AU-01 Group ------------------------------------------------------------
+
+inline constexpr int64_t kGroupWindow = 30 * 60 * int64_t{1000} * 1000;
+inline constexpr size_t kGroupMin = 3;
+
+inline bool IsNewTabPage(const Page& page) {
+  return page.url.empty() || base::StartsWith(page.url, "chrome://newtab") ||
+         base::StartsWith(page.url, "about:blank");
+}
+
+struct GroupPlan {
+  std::string opener;
+  // Today pages to move, in Today order (newest first); the opener last
+  // when it is in Today too.
+  std::vector<std::string> pages;
+  bool operator==(const GroupPlan&) const = default;
+};
+
+// 6.8.2 AU-01: Today pages live in this window (`live`) opened from
+// `opener_id` in the last 30 minutes; three or more make a group. The
+// opener joins when it is a Today page itself. `declined` openers (the
+// user undid a grouping from them) never group again this run.
+inline std::optional<GroupPlan> GroupToMake(
+    const Model& model,
+    const std::set<std::string>& live,
+    const std::string& opener_id,
+    const std::set<std::string>& declined,
+    int64_t now) {
+  if (opener_id.empty() || declined.contains(opener_id)) {
+    return std::nullopt;
+  }
+  std::vector<const Page*> children;
+  for (const std::string& id : live) {
+    auto it = model.pages.find(id);
+    if (it == model.pages.end()) {
+      continue;
+    }
+    const Page& page = it->second;
+    if (page.container == Container::kRecent && page.opener_id == opener_id &&
+        now - page.created <= kGroupWindow && !IsNewTabPage(page)) {
+      children.push_back(&page);
+    }
+  }
+  if (children.size() < kGroupMin) {
+    return std::nullopt;
+  }
+  std::ranges::sort(children, [](const Page* a, const Page* b) {
+    return a->pos < b->pos;
+  });
+  GroupPlan plan;
+  plan.opener = opener_id;
+  for (const Page* page : children) {
+    plan.pages.push_back(page->id);
+  }
+  if (auto opener = model.pages.find(opener_id);
+      opener != model.pages.end() && live.contains(opener_id) &&
+      opener->second.container == Container::kRecent) {
+    plan.pages.push_back(opener_id);
+  }
+  return plan;
+}
+
+// The ops that make the group: a new Activity and its pages, Loose, as one
+// step (one Undo).
+inline std::vector<Op> GroupOps(const GroupPlan& plan,
+                                const std::string& activity_id,
+                                const std::string& space_id,
+                                const std::u16string& title) {
+  std::vector<Op> ops;
+  CreateActivity create;
+  create.id = activity_id;
+  create.space = space_id;
+  create.title = base::UTF16ToUTF8(title);
+  create.icon = "layers";
+  ops.push_back(create);
+  for (const std::string& page : plan.pages) {
+    MovePage move;
+    move.page = page;
+    move.container = Container::kActivity;
+    move.activity = activity_id;
+    move.kept = false;
+    ops.push_back(move);
+  }
+  return ops;
+}
+
+// A provisional Activity (made by AU-01, not yet renamed or kept) down to
+// one live page goes back to Today: its pages move there and the Activity,
+// its paths and scenes go, as one step. Not a delete: nothing is
+// archived. Empty when the Activity has a Kept page.
+inline std::vector<Op> DissolveOps(const Model& model,
+                                   const std::string& activity_id) {
+  std::vector<Op> ops;
+  if (!model.activities.contains(activity_id)) {
+    return ops;
+  }
+  std::vector<const Page*> members;
+  for (const auto& [id, page] : model.pages) {
+    if (page.container == Container::kActivity &&
+        page.activity_id == activity_id) {
+      if (page.kept) {
+        return {};
+      }
+      members.push_back(&page);
+    }
+  }
+  std::ranges::sort(members, [](const Page* a, const Page* b) {
+    return a->pos > b->pos;
+  });
+  for (const Page* page : members) {
+    MovePage move;
+    move.page = page->id;
+    move.container = Container::kRecent;
+    move.pos = 0;
+    ops.push_back(move);
+  }
+  RestoreRecords remove;
+  remove.remove_activities.push_back(activity_id);
+  for (const auto& [id, path] : model.paths) {
+    if (path.activity_id == activity_id) {
+      remove.remove_paths.push_back(id);
+    }
+  }
+  for (const auto& [key, scene] : model.scenes) {
+    if (key.first == activity_id) {
+      remove.remove_scenes.push_back(key);
+    }
+  }
+  ops.push_back(remove);
+  return ops;
+}
+
+// ---- AU-06 Keep ------------------------------------------------------------
+
+inline constexpr int kKeepDays = 3;
+
+// A use on local day `day` (days since the epoch): counts once per day.
+inline Page WithUse(Page page, int64_t day) {
+  if (page.last_use_day != day) {
+    ++page.use_days;
+    page.last_use_day = day;
+  }
+  return page;
+}
+
+inline bool KeepDue(const Page& page) {
+  return page.container == Container::kActivity && !page.kept &&
+         page.use_days >= kKeepDays;
+}
+
+// ---- AU-07 Focus -----------------------------------------------------------
+
+inline constexpr int64_t kFocusAfter = 10 * 60 * int64_t{1000} * 1000;
+inline constexpr int kFocusSelections = 3;
+inline constexpr size_t kFocusMinTabs = 3;
+inline constexpr int64_t kFocusQuiet = 60 * 60 * int64_t{1000} * 1000;
+
+// Which Activity a window has been working in without leaving it.
+struct FocusRun {
+  std::string activity;
+  int64_t since = 0;
+  int selections = 0;
+
+  // A tab was selected: in `activity_id` (empty: outside any Activity).
+  void Note(const std::string& activity_id, int64_t now) {
+    if (activity_id.empty() || activity_id != activity) {
+      activity = activity_id;
+      since = now;
+      selections = activity_id.empty() ? 0 : 1;
+      return;
+    }
+    ++selections;
+  }
+};
+
+// 6.8.2 AU-07: ten minutes only inside one Activity of three or more tabs,
+// chosen three times, and not within an hour of the user ending Focus on it.
+inline bool FocusDue(const FocusRun& run,
+                     size_t tabs_in_activity,
+                     std::optional<int64_t> user_ended_at,
+                     int64_t now) {
+  return !run.activity.empty() && now - run.since >= kFocusAfter &&
+         run.selections >= kFocusSelections &&
+         tabs_in_activity >= kFocusMinTabs &&
+         (!user_ended_at || now - *user_ended_at >= kFocusQuiet);
+}
+
 // ---- Notices (6.8.3) -------------------------------------------------------
 
 inline constexpr int64_t kNoticeGap = 3 * 60 * int64_t{1000} * 1000;

@@ -552,6 +552,7 @@ class WindowTracker : public TabStripModelObserver {
     page.last_active = Now();
     service_->PutPage(page);
     MoveRecentToFront(browser_, tab);
+    NoteTabUsed(browser_, tab);
   }
 
   void ScheduleReconcile() {

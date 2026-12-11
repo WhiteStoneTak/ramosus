@@ -246,3 +246,9 @@
 - Applied Q1–Q6 from `AUTO_RULES_RESEARCH.md` (answers table there): window close (not quit) pauses open Activities and a cancelled close reopens them; revisit uses the switch-to-tab URL rule and skips history navigations; idle pause only with input in the last minute; tab drags make `SidebarBusy()` true; search terms from non-default registered engines.
 - Verified: unit tests, Python tests (72), `mac/build.sh`. Real app with this build: AU-02 PASS again (/tmp/ramosus-auto1e); AU-04 not re-run — 2 of 3 runs lost the window to another macOS Space (AX "no AXButton 'New…'"). AU-04 passed every check on the previous build. Window-close pause not driven in the real app.
 - Next: rerun `check_auto_stage1.py` when AX sees the window; then S14b.
+
+## Checkpoint 21 — 2026-12-12 (automatic rules, stage 2)
+
+- Built S14b: AU-01 group (GroupToMake/GroupOps/DissolveOps, provisional + declined openers), AU-06 Keep (schema v2 `use_days`/`last_use_day`, migration tested), AU-07 Focus (FocusRun, respects the user ending it), “Why Is This Here?” in the tab menu, Settings rows.
+- Verified: unit, store, Python tests (75), `mac/build.sh`, real app 11/11 (`check_auto_stage1.py`, /tmp/ramosus-auto2b). AX still flaky (window on another Space, or tree incomplete just after New Activity); the check waits longer for the header button.
+- Next: S14c (AU-08 side by side + Suggest chip + promotion/demotion, `suggestion` table), then C05/C06/C10 via `check_phase2_more.py`.

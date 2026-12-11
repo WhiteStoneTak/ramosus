@@ -1,0 +1,17 @@
+2026-12-12 — mac/tests/workspace/check_auto_stage1.py /tmp/ramosus-auto2b (stages 1-2)
+Build: out/Default/Ramosus.app (Chromium 157.0.8103.78 tree) with the owner's API research applied and stage 2,
+flags RamosusWorkspace,RamosusMoveToFront,RamosusAutoRules, isolated profile, file:// pages.
+
+activities after Cmd-clicks: [(…, 'Kyoto trip notes', 0), (…, 'Reading list', 0)]
+members: [('Reading list', 0), ('Read 1', 0), ('Read 0', 0), ('Read 2', 0)]     <- opener + 3 children, all Loose
+RESULTS {'au02_no_dialog': True, 'au02_named_from_page': True,
+         'au04_no_duplicate': True, 'au04_tab_joined_activity': True, 'au04_still_one_tab': True,
+         'au04_undo_tab_in_today': True, 'au04_undo_saved_page_back': True,
+         'au01_grouped': True, 'au01_four_loose': True, 'au01_undo_dissolves': True, 'au01_undo_back_in_today': True}
+
+Earlier attempts the same day: /tmp/ramosus-auto1d, 1f (AX saw no window: "no AXButton 'New…'"), 1e and 2a (AX tree briefly incomplete right
+after New Activity: "no AXButton 'Activity options'"); a separate AX dump (/tmp/ramosus-dbg2) showed the button present, so the check now
+waits longer for it.
+Captures (test window only): s14b-au01-grouped.jpg — "Reading list 4 · 0" with the four tabs inside, the selected tab unchanged, the paused
+"Kyoto trip notes" on the Resume shelf, toast "Grouped 4 tabs as “Reading list” · Undo"; s14a-au04-resumed.jpg (this run).
+Not driven in the real app: AU-06 Keep (3 separate days), AU-07 Focus (10 min), "Why Is This Here?", window-close pause — unit/contract tested.

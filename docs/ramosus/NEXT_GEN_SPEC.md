@@ -1783,6 +1783,13 @@ VoiceOver（見出し・Saved 一覧・棚・チップ・パネルの読み上�
 - 調査の回答（`AUTO_RULES_RESEARCH.md` の「回答と反映」）を反映: ウィンドウを閉じたとき（終了でないとき）の一時停止を追加、AU-04 の URL 比較を switch-to-tab と同じ規則（`PageKey()`）に、戻る・進むと復元を除外、AU-03 は直近 60 秒に入力があるときだけ、`SidebarBusy()` はタブのドラッグ中も真、検索語は既定以外の登録済みエンジンからも取る。外部からの OS ドラッグの判定は公開 API がないため未対応。
 - 設定は段階 1 では Automatic / Off だけ（Suggest は段階 3 のチップと一緒に出す）。保存先は既存の Ramosus 設定ファイルのキー `auto_rules`（既定から変えた規則だけ）。
 
+自動の規則・段階 2（S14b、2026-12-12）で決めたこと:
+
+- AU-01: 判定はタブが挿入された直後（ページの結び付けの後に回す）。作るのは `GroupOps()`（`CreateActivity` と `MovePage` を 1 つの `ApplyAll`）。名前は子タブから AU-02 の規則で決める。トーストの Undo と「仮」の解消は `DissolveOps()`（ページを Today へ戻し、`RestoreRecords` で Activity・Path・Scene を消す。何も Archive に入れない）。Undo した opener からは、この起動中は二度とまとめない。「仮」の判定は実行中だけの記録（作ったときの名前のまま、Kept なし）。
+- AU-06: スキーマ v2 で `page.use_days` / `page.last_use_day` を追加（v1 のファイルは開くときに `ALTER TABLE` で列を足す。v1 のビルドも v2 のファイルを読み書きできるので互換版数は 1 のまま）。日数は 1 秒の滞在ごとに地方時の日で数える。表示は §6.8.2 の「行の印」ではなく、トースト “Kept ‘<title>’ — you keep coming back to it · Undo”（通知の枠を使う）にした。
+- AU-07: 表示だけなので通知の枠は使わない。自動で入った Focus を利用者が終えた（または外に出た）ら、その Activity には 1 時間入らない。
+- “Why Is This Here?”: タブの右クリックに出す。押すとトーストで理由と時刻を出し、操作は “Don't Do This Again”（その規則を Off）。取り消しは元のトーストの Undo か Rewind に任せる。記録はウィンドウごとの直近 50 件で、保存しない。
+
 ---
 
 ## 付録A 構想レポートとの対応

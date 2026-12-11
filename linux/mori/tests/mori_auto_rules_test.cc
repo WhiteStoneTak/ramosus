@@ -164,6 +164,117 @@ void Resting() {
   CHECK(RestingActivities(model, "s", {"open"}, kNow).empty());
 }
 
+Page TodayPage(std::string id, int pos, std::string opener, int64_t created) {
+  Page page;
+  page.id = id;
+  page.space_id = "s";
+  page.container = Container::kRecent;
+  page.pos = pos;
+  page.url = "https://ex.com/" + id;
+  page.opener_id = opener;
+  page.created = page.updated = page.last_active = created;
+  return page;
+}
+
+Model TodayModel() {
+  Model model;
+  Space space;
+  space.id = "s";
+  space.name = "S";
+  model.spaces["s"] = space;
+  model.pages["search"] = TodayPage("search", 3, "", kNow - kHour);
+  model.pages["a"] = TodayPage("a", 0, "search", kNow - 60);
+  model.pages["b"] = TodayPage("b", 1, "search", kNow - 120);
+  model.pages["c"] = TodayPage("c", 2, "search", kNow - 180);
+  CHECK(Validate(model).empty()) << Validate(model).front();
+  return model;
+}
+
+void Group() {
+  Model model = TodayModel();
+  const std::set<std::string> live = {"search", "a", "b", "c"};
+  std::optional<GroupPlan> plan =
+      GroupToMake(model, live, "search", {}, kNow);
+  CHECK(plan);
+  CHECK(plan->pages == (std::vector<std::string>{"a", "b", "c", "search"}));
+  // Two children are not a group; an old one does not count; a declined
+  // opener never groups; a tab in another window does not count.
+  CHECK(!GroupToMake(model, {"search", "a", "b"}, "search", {}, kNow));
+  model.pages["c"].created = kNow - kGroupWindow - 1;
+  CHECK(!GroupToMake(model, live, "search", {}, kNow));
+  model.pages["c"].created = kNow;
+  CHECK(!GroupToMake(model, live, "search", {"search"}, kNow));
+  // New-tab pages are not part of the work.
+  model.pages["c"].url = "chrome://newtab/";
+  CHECK(!GroupToMake(model, live, "search", {}, kNow));
+  model.pages["c"].url = "https://ex.com/c";
+
+  // The ops apply as one valid step, and the result dissolves back.
+  for (const Op& op : GroupOps(*plan, "g", "s", u"kyoto")) {
+    ApplyResult result = Apply(model, op, kNow);
+    CHECK(result.ok) << result.error;
+  }
+  CHECK(Validate(model).empty()) << Validate(model).front();
+  CHECK(model.activities.at("g").title == "kyoto");
+  for (const std::string id : {"a", "b", "c", "search"}) {
+    CHECK(model.pages.at(id).container == Container::kActivity);
+    CHECK(!model.pages.at(id).kept);
+  }
+  for (const Op& op : DissolveOps(model, "g")) {
+    ApplyResult result = Apply(model, op, kNow);
+    CHECK(result.ok) << result.error;
+  }
+  CHECK(Validate(model).empty()) << Validate(model).front();
+  CHECK(!model.activities.contains("g"));
+  CHECK(model.paths.empty());
+  for (const std::string id : {"a", "b", "c", "search"}) {
+    CHECK(model.pages.at(id).container == Container::kRecent);
+  }
+  // A Kept page means it is not provisional any more.
+  model = TodayModel();
+  for (const Op& op : GroupOps(*plan, "g", "s", u"kyoto")) {
+    CHECK(Apply(model, op, kNow).ok);
+  }
+  model.pages["a"].kept = true;
+  CHECK(DissolveOps(model, "g").empty());
+}
+
+void Keep() {
+  Page page;
+  page.container = Container::kActivity;
+  page = WithUse(page, 100);
+  page = WithUse(page, 100);  // Same day: once.
+  CHECK_EQ(page.use_days, 1);
+  page = WithUse(page, 101);
+  CHECK(!KeepDue(page));
+  page = WithUse(page, 105);
+  CHECK_EQ(page.use_days, 3);
+  CHECK(KeepDue(page));
+  page.kept = true;
+  CHECK(!KeepDue(page));
+  page.kept = false;
+  page.container = Container::kRecent;
+  CHECK(!KeepDue(page));  // Only Loose pages of an Activity.
+}
+
+void Focus() {
+  FocusRun run;
+  run.Note("a", kNow);
+  run.Note("a", kNow + 60);
+  run.Note("a", kNow + 120);
+  CHECK(!FocusDue(run, 3, std::nullopt, kNow + kFocusAfter - 1));
+  CHECK(FocusDue(run, 3, std::nullopt, kNow + kFocusAfter));
+  CHECK(!FocusDue(run, 2, std::nullopt, kNow + kFocusAfter));
+  // Ended by the user a moment ago: not again for an hour.
+  CHECK(!FocusDue(run, 3, kNow, kNow + kFocusAfter));
+  CHECK(FocusDue(run, 3, kNow + kFocusAfter - kFocusQuiet, kNow + kFocusAfter));
+  // Leaving the Activity starts over.
+  run.Note("", kNow + 200);
+  CHECK(!FocusDue(run, 3, std::nullopt, kNow + 2 * kFocusAfter));
+  run.Note("b", kNow + 300);
+  CHECK_EQ(run.selections, 1);
+}
+
 void Notices() {
   CHECK(MayNotify(std::nullopt, kNow));
   CHECK(!MayNotify(kNow - kNoticeGap + 1, kNow));
@@ -178,6 +289,9 @@ int main() {
   Idle();
   Revisit();
   Resting();
+  Group();
+  Keep();
+  Focus();
   Notices();
   std::cout << "Auto rules regressions passed\n";
 }

@@ -15,6 +15,8 @@
 #include "base/files/scoped_temp_dir.h"
 #include "base/logging.h"
 #include "chrome/browser/ui/views/mori/mori_workspace_store.h"
+#include "sql/database.h"
+#include "sql/meta_table.h"
 
 namespace mori::workspace {
 namespace {
@@ -226,6 +228,57 @@ void TestFileRecovery() {
   CHECK_EQ(corrupt, 1);
 }
 
+// Schema v1 -> v2 (NEXT_GEN_SPEC 6.8 AU-06): a v1 file keeps its pages and
+// gains the day count.
+void TestMigrationFromV1() {
+  base::ScopedTempDir dir;
+  CHECK(dir.CreateUniqueTempDir());
+  const base::FilePath path = dir.GetPath().AppendASCII("Ramosus Workspace.db");
+  {
+    sql::Database db(sql::DatabaseOptions(),
+                     sql::Database::Tag("RamosusWorkspace"));
+    CHECK(db.Open(path));
+    sql::MetaTable meta;
+    CHECK(meta.Init(&db, 1, 1));
+    CHECK(db.Execute(
+        "CREATE TABLE page (id TEXT PRIMARY KEY, space_id TEXT NOT NULL, "
+        "container INTEGER NOT NULL, activity_id TEXT, path_id TEXT, "
+        "kept INTEGER NOT NULL DEFAULT 0, folder TEXT NOT NULL DEFAULT '', "
+        "pos INTEGER NOT NULL, url TEXT NOT NULL, "
+        "title TEXT NOT NULL DEFAULT '', custom_name TEXT NOT NULL DEFAULT '', "
+        "nav_hash TEXT, was_live INTEGER NOT NULL DEFAULT 0, opener_id TEXT, "
+        "prior_container INTEGER, prior_activity_id TEXT, "
+        "created INTEGER NOT NULL, updated INTEGER NOT NULL, "
+        "last_active INTEGER NOT NULL, archived INTEGER)"));
+    CHECK(db.Execute(
+        "INSERT INTO page (id, space_id, container, pos, url, created, "
+        "updated, last_active) VALUES ('old', 's1', 4, 0, "
+        "'https://example.test/old', 1, 2, 3)"));
+  }
+  {
+    WorkspaceStore store;
+    CHECK(store.Open(path) == WorkspaceStore::OpenResult::kOk);
+    std::optional<Model> model = store.Load();
+    CHECK(model);
+    CHECK_EQ(model->pages.size(), 1u);
+    CHECK_EQ(model->pages.at("old").use_days, 0);
+    CHECK(store.GetMeta("version") == "2");
+    Page page = model->pages.at("old");
+    page.use_days = 3;
+    page.last_use_day = 20000;
+    WriteBatch batch;
+    batch.pages.push_back(page);
+    CHECK(store.Write(batch));
+  }
+  {
+    WorkspaceStore store;
+    CHECK(store.Open(path) == WorkspaceStore::OpenResult::kOk);
+    const Page& page = store.Load()->pages.at("old");
+    CHECK_EQ(page.use_days, 3);
+    CHECK_EQ(page.last_use_day, 20000);
+  }
+}
+
 }  // namespace
 }  // namespace mori::workspace
 
@@ -236,6 +289,7 @@ int main() {
   mori::workspace::TestBlobDedupAndGarbage();
   mori::workspace::TestFailedBatchLeavesNothing();
   mori::workspace::TestFileRecovery();
+  mori::workspace::TestMigrationFromV1();
   std::printf("mori_workspace_store_tests: all passed\n");
   return 0;
 }

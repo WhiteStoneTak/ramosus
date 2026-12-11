@@ -64,6 +64,10 @@ struct Page {
   std::string prior_activity_id;
   int64_t created = 0, updated = 0, last_active = 0;
   std::optional<int64_t> archived;
+  // Schema v2 (NEXT_GEN_SPEC 6.8 AU-06): on how many separate local days
+  // the page was used, and the last such day (days since the epoch).
+  int use_days = 0;
+  int64_t last_use_day = 0;
 
   bool operator==(const Page&) const = default;
 };

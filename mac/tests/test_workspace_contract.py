@@ -182,6 +182,26 @@ class AutoRulesTest(unittest.TestCase):
                       function(read("mori_auto_rules.cc"),
                                "void ResumeOnRevisit("))
 
+    def test_grouping_and_keep_show_themselves(self):
+        source = read("mori_auto_rules.cc")
+        group = function(source, "void CheckGroup(")
+        self.assertIn("TakeNoticeSlot", group)
+        self.assertIn("SidebarBusy", group)
+        self.assertIn("DeclinedOpeners", group)
+        keep = function(source, "void TabUsed(tabs::TabInterface* tab)")
+        self.assertIn("TakeNoticeSlot", keep)
+
+    def test_dissolve_archives_nothing(self):
+        """6.8.2: a provisional Activity goes back to Today, not the Archive."""
+        body = function(read("mori_auto_rules_core.h"),
+                        "inline std::vector<Op> DissolveOps(")
+        self.assertNotIn("ArchivePages", body)
+        self.assertIn("Container::kRecent", body)
+
+    def test_focus_respects_the_user(self):
+        body = function(read("mori_auto_rules.cc"), "void CheckFocus()")
+        self.assertIn("user_ended_", body)
+
     def test_window_close_pauses_but_quit_does_not(self):
         """Research Q1: quitting is left to session restore."""
         body = function(read("mori_auto_rules.cc"),

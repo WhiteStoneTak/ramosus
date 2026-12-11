@@ -53,6 +53,19 @@ void MarkActivityNamePending(BrowserWindowInterface* browser,
 bool IsRestingActivity(BrowserWindowInterface* browser,
                        const std::string& activity_id);
 
+// A tab stayed selected for a second (page binding's dwell): AU-06 counts
+// the day, AU-07 follows where the work is.
+void NoteTabUsed(BrowserWindowInterface* browser, tabs::TabInterface* tab);
+
+// 6.8.3 "Why is this here?": the rule that last placed the page in this
+// window, as a sentence ("Grouped automatically · 10:42"), and that rule.
+struct PlacementReason {
+  std::u16string text;
+  workspace::autorules::Rule rule;
+};
+std::optional<PlacementReason> ExplainPlacement(BrowserWindowInterface* browser,
+                                          const std::string& page_id);
+
 // Activities open in any window of `profile`.
 std::set<std::string> OpenActivitiesAnywhere(Profile* profile);
 

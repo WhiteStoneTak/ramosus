@@ -54,7 +54,9 @@ CREATE TABLE IF NOT EXISTS page (
   nav_hash TEXT, was_live INTEGER NOT NULL DEFAULT 0, opener_id TEXT,
   prior_container INTEGER, prior_activity_id TEXT,
   created INTEGER NOT NULL, updated INTEGER NOT NULL,
-  last_active INTEGER NOT NULL, archived INTEGER);
+  last_active INTEGER NOT NULL, archived INTEGER,
+  use_days INTEGER NOT NULL DEFAULT 0,
+  last_use_day INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS page_place
   ON page(space_id, container, activity_id, path_id, pos);
 CREATE INDEX IF NOT EXISTS page_archived ON page(archived)
@@ -217,6 +219,21 @@ bool WorkspaceStore::InitSchema() {
     LOG(ERROR) << "Ramosus Workspace database is from a newer version";
     return false;
   }
+  // v1 -> v2: the page table gains the AU-06 day count. A new file gets the
+  // columns from kSchema below; an existing v1 page table gets them here.
+  if (meta_->GetVersionNumber() < 2 && db_->DoesTableExist("page") &&
+      !db_->DoesColumnExist("page", "use_days")) {
+    if (!db_->Execute("ALTER TABLE page ADD COLUMN use_days INTEGER NOT NULL "
+                      "DEFAULT 0") ||
+        !db_->Execute("ALTER TABLE page ADD COLUMN last_use_day INTEGER NOT "
+                      "NULL DEFAULT 0")) {
+      return false;
+    }
+  }
+  if (meta_->GetVersionNumber() < kVersion &&
+      !meta_->SetVersionNumber(kVersion)) {
+    return false;
+  }
   for (std::string_view statement :
        base::SplitStringPiece(kSchema, ";", base::TRIM_WHITESPACE,
                               base::SPLIT_WANT_NONEMPTY)) {
@@ -310,7 +327,7 @@ std::optional<Model> WorkspaceStore::Load() {
         "SELECT id, space_id, container, activity_id, path_id, kept, folder, "
         "pos, url, title, custom_name, nav_hash, was_live, opener_id, "
         "prior_container, prior_activity_id, created, updated, last_active, "
-        "archived FROM page"));
+        "archived, use_days, last_use_day FROM page"));
     while (s.Step()) {
       Page p;
       p.id = s.ColumnString(0);
@@ -342,6 +359,8 @@ std::optional<Model> WorkspaceStore::Load() {
       p.updated = s.ColumnInt64(17);
       p.last_active = s.ColumnInt64(18);
       p.archived = ColumnOptInt(s, 19);
+      p.use_days = static_cast<int>(s.ColumnInt64(20));
+      p.last_use_day = s.ColumnInt64(21);
       model.pages[p.id] = std::move(p);
     }
     if (!s.Succeeded()) {
@@ -453,8 +472,8 @@ bool WorkspaceStore::Write(const WriteBatch& batch) {
         "INSERT OR REPLACE INTO page (id, space_id, container, activity_id, "
         "path_id, kept, folder, pos, url, title, custom_name, nav_hash, "
         "was_live, opener_id, prior_container, prior_activity_id, created, "
-        "updated, last_active, archived) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"));
+        "updated, last_active, archived, use_days, last_use_day) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"));
     s.BindString(0, p.id);
     s.BindString(1, p.space_id);
     s.BindInt64(2, static_cast<int>(p.container));
@@ -479,6 +498,8 @@ bool WorkspaceStore::Write(const WriteBatch& batch) {
     s.BindInt64(17, p.updated);
     s.BindInt64(18, p.last_active);
     BindOptInt(s, 19, p.archived);
+    s.BindInt64(20, p.use_days);
+    s.BindInt64(21, p.last_use_day);
     if (!s.Run()) {
       return false;
     }
