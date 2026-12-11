@@ -105,6 +105,17 @@ std::unique_ptr<views::View> CreateActivityHeader(
 std::optional<std::string> ActivityIdOfHeader(const views::View* view);
 // The Resume shelf: up to three paused Activities.
 std::unique_ptr<views::View> CreateResumeShelf(BrowserWindowInterface* browser);
+// Focus (Responsive Folding, NEXT_GEN_SPEC 7.7): the sidebar shows only
+// this Activity and a one-line summary of the rest. Per window, not saved;
+// selecting a tab outside the Activity ends it.
+std::optional<std::string> FocusedActivity(BrowserWindowInterface* browser);
+void SetFocusedActivity(BrowserWindowInterface* browser,
+                        std::optional<std::string> activity_id);
+// The summary row shown while focused ("Pinned 6 · Today 12 · …"); a click
+// ends Focus.
+std::unique_ptr<views::View> CreateFocusSummary(
+    BrowserWindowInterface* browser);
+
 // "Later · N", shown while Later holds pages.
 std::unique_ptr<views::View> CreateLaterRow(BrowserWindowInterface* browser);
 

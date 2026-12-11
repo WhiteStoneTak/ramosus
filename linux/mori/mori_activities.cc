@@ -106,6 +106,12 @@ CloseSubscriptions() {
   return *subscriptions;
 }
 
+std::map<BrowserWindowInterface*, std::string>& Focused() {
+  static base::NoDestructor<std::map<BrowserWindowInterface*, std::string>>
+      focused;
+  return *focused;
+}
+
 base::RepeatingClosureList& ChangedCallbacks() {
   static base::NoDestructor<base::RepeatingClosureList> callbacks;
   return *callbacks;
@@ -132,6 +138,7 @@ void SetOpenList(BrowserWindowInterface* browser,
         browser->RegisterBrowserDidClose(base::BindRepeating(
             [](BrowserWindowInterface* closed) {
               OpenLists().erase(closed);
+              Focused().erase(closed);
               // The subscription goes after this notification; the window
               // is gone by then, so only its address is kept, as a key.
               const uintptr_t key = reinterpret_cast<uintptr_t>(closed);
@@ -532,6 +539,13 @@ class ActivityHeader : public views::View,
     }
     PaintLucide(canvas, icon_, gfx::Point(kRowIconCenter, center_y), 14,
                 Foreground(this, 0xD0));
+    if (signal_) {
+      cc::PaintFlags dot;
+      dot.setAntiAlias(true);
+      dot.setColor(Primary(this));
+      canvas->DrawCircle(gfx::PointF(kRowIconCenter + 8, center_y - 7), 3,
+                         dot);
+    }
     const int right = hovered_ ? add_->x() - 4 : width() - 8;
     const gfx::FontList count_font = UiCaptionFont();
     const int count_width = gfx::GetStringWidth(count_, count_font) + 6;
@@ -590,6 +604,10 @@ class ActivityHeader : public views::View,
     }
   }
   void OnTabStripModelDestroyed(TabStripModel*) override { browser_ = nullptr; }
+  void OnTabChangedAt(tabs::TabInterface* tab,
+                      TabChangeType change_type) override {
+    Update();
+  }
 
   // ui::SimpleMenuModel::Delegate:
   void ExecuteCommand(int command_id, int event_flags) override {
@@ -606,6 +624,12 @@ class ActivityHeader : public views::View,
     switch (command_id) {
       case kNewTab:
         NewTab();
+        break;
+      case kFocus:
+        SetFocusedActivity(browser_,
+                           FocusedActivity(browser_) == id_
+                               ? std::nullopt
+                               : std::optional<std::string>(id_));
         break;
       case kRename:
         PromptRenameActivity(browser_, id_);
@@ -629,6 +653,7 @@ class ActivityHeader : public views::View,
     kPause,
     kDone,
     kDelete,
+    kFocus,
     kSavedBase = 1000,
   };
 
@@ -647,6 +672,15 @@ class ActivityHeader : public views::View,
     const int saved = SavedCount(service, browser_, id_);
     count_ = base::NumberToString16(live) + u" · " +
              base::NumberToString16(saved);
+    // Peripheral Signals (7.8): a tab of the Activity playing sound where
+    // nobody is looking leaves a quiet dot on the header (no toast).
+    signal_ = false;
+    for (tabs::TabInterface* tab : TabsOf(browser_, id_)) {
+      if (!tab->IsActivated() && tab->GetContents() &&
+          tab->GetContents()->IsCurrentlyAudible()) {
+        signal_ = true;
+      }
+    }
     GetViewAccessibility().SetName(
         u"Activity " + title_ + u", " + base::NumberToString16(live) +
         u" open, " + base::NumberToString16(saved) + u" saved");
@@ -730,6 +764,10 @@ class ActivityHeader : public views::View,
           saved_menu_.get(), icon("bookmark"));
     }
     menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+    const bool focused = FocusedActivity(browser_) == id_;
+    menu_model_.AddItemWithIcon(
+        kFocus, focused ? u"End Focus" : u"Focus on This Activity",
+        icon(focused ? "minus" : "maximize-2"));
     menu_model_.AddItemWithIcon(kRename, u"Rename…", icon("pencil"));
     menu_model_.AddItemWithIcon(kPause, u"Pause", icon("pause"));
     menu_model_.AddItemWithIcon(kDone, u"Mark as Done", icon("check"));
@@ -753,6 +791,7 @@ class ActivityHeader : public views::View,
   std::u16string count_;
   std::string icon_ = kDefaultIcon;
   bool hovered_ = false;
+  bool signal_ = false;
   ui::SimpleMenuModel menu_model_;
   std::unique_ptr<ui::SimpleMenuModel> saved_menu_;
   std::vector<std::string> saved_;
@@ -965,9 +1004,107 @@ class LaterRow : public views::Button {
 BEGIN_METADATA(LaterRow)
 END_METADATA
 
+// While focused: "Pinned 6 · Today 12 · 2 other activities"; a click ends
+// Focus.
+class FocusSummary : public views::Button {
+  METADATA_HEADER(FocusSummary, views::Button)
+
+ public:
+  explicit FocusSummary(BrowserWindowInterface* browser)
+      : views::Button(base::BindRepeating(
+            [](BrowserWindowInterface* browser) {
+              SetFocusedActivity(browser, std::nullopt);
+            },
+            browser)),
+        browser_(browser) {
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+    views::InstallRoundRectHighlightPathGenerator(
+        this, gfx::Insets(), static_cast<int>(kRadiusRow));
+    subscription_ = AddActivitiesChangedCallback(base::BindRepeating(
+        &FocusSummary::Update, base::Unretained(this)));
+    Update();
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(0, FocusedActivity(browser_) ? 30 : 0);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    if (!FocusedActivity(browser_)) {
+      return;
+    }
+    if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
+      PaintRowHover(canvas, this, gfx::RectF(GetLocalBounds()));
+    }
+    PaintLucide(canvas, "minus", gfx::Point(kRowIconCenter, height() / 2),
+                13, Muted(this));
+    canvas->DrawStringRectWithFlags(
+        text_, UiCaptionFont(), Muted(this),
+        gfx::Rect(kRowTextX - 4, 0, std::max(0, width() - kRowTextX), height()),
+        gfx::Canvas::NO_SUBPIXEL_RENDERING);
+  }
+  void StateChanged(ButtonState) override { SchedulePaint(); }
+
+ private:
+  void Update() {
+    TabStripModel* model = browser_->GetTabStripModel();
+    int pinned = 0, today = 0;
+    for (int i = model->IndexOfFirstNonPinnedTab(); i < model->count(); ++i) {
+      tabs::TabInterface* tab = model->GetTabAtIndex(i);
+      if (GetTabFolder(tab)) {
+        ++pinned;
+      } else if (!ActivitySlotOf(browser_, tab)) {
+        ++today;
+      }
+    }
+    const int others =
+        std::max(0, static_cast<int>(OpenActivities(browser_).size()) - 1);
+    text_ = u"Pinned " + base::NumberToString16(pinned) + u" · Today " +
+            base::NumberToString16(today);
+    if (others > 0) {
+      text_ += u" · " + base::NumberToString16(others) +
+               (others == 1 ? u" other activity" : u" other activities");
+    }
+    GetViewAccessibility().SetName(u"End Focus, " + text_);
+    PreferredSizeChanged();
+    SchedulePaint();
+  }
+
+  raw_ptr<BrowserWindowInterface> browser_;
+  std::u16string text_;
+  base::CallbackListSubscription subscription_;
+};
+
+BEGIN_METADATA(FocusSummary)
+END_METADATA
+
 }  // namespace
 
 // --- State -----------------------------------------------------------------
+
+std::optional<std::string> FocusedActivity(BrowserWindowInterface* browser) {
+  auto it = Focused().find(browser);
+  if (it == Focused().end()) {
+    return std::nullopt;
+  }
+  return it->second;
+}
+
+void SetFocusedActivity(BrowserWindowInterface* browser,
+                        std::optional<std::string> activity_id) {
+  if (activity_id) {
+    Focused()[browser] = *activity_id;
+  } else {
+    Focused().erase(browser);
+  }
+  NotifyChanged();
+}
+
+std::unique_ptr<views::View> CreateFocusSummary(
+    BrowserWindowInterface* browser) {
+  return std::make_unique<FocusSummary>(browser);
+}
 
 std::vector<std::string> OpenActivities(BrowserWindowInterface* browser) {
   WorkspaceService* service = ServiceFor(browser);

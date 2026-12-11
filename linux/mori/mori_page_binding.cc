@@ -487,9 +487,22 @@ class WindowTracker : public TabStripModelObserver {
   }
 
   void OnActivated(tabs::TabInterface* tab) {
+    EndFocusIfOutside(tab);
     dwell_.Start(FROM_HERE, base::Milliseconds(1000),
                  base::BindOnce(&WindowTracker::Touch,
                                 weak_factory_.GetWeakPtr(), tab->GetHandle()));
+  }
+
+  // Focus ends when a tab outside the focused Activity is chosen (7.7).
+  void EndFocusIfOutside(tabs::TabInterface* tab) {
+    std::optional<std::string> focused = FocusedActivity(browser_);
+    if (!focused) {
+      return;
+    }
+    std::optional<ActivitySlot> slot = ActivitySlotOf(browser_, tab);
+    if (!slot || slot->id != *focused) {
+      SetFocusedActivity(browser_, std::nullopt);
+    }
   }
 
   // The tab stayed selected: it was used (5.2).

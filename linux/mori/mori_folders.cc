@@ -962,6 +962,7 @@ class FolderHeaders : public views::View, public TabStripModelObserver {
       const std::vector<std::string> open = OpenActivities(browser_);
       bool has_shelf = false;
       bool has_later = false;
+      bool has_focus = false;
       std::set<std::string> present;
       std::vector<views::View*> stale;
       for (views::View* child : container->children()) {
@@ -974,6 +975,7 @@ class FolderHeaders : public views::View, public TabStripModelObserver {
         }
         has_shelf |= child->GetClassName() == std::string_view("ResumeShelf");
         has_later |= child->GetClassName() == std::string_view("LaterRow");
+        has_focus |= child->GetClassName() == std::string_view("FocusSummary");
       }
       for (views::View* child : stale) {
         container->RemoveChildViewT(child);
@@ -989,6 +991,9 @@ class FolderHeaders : public views::View, public TabStripModelObserver {
         }
         if (!has_later) {
           container->AddChildView(CreateLaterRow(browser_));
+        }
+        if (!has_focus) {
+          container->AddChildView(CreateFocusSummary(browser_));
         }
       }
     }
@@ -1075,6 +1080,7 @@ std::vector<FolderRow> GetFolderRows(const views::View* container,
   views::View* divider = nullptr;
   views::View* shelf = nullptr;
   views::View* later = nullptr;
+  views::View* focus_summary = nullptr;
   std::map<std::string, views::View*> activity_headers;
   for (views::View* child : container->children()) {
     if (child->GetClassName() == std::string_view("MoriTabListHeader")) {
@@ -1085,6 +1091,9 @@ std::vector<FolderRow> GetFolderRows(const views::View* container,
     }
     if (child->GetClassName() == std::string_view("LaterRow")) {
       later = child;
+    }
+    if (child->GetClassName() == std::string_view("FocusSummary")) {
+      focus_summary = child;
     }
     if (std::optional<std::string> id = ActivityIdOfHeader(child)) {
       activity_headers[*id] = child;
@@ -1133,6 +1142,9 @@ std::vector<FolderRow> GetFolderRows(const views::View* container,
       for (views::View* row : activity_rows[id]) {
         rows.push_back({row, false, 0});
       }
+      if (focus_summary && browser && FocusedActivity(browser) == id) {
+        rows.push_back({focus_summary, false, 0});
+      }
     }
     if (shelf) {
       rows.push_back({shelf, shelf->GetPreferredSize().height() == 0, 0});
@@ -1168,6 +1180,25 @@ std::vector<FolderRow> GetFolderRows(const views::View* container,
   if (later) {
     rows.push_back({later, later->GetPreferredSize().height() == 0, 0});
   }
+  // Focus (NEXT_GEN_SPEC 7.7): only the focused Activity (and the Space's
+  // name and the summary) stay; the rest folds away, nothing closes.
+  if (std::optional<std::string> focused =
+          browser ? FocusedActivity(browser) : std::nullopt;
+      focused && activity_headers.contains(*focused)) {
+    std::set<const views::View*> keep{activity_headers[*focused],
+                                      focus_summary};
+    for (views::View* row : activity_rows[*focused]) {
+      keep.insert(row);
+    }
+    for (FolderRow& row : rows) {
+      if (!keep.contains(row.view) &&
+          row.view->GetClassName() != std::string_view("MoriSpaceHeader")) {
+        row.hidden = true;
+      }
+    }
+  } else if (focus_summary) {
+    rows.push_back({focus_summary, true, 0});
+  }
   // Activity rows not reached above (an Activity's tabs with no Today tab
   // after them are placed by add_divider; any left over keep their place).
   for (const auto& [id, list] : activity_rows) {
@@ -1195,7 +1226,7 @@ std::vector<views::View*> GetUnplacedFolderHeaders(
     const std::string_view name = child->GetClassName();
     if ((name == "MoriTabListHeader" || name == "MoriSpaceHeader" ||
          name == "ActivityHeader" || name == "ResumeShelf" ||
-         name == "LaterRow") &&
+         name == "LaterRow" || name == "FocusSummary") &&
         std::ranges::none_of(rows, [child](const FolderRow& row) {
           return row.view == child;
         })) {
