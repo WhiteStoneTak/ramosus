@@ -1694,6 +1694,7 @@ VoiceOver（見出し・Saved 一覧・棚・チップ・パネルの読み上�
 | 8 deps | `//sql`, `//components/history/core/browser`, `//components/sessions` |
 | — | Chromium の SQLite は **UPSERT を使えない**（`SQLITE_OMIT_UPSERT` 相当）。`INSERT OR REPLACE` と `COALESCE((SELECT created …))` で代えた |
 | — | タブの休止（Discard）は `WebContents` を差し替える（`kReplaced`）。ページ ID は差し替え時に新しい `WebContents` へ移す |
+| — | 2026-12-11 夜: この Mac ではループバック（127.0.0.1／localhost）への読み込みが、ワークスペースのフラグの有無やスイッチに関係なく止まることがある（ネットワークサービスはソケットを開かない）。実機の確認は `data:` のページで行う |
 | — | この Mac ではプロキシの自動検出でページの読み込みが 20 秒以上止まることがある。検証は `--no-proxy-server` で行う。テスト用ウィンドウが別の macOS の操作スペースに開くと AX から見えない（CGWindowList には出る） |
 
 実装上の決定の追加: ⌘W の Kept は休止（Favorites・フォルダと同じ）、タブを閉じた Kept は Saved に残る。Space 切り替えで離れるページは `was_live = 0`、Activity の一時停止では `was_live` を保つ（Resume が使う）。新しいタブページ（⌘T、Clear の空白タブ）は opener の Activity に入らない。

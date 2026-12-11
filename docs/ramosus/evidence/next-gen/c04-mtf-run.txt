@@ -1,0 +1,14 @@
+Today before: ['t0', 't1', 't2', 't3', 't4', 't5']
+Today after using t4 : ['t4', 't0', 't1', 't2', 't3', 't5']
+after using t0 (in head 3): ['t4', 't0', 't1', 't2', 't3', 't5']
+after Move to Activity [(3, 'act1', 1, 0), (3, 't0', 1, 1), (4, 't1', 0, 0), (4, 't2', 0, 0), (4, 't3', 0, 0), (4, 't4', 0, 0), (4, 't5', 0, 0)]
+visible while focused: [] []
+could not create image from window
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-takumi--claude-spares-spare-r1gXdj/75ccabf4-d759-4b0d-be1c-5335a0b75022/scratchpad/v/ws6.py", line 58, in <module>
+    app.screenshot(ROOT / "focus.png")
+  File "/Volumes/Development/Projects/ramosus/mac/tests/e2e/driver.py", line 433, in screenshot
+    subprocess.run(["screencapture", "-x", "-o", "-l", windows[0][0], str(path)], check=True)
+  File "/opt/homebrew/Cellar/python@3.12/3.12.14/Frameworks/Python.framework/Versions/3.12/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['screencapture', '-x', '-o', '-l', '34333', 'c2/focus.png']' returned non-zero exit status 1.
