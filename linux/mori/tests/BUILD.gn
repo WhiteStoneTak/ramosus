@@ -7,6 +7,7 @@ group("all") {
     ":mori_import_tests",
     ":mori_passkey_tests",
     ":mori_spaces_tests",
+    ":mori_auto_rules_tests",
     ":mori_workspace_tests",
     ":mori_workspace_store_tests",
     ":mori_sync_tests",
@@ -55,6 +56,15 @@ executable("mori_spaces_tests") {
 executable("mori_workspace_tests") {
   testonly = true
   sources = [ "mori_workspace_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("mori_auto_rules_tests") {
+  testonly = true
+  sources = [ "mori_auto_rules_test.cc" ]
   deps = [
     "//base",
     "//url",

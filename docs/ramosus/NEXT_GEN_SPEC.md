@@ -1774,6 +1774,14 @@ VoiceOver（見出し・Saved 一覧・棚・チップ・パネルの読み上�
 
 実装上の決定の追加: ⌘W の Kept は休止（Favorites・フォルダと同じ）、タブを閉じた Kept は Saved に残る。Space 切り替えで離れるページは `was_live = 0`、Activity の一時停止では `was_live` を保つ（Resume が使う）。新しいタブページ（⌘T、Clear の空白タブ）は opener の Activity に入らない。
 
+自動の規則・段階 1（S14a、2026-12-12）で決めたこと:
+
+- AU-02: `RamosusAutoRules` が有効で「Name Activities」が Automatic のとき、New Activity は名前のダイアログを出さない。タブを選んで作ったときはそのタブから名前を決め、トースト “New Activity ‘<name>’ · Rename” を出す。空の Activity は “Untitled Activity” で作り、その中で最初に開いたページ（検索結果なら検索語、そうでなければタイトル）から名前を付ける（実行中だけの記録。利用者が先に名前を変えたら付けない）。この命名はヘッダの表示が変わるだけでトーストは出さず、Undo の積み重ね（`Apply(..., browser, "Name Activity")`）で戻る。
+- AU-03: 判定は 60 秒ごと、ウィンドウが前面にあり `SidebarBusy()` でないときだけ。時間は壁時計。ウィンドウを閉じたときの一時停止は、終了との区別（調査 Q1）が分かるまで入れない。保護の判定は `DiscardEligibilityPolicy::GetFromGraph(PerformanceManager::GetGraph())->CanDiscard(node, PROACTIVE, ignore_recent_visibility = true)`【確認済：`user_tuning_utils.cc` と同じ呼び方。performance manager は UI スレッドにある】。
+- AU-04: 判定は `PageWatcher`（`WebContentsObserver::DidFinishNavigation`）。対象は TYPED / AUTO_BOOKMARK / FROM_ADDRESS_BAR と、利用者の操作による LINK。CLIENT_REDIRECT と FORWARD_BACK は除く。URL はフラグメントだけを除いて比べる（調査 Q2 の答えで omnibox の規則に揃える）。タブを保存済みのページに結び直すのは `PutPage` / `DropPage`（Op の外）で行う。そのため Undo はサービスの Undo の積み重ねではなく、トーストの Undo が持つ逆の処理（タブを Today の元のページに戻し、保存済みページを元の記録に戻し、Activity をトーストなしで一時停止）になる。`ResumeActivity(..., keep_selection = true)` は選択を変えず、空白タブも開かない。
+- AU-05: 既存の自動アーカイブにはトーストがなかった。そのため Later へ送るときは Save for Later のトースト（“Saved 3 unread tabs for later · Undo”）を出す。「一度も選ばれていない」は `UnseenTag`（`WebContentsUserData`。背景で挿入された新しいページに付け、選ばれたら外す。破棄で WebContents が替わると消えるので、その場合は Archive に倒れる）。通知の枠が取れない回は、そのタブを閉じずに次の回へ回す。
+- 設定は段階 1 では Automatic / Off だけ（Suggest は段階 3 のチップと一緒に出す）。保存先は既存の Ramosus 設定ファイルのキー `auto_rules`（既定から変えた規則だけ）。
+
 ---
 
 ## 付録A 構想レポートとの対応

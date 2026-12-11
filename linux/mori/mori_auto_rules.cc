@@ -1,0 +1,613 @@
+// Copyright 2026 The Ramosus Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#include "chrome/browser/ui/views/mori/mori_auto_rules.h"
+
+#include <map>
+#include <memory>
+#include <optional>
+#include <utility>
+
+#include "base/feature_list.h"
+#include "base/functional/bind.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/task/single_thread_task_runner.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
+#include "chrome/browser/performance_manager/policies/discard_eligibility_policy.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/search_engines/template_url_service_factory.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/views/mori/mori_folders.h"
+#include "chrome/browser/ui/views/mori/mori_little.h"
+#include "chrome/browser/ui/views/mori/mori_page_binding.h"
+#include "chrome/browser/ui/views/mori/mori_recent_order.h"
+#include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "chrome/browser/ui/views/mori/mori_workspace.h"
+#include "components/performance_manager/public/performance_manager.h"
+#include "components/search_engines/template_url.h"
+#include "components/search_engines/template_url_service.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/navigation_handle.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
+#include "content/public/browser/web_contents_user_data.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+#include "ui/base/page_transition_types.h"
+#include "url/gurl.h"
+
+namespace mori {
+
+namespace {
+
+using workspace::Container;
+using workspace::Page;
+using workspace::autorules::Mode;
+using workspace::autorules::Rule;
+namespace autorules = workspace::autorules;
+
+constexpr base::TimeDelta kTick = base::Seconds(60);
+constexpr base::TimeDelta kBusyRetry = base::Seconds(1);
+constexpr int kBusyRetries = 10;
+
+int64_t Now() {
+  return base::Time::Now().ToDeltaSinceWindowsEpoch().InMicroseconds();
+}
+
+WorkspaceService* LoadedService(Profile* profile) {
+  WorkspaceService* service = WorkspaceService::For(profile);
+  return service && service->loaded() ? service : nullptr;
+}
+
+std::map<BrowserWindowInterface*, int64_t>& LastNotice() {
+  static base::NoDestructor<std::map<BrowserWindowInterface*, int64_t>> last;
+  return *last;
+}
+
+// Activities waiting for a name from their first page (AU-02); this run only.
+std::set<std::string>& PendingNames() {
+  static base::NoDestructor<std::set<std::string>> pending;
+  return *pending;
+}
+
+// Search terms when `url` is a results page of the default search engine.
+std::u16string SearchTermsOf(Profile* profile, const GURL& url) {
+  TemplateURLService* templates =
+      TemplateURLServiceFactory::GetForProfile(profile);
+  if (!templates || !templates->loaded() || !url.is_valid()) {
+    return std::u16string();
+  }
+  const TemplateURL* engine = templates->GetDefaultSearchProvider();
+  std::u16string terms;
+  if (!engine || !engine->ExtractSearchTermsFromURL(
+                     url, templates->search_terms_data(), &terms)) {
+    return std::u16string();
+  }
+  return terms;
+}
+
+std::string DomainOf(const GURL& url) {
+  std::string domain = net::registry_controlled_domains::GetDomainAndRegistry(
+      url, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+  return domain.empty() ? std::string(url.host()) : domain;
+}
+
+// A page Ramosus may close for an automatic pause: Chromium's own discard
+// protection (audio, capture, PiP, form input, ...; NEXT_GEN_SPEC 3.4).
+// Unknown counts as protected.
+bool Protected(content::WebContents* contents) {
+  using performance_manager::policies::CanDiscardResult;
+  using performance_manager::policies::DiscardEligibilityPolicy;
+  if (!contents) {
+    return false;
+  }
+  if (contents->IsCurrentlyAudible()) {
+    return true;
+  }
+  auto* policy = DiscardEligibilityPolicy::GetFromGraph(
+      performance_manager::PerformanceManager::GetGraph());
+  base::WeakPtr<performance_manager::PageNode> node =
+      performance_manager::PerformanceManager::GetPrimaryPageNodeForWebContents(
+          contents);
+  if (!policy || !node) {
+    return true;
+  }
+  const CanDiscardResult result = policy->CanDiscard(
+      node.get(), DiscardEligibilityPolicy::DiscardReason::PROACTIVE,
+      /*ignore_recent_visibility=*/true);
+  return result == CanDiscardResult::kProtected ||
+         result == CanDiscardResult::kDisallowed;
+}
+
+void ResumeOnRevisit(base::WeakPtr<BrowserWindowInterface> weak,
+                     tabs::TabHandle handle,
+                     autorules::PausedMatch match,
+                     int attempt) {
+  BrowserWindowInterface* browser = weak.get();
+  tabs::TabInterface* tab = handle.Get();
+  if (!browser || !tab || !tab->GetContents()) {
+    return;
+  }
+  // The row moves into the Activity: not while the sidebar is in use.
+  if (SidebarBusy(browser)) {
+    if (attempt < kBusyRetries) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(&ResumeOnRevisit, weak, handle, match, attempt + 1),
+          kBusyRetry);
+    }
+    return;
+  }
+  Profile* profile = browser->GetProfile();
+  WorkspaceService* service = LoadedService(profile);
+  content::WebContents* contents = tab->GetContents();
+  std::optional<std::string> page_id = PageIdOf(contents);
+  if (!service || !page_id) {
+    return;
+  }
+  // Still as it was when the navigation finished.
+  const workspace::Model& model = service->model();
+  auto current = model.pages.find(*page_id);
+  auto saved = model.pages.find(match.page);
+  auto activity = model.activities.find(match.activity);
+  if (current == model.pages.end() || saved == model.pages.end() ||
+      activity == model.activities.end() ||
+      current->second.container != Container::kRecent ||
+      OpenActivitiesAnywhere(profile).contains(match.activity) ||
+      !autorules::SamePage(GURL(saved->second.url),
+                           contents->GetLastCommittedURL())) {
+    return;
+  }
+  if (!TakeNoticeSlot(browser)) {
+    return;  // Next revisit, not silently (6.8.3).
+  }
+  const Page before_tab = current->second;
+  const Page before_saved = saved->second;
+  const std::u16string title = base::UTF8ToUTF16(activity->second.title);
+  // The tab becomes the Activity's page (no duplicate), then the Activity
+  // comes back around it with the selection left alone.
+  Page joined = before_saved;
+  joined.url = contents->GetLastCommittedURL().spec();
+  joined.title = base::UTF16ToUTF8(contents->GetTitle());
+  joined.was_live = true;
+  joined.last_active = joined.updated = Now();
+  SetPageId(contents, joined.id);
+  service->PutPage(joined);
+  service->DropPage(before_tab.id);
+  ResumeActivity(browser, match.activity, /*keep_selection=*/true);
+  ShowToastWithAction(
+      browser, u"Resumed “" + title + u"”", "layers", u"Undo",
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak, tabs::TabHandle handle,
+             Page before_tab, Page before_saved, std::string activity_id) {
+            BrowserWindowInterface* browser = weak.get();
+            WorkspaceService* service =
+                browser ? LoadedService(browser->GetProfile()) : nullptr;
+            if (!service) {
+              return;
+            }
+            // The tab goes back to Today as its own page; the saved page and
+            // the Activity go back to how they were.
+            if (tabs::TabInterface* tab = handle.Get();
+                tab && tab->GetContents()) {
+              Page page = before_tab;
+              page.url = tab->GetContents()->GetLastCommittedURL().spec();
+              page.title = base::UTF16ToUTF8(tab->GetContents()->GetTitle());
+              page.was_live = true;
+              service->PutPage(page);
+              SetPageId(tab->GetContents(), page.id);
+            }
+            service->PutPage(before_saved);
+            PauseActivity(browser, activity_id, /*show_toast=*/false);
+            RefreshSidebarRows();
+          },
+          weak, handle, before_tab, before_saved, match.activity));
+}
+
+// Name a pending Activity from its page (AU-02).
+void MaybeNameFromPage(content::WebContents* contents,
+                       BrowserWindowInterface* browser,
+                       const std::u16string& page_title) {
+  if (PendingNames().empty()) {
+    return;
+  }
+  Profile* profile = browser->GetProfile();
+  WorkspaceService* service = LoadedService(profile);
+  std::optional<std::string> page_id = PageIdOf(contents);
+  if (!service || !page_id) {
+    return;
+  }
+  auto page = service->model().pages.find(*page_id);
+  if (page == service->model().pages.end() ||
+      page->second.container != Container::kActivity ||
+      !PendingNames().contains(page->second.activity_id)) {
+    return;
+  }
+  const std::string activity_id = page->second.activity_id;
+  auto activity = service->model().activities.find(activity_id);
+  if (activity == service->model().activities.end() ||
+      base::UTF8ToUTF16(activity->second.title) != autorules::kUntitled) {
+    PendingNames().erase(activity_id);  // Renamed by hand, or gone.
+    return;
+  }
+  const GURL url = contents->GetLastCommittedURL();
+  if (!url.SchemeIsHTTPOrHTTPS() && !url.SchemeIsFile()) {
+    return;  // Not the new-tab page or an internal page.
+  }
+  autorules::NameInput in;
+  in.search_terms = SearchTermsOf(profile, url);
+  in.page_titles = {page_title};
+  const std::u16string name = autorules::NameForActivity(in);
+  if (name == autorules::kUntitled) {
+    return;  // Wait for a title.
+  }
+  PendingNames().erase(activity_id);
+  workspace::UpdateActivity update;
+  update.id = activity_id;
+  update.title = base::UTF16ToUTF8(name);
+  service->Apply(update, browser, "Name Activity");
+  RefreshSidebarRows();
+}
+
+// Follows one tab's committed navigations and titles.
+class PageWatcher : public content::WebContentsObserver,
+                    public content::WebContentsUserData<PageWatcher> {
+ public:
+  explicit PageWatcher(content::WebContents* contents)
+      : content::WebContentsObserver(contents),
+        content::WebContentsUserData<PageWatcher>(*contents) {}
+
+  // content::WebContentsObserver:
+  void DidFinishNavigation(content::NavigationHandle* handle) override {
+    if (!handle->IsInPrimaryMainFrame() || !handle->HasCommitted() ||
+        handle->IsSameDocument() || handle->IsErrorPage()) {
+      return;
+    }
+    tabs::TabInterface* tab =
+        tabs::TabInterface::MaybeGetFromContents(web_contents());
+    BrowserWindowInterface* browser =
+        tab ? tab->GetBrowserWindowInterface() : nullptr;
+    if (!browser) {
+      return;
+    }
+    Profile* profile = browser->GetProfile();
+    if (AutoRuleOn(profile, Rule::kName)) {
+      // A results page names it at once; other pages wait for their title.
+      MaybeNameFromPage(web_contents(), browser, std::u16string());
+    }
+    if (AutoRuleOn(profile, Rule::kResume)) {
+      CheckRevisit(browser, tab, handle);
+    }
+  }
+
+  void TitleWasSet(content::NavigationEntry* entry) override {
+    if (!entry || entry != web_contents()->GetController().GetLastCommittedEntry()) {
+      return;
+    }
+    tabs::TabInterface* tab =
+        tabs::TabInterface::MaybeGetFromContents(web_contents());
+    BrowserWindowInterface* browser =
+        tab ? tab->GetBrowserWindowInterface() : nullptr;
+    if (browser && AutoRuleOn(browser->GetProfile(), Rule::kName)) {
+      MaybeNameFromPage(web_contents(), browser, entry->GetTitle());
+    }
+  }
+
+ private:
+  friend class content::WebContentsUserData<PageWatcher>;
+
+  // AU-04: a page the user opened (typed, bookmark, link they clicked) that
+  // a paused Activity of this Space holds.
+  void CheckRevisit(BrowserWindowInterface* browser,
+                    tabs::TabInterface* tab,
+                    content::NavigationHandle* handle) {
+    const ui::PageTransition transition = handle->GetPageTransition();
+    if (transition & (ui::PAGE_TRANSITION_CLIENT_REDIRECT |
+                      ui::PAGE_TRANSITION_FORWARD_BACK)) {
+      return;
+    }
+    const bool typed =
+        ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_TYPED) ||
+        ui::PageTransitionCoreTypeIs(transition,
+                                     ui::PAGE_TRANSITION_AUTO_BOOKMARK) ||
+        (transition & ui::PAGE_TRANSITION_FROM_ADDRESS_BAR);
+    const bool clicked =
+        ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_LINK) &&
+        (!handle->IsRendererInitiated() || handle->HasUserGesture());
+    if (!typed && !clicked) {
+      return;
+    }
+    Profile* profile = browser->GetProfile();
+    WorkspaceService* service = LoadedService(profile);
+    std::optional<std::string> page_id = PageIdOf(web_contents());
+    if (!service || !page_id) {
+      return;
+    }
+    auto page = service->model().pages.find(*page_id);
+    if (page == service->model().pages.end() ||
+        page->second.container != Container::kRecent) {
+      return;
+    }
+    std::optional<autorules::PausedMatch> match = autorules::MatchPausedPage(
+        service->model(), handle->GetURL(), WorkspaceSpaceOf(browser),
+        OpenActivitiesAnywhere(profile));
+    if (!match) {
+      return;
+    }
+    // Not inside the navigation callback: the resume opens tabs.
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&ResumeOnRevisit, browser->GetWeakPtr(),
+                                  tab->GetHandle(), *match, 0));
+  }
+
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+WEB_CONTENTS_USER_DATA_KEY_IMPL(PageWatcher);
+
+// One window: the idle check (AU-03) and the tabs' watchers.
+class WindowRules : public TabStripModelObserver {
+ public:
+  explicit WindowRules(BrowserWindowInterface* browser) : browser_(browser) {
+    TabStripModel* model = browser->GetTabStripModel();
+    for (int i = 0; i < model->count(); ++i) {
+      Watch(model->GetTabAtIndex(i)->GetContents());
+    }
+    model->AddObserver(this);
+    timer_.Start(FROM_HERE, kTick,
+                 base::BindRepeating(&WindowRules::CheckIdle,
+                                     base::Unretained(this)));
+  }
+  ~WindowRules() override = default;
+
+  // TabStripModelObserver:
+  void OnTabStripModelChanged(TabStripModel* model,
+                              const TabStripModelChange& change,
+                              const TabStripSelectionChange& selection) override {
+    if (change.type() == TabStripModelChange::kInserted) {
+      for (const auto& inserted : change.GetInsert()->contents) {
+        Watch(inserted.contents);
+      }
+    } else if (change.type() == TabStripModelChange::kReplaced) {
+      Watch(change.GetReplace()->new_contents);
+    }
+  }
+
+ private:
+  static void Watch(content::WebContents* contents) {
+    if (contents) {
+      PageWatcher::CreateForWebContents(contents);
+    }
+  }
+
+  // AU-03: one idle Activity per tick, only while the window is in front
+  // and the sidebar is not in use.
+  void CheckIdle() {
+    Profile* profile = browser_->GetProfile();
+    if (!AutoRuleOn(profile, Rule::kPause) || !browser_->IsActive() ||
+        SidebarBusy(browser_)) {
+      return;
+    }
+    WorkspaceService* service = LoadedService(profile);
+    if (!service) {
+      return;
+    }
+    TabStripModel* model = browser_->GetTabStripModel();
+    std::string selected;
+    if (tabs::TabInterface* active = model->GetActiveTab()) {
+      if (std::optional<ActivitySlot> slot = ActivitySlotOf(browser_, active)) {
+        selected = slot->id;
+      }
+    }
+    const std::optional<std::string> focused = FocusedActivity(browser_);
+    for (const std::string& id : autorules::IdleActivities(
+             service->model(), OpenActivities(browser_), selected, Now())) {
+      if (focused == id || HasProtectedTab(id)) {
+        continue;
+      }
+      if (TakeNoticeSlot(browser_)) {
+        PauseActivity(browser_, id);  // Shows "Paused · Undo".
+      }
+      return;
+    }
+  }
+
+  bool HasProtectedTab(const std::string& activity_id) {
+    TabStripModel* model = browser_->GetTabStripModel();
+    for (int i = 0; i < model->count(); ++i) {
+      tabs::TabInterface* tab = model->GetTabAtIndex(i);
+      std::optional<ActivitySlot> slot = ActivitySlotOf(browser_, tab);
+      if (slot && slot->id == activity_id && Protected(tab->GetContents())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  raw_ptr<BrowserWindowInterface> browser_;
+  base::RepeatingTimer timer_;
+};
+
+std::map<BrowserWindowInterface*, std::unique_ptr<WindowRules>>& Windows() {
+  static base::NoDestructor<
+      std::map<BrowserWindowInterface*, std::unique_ptr<WindowRules>>>
+      windows;
+  return *windows;
+}
+
+std::map<BrowserWindowInterface*, base::CallbackListSubscription>&
+CloseSubscriptions() {
+  static base::NoDestructor<
+      std::map<BrowserWindowInterface*, base::CallbackListSubscription>>
+      subscriptions;
+  return *subscriptions;
+}
+
+}  // namespace
+
+Mode AutoRuleMode(Profile* profile, Rule rule) {
+  if (std::optional<std::string> name =
+          GetAutoRuleSetting(profile, autorules::KeyOf(rule))) {
+    if (std::optional<Mode> mode = autorules::ParseMode(*name)) {
+      return *mode;
+    }
+  }
+  return autorules::DefaultMode(rule);
+}
+
+void SetAutoRuleMode(Profile* profile, Rule rule, Mode mode) {
+  SetAutoRuleSetting(profile, autorules::KeyOf(rule),
+                     std::string(autorules::ModeName(mode)));
+}
+
+bool AutoRuleOn(Profile* profile, Rule rule) {
+  return profile && base::FeatureList::IsEnabled(kRamosusAutoRules) &&
+         WorkspaceService::IsEnabledFor(profile) &&
+         AutoRuleMode(profile, rule) == Mode::kAuto;
+}
+
+void AttachAutoRules(BrowserWindowInterface* browser) {
+  if (!base::FeatureList::IsEnabled(kRamosusAutoRules) ||
+      Windows().contains(browser)) {
+    return;
+  }
+  Windows()[browser] = std::make_unique<WindowRules>(browser);
+  CloseSubscriptions()[browser] =
+      browser->RegisterBrowserDidClose(base::BindRepeating(
+          [](BrowserWindowInterface* browser) {
+            LastNotice().erase(browser);
+            auto it = Windows().find(browser);
+            if (it != Windows().end()) {
+              std::unique_ptr<WindowRules> rules = std::move(it->second);
+              Windows().erase(it);
+              base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
+                  FROM_HERE, std::move(rules));
+            }
+            // Not erased here: this callback is owned by the subscription.
+            base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+                FROM_HERE, base::BindOnce(
+                               [](BrowserWindowInterface* key) {
+                                 CloseSubscriptions().erase(key);
+                               },
+                               browser));
+          }));
+}
+
+bool TakeNoticeSlot(BrowserWindowInterface* browser) {
+  const int64_t now = Now();
+  auto it = LastNotice().find(browser);
+  if (!autorules::MayNotify(
+          it == LastNotice().end() ? std::nullopt
+                                   : std::optional<int64_t>(it->second),
+          now)) {
+    return false;
+  }
+  LastNotice()[browser] = now;
+  return true;
+}
+
+std::u16string AutoActivityName(BrowserWindowInterface* browser,
+                                const std::vector<tabs::TabInterface*>& tabs) {
+  Profile* profile = browser->GetProfile();
+  WorkspaceService* service = LoadedService(profile);
+  TabStripModel* model = browser->GetTabStripModel();
+  autorules::NameInput in;
+  std::optional<std::string> common_opener;
+  bool openers_agree = true;
+  std::u16string opener_title;
+  for (tabs::TabInterface* tab : tabs) {
+    content::WebContents* contents = tab ? tab->GetContents() : nullptr;
+    if (!contents) {
+      continue;
+    }
+    const GURL url = contents->GetLastCommittedURL();
+    in.page_titles.push_back(contents->GetTitle());
+    in.hosts.push_back(DomainOf(url));
+    // The opener: a live tab, or the page recorded as its opener.
+    GURL opener_url;
+    std::u16string this_opener_title;
+    std::string opener_key;
+    const int index = model->GetIndexOfTab(tab);
+    if (tabs::TabInterface* opener =
+            index == TabStripModel::kNoTab ? nullptr
+                                           : model->GetOpenerOfTabAt(index);
+        opener && opener->GetContents()) {
+      opener_url = opener->GetContents()->GetLastCommittedURL();
+      this_opener_title = opener->GetContents()->GetTitle();
+      opener_key = PageIdOf(opener->GetContents()).value_or(opener_url.spec());
+    } else if (std::optional<std::string> id = PageIdOf(contents);
+               id && service) {
+      auto page = service->model().pages.find(*id);
+      if (page != service->model().pages.end()) {
+        auto recorded = service->model().pages.find(page->second.opener_id);
+        if (recorded != service->model().pages.end()) {
+          opener_url = GURL(recorded->second.url);
+          this_opener_title = base::UTF8ToUTF16(recorded->second.title);
+          opener_key = recorded->first;
+        }
+      }
+    }
+    if (in.search_terms.empty()) {
+      in.search_terms = SearchTermsOf(profile, opener_url);
+    }
+    if (in.search_terms.empty()) {
+      in.search_terms = SearchTermsOf(profile, url);
+    }
+    if (!common_opener) {
+      common_opener = opener_key;
+      opener_title = this_opener_title;
+    } else if (*common_opener != opener_key) {
+      openers_agree = false;
+    }
+  }
+  if (openers_agree && common_opener && !common_opener->empty()) {
+    in.opener_title = opener_title;
+  }
+  return autorules::NameForActivity(in);
+}
+
+void MarkActivityNamePending(BrowserWindowInterface* browser,
+                             const std::string& activity_id) {
+  if (AutoRuleOn(browser->GetProfile(), Rule::kName)) {
+    PendingNames().insert(activity_id);
+  }
+}
+
+bool IsRestingActivity(BrowserWindowInterface* browser,
+                       const std::string& activity_id) {
+  Profile* profile = browser->GetProfile();
+  WorkspaceService* service = LoadedService(profile);
+  if (!service || !AutoRuleOn(profile, Rule::kResting)) {
+    return false;
+  }
+  return autorules::RestingActivities(service->model(),
+                                      WorkspaceSpaceOf(browser),
+                                      OpenActivitiesAnywhere(profile), Now())
+      .contains(activity_id);
+}
+
+std::set<std::string> OpenActivitiesAnywhere(Profile* profile) {
+  std::set<std::string> open;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* browser) {
+        if (browser->GetProfile() == profile) {
+          for (const std::string& id : OpenActivities(browser)) {
+            open.insert(id);
+          }
+        }
+        return true;
+      });
+  return open;
+}
+
+}  // namespace mori

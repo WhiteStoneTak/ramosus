@@ -4,6 +4,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -113,6 +114,16 @@ class Settings {
     Save();
   }
 
+  std::optional<std::string> auto_rule(std::string_view key) const {
+    auto it = auto_rules_.find(std::string(key));
+    return it == auto_rules_.end() ? std::nullopt
+                                   : std::optional<std::string>(it->second);
+  }
+  void set_auto_rule(std::string_view key, std::string mode) {
+    auto_rules_[std::string(key)] = std::move(mode);
+    Save();
+  }
+
   bool spaces_ungrouped() const { return spaces_ungrouped_; }
   void set_spaces_ungrouped() {
     spaces_ungrouped_ = true;
@@ -147,6 +158,14 @@ class Settings {
       if (const std::string* sort = value->GetDict().FindString("sort_today")) {
         sort_today_by_use_ = *sort != "newest";
       }
+      if (const base::DictValue* rules =
+              value->GetDict().FindDict("auto_rules")) {
+        for (const auto [key, mode] : *rules) {
+          if (mode.is_string()) {
+            auto_rules_[key] = mode.GetString();
+          }
+        }
+      }
     }
     loaded_ = true;
     std::vector<base::OnceClosure> closures;
@@ -157,8 +176,13 @@ class Settings {
   }
 
   void Save() {
+    base::DictValue rules;
+    for (const auto& [key, mode] : auto_rules_) {
+      rules.Set(key, mode);
+    }
     file_.Write(base::Value(
         base::DictValue()
+            .Set("auto_rules", std::move(rules))
             .Set("external_links",
                  links_in_little_ ? "little_window" : "current_space")
             .Set("archive_after_hours", archive_after_hours_)
@@ -172,6 +196,9 @@ class Settings {
   int archive_after_hours_ = 24;
   // Today ordered by last use (NEXT_GEN_SPEC 5.2) or newest first.
   bool sort_today_by_use_ = true;
+  // Automatic rules (NEXT_GEN_SPEC 6.8): rule key -> "off"/"suggest"/"auto",
+  // only the ones changed from their default.
+  std::map<std::string, std::string> auto_rules_;
   // Mori's spaces were tab groups; their tabs came out of them.
   bool spaces_ungrouped_ = false;
   bool loaded_ = false;
@@ -505,6 +532,17 @@ bool SortTodayByRecentUse(Profile* profile) {
 
 void SetSortTodayByRecentUse(Profile* profile, bool by_use) {
   Settings::For(profile)->set_sort_today_by_use(by_use);
+}
+
+std::optional<std::string> GetAutoRuleSetting(Profile* profile,
+                                              std::string_view key) {
+  return Settings::For(profile)->auto_rule(key);
+}
+
+void SetAutoRuleSetting(Profile* profile,
+                        std::string_view key,
+                        std::string mode) {
+  Settings::For(profile)->set_auto_rule(key, std::move(mode));
 }
 
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure) {

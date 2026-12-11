@@ -1,0 +1,61 @@
+// Copyright 2026 The Ramosus Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_AUTO_RULES_H_
+#define CHROME_BROWSER_UI_VIEWS_MORI_MORI_AUTO_RULES_H_
+
+#include <set>
+#include <string>
+#include <vector>
+
+#include "chrome/browser/ui/views/mori/mori_auto_rules_core.h"
+
+class BrowserWindowInterface;
+class Profile;
+
+namespace tabs {
+class TabInterface;
+}
+
+// Automatic rules (docs/ramosus/NEXT_GEN_SPEC.md 6.8): features that fire
+// from normal use instead of waiting for a menu item, each visible and
+// undone in one step. Stage 1: Name (AU-02), Pause idle Activities (AU-03),
+// Resume on revisit (AU-04), Save unread tabs for Later (AU-05, in
+// mori_tab_list.cc) and Resting (AU-09). Everything is off unless the
+// RamosusAutoRules feature and the workspace are on.
+namespace mori {
+
+workspace::autorules::Mode AutoRuleMode(Profile* profile,
+                                        workspace::autorules::Rule rule);
+void SetAutoRuleMode(Profile* profile,
+                     workspace::autorules::Rule rule,
+                     workspace::autorules::Mode mode);
+// The rule may act on its own now (feature on, workspace on, mode Auto).
+bool AutoRuleOn(Profile* profile, workspace::autorules::Rule rule);
+
+// Starts watching a normal window (from AttachWorkspaceWindow).
+void AttachAutoRules(BrowserWindowInterface* browser);
+
+// 6.8.3: at most one automatic structural change per three minutes per
+// window. True (and the slot taken) when a rule may act and show it now.
+bool TakeNoticeSlot(BrowserWindowInterface* browser);
+
+// AU-02: a name for an Activity made from `tabs`.
+std::u16string AutoActivityName(BrowserWindowInterface* browser,
+                                const std::vector<tabs::TabInterface*>& tabs);
+// AU-02: the Activity takes its name from the first page opened in it, as
+// long as nobody renames it first.
+void MarkActivityNamePending(BrowserWindowInterface* browser,
+                             const std::string& activity_id);
+
+// AU-09: paused and untouched for 14 days; the Resume shelf leaves it out.
+bool IsRestingActivity(BrowserWindowInterface* browser,
+                       const std::string& activity_id);
+
+// Activities open in any window of `profile`.
+std::set<std::string> OpenActivitiesAnywhere(Profile* profile);
+
+}  // namespace mori
+
+#endif  // CHROME_BROWSER_UI_VIEWS_MORI_MORI_AUTO_RULES_H_

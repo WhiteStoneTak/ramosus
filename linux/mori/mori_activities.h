@@ -77,10 +77,15 @@ void NewTabInActivity(BrowserWindowInterface* browser,
 void RecordActivityScenes(BrowserWindowInterface* browser);
 
 // NG-ACT-04/05.
+// `show_toast` false: no "Paused · Undo" toast (an automatic rule's Undo).
 void PauseActivity(BrowserWindowInterface* browser,
-                   const std::string& activity_id);
+                   const std::string& activity_id,
+                   bool show_toast = true);
+// `keep_selection`: the selected tab stays selected and no blank tab opens
+// (Resume on revisit, NEXT_GEN_SPEC 6.8 AU-04).
 void ResumeActivity(BrowserWindowInterface* browser,
-                    const std::string& activity_id);
+                    const std::string& activity_id,
+                    bool keep_selection = false);
 void MarkActivityDone(BrowserWindowInterface* browser,
                       const std::string& activity_id);
 void PromptRenameActivity(BrowserWindowInterface* browser,

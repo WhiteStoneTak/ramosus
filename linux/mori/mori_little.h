@@ -7,6 +7,9 @@
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_LITTLE_H_
 
 #include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
 
 #include "base/callback_list.h"
 #include "base/functional/callback_forward.h"
@@ -44,6 +47,14 @@ void SetArchiveAfterHours(Profile* profile, int hours);
 // (Move-to-Front, the default) or newest first.
 bool SortTodayByRecentUse(Profile* profile);
 void SetSortTodayByRecentUse(Profile* profile, bool by_use);
+
+// Settings -> Tabs -> "Automatic organizing" (NEXT_GEN_SPEC 6.8): a rule's
+// mode name ("off", "suggest", "auto"), nullopt while at its default.
+std::optional<std::string> GetAutoRuleSetting(Profile* profile,
+                                              std::string_view key);
+void SetAutoRuleSetting(Profile* profile,
+                        std::string_view key,
+                        std::string mode);
 
 // Runs `closure` once these settings of `profile` are read.
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure);

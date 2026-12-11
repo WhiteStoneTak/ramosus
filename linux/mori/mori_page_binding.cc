@@ -30,6 +30,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/views/mori/mori_auto_rules.h"
 #include "chrome/browser/ui/views/mori/mori_favicons.h"
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_recent_order.h"
@@ -69,6 +70,20 @@ class PageTag : public content::WebContentsUserData<PageTag> {
 };
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PageTag);
+
+// A tab opened in the background and not selected since (this run only;
+// a restored tab is never marked, so it counts as seen). AU-05.
+class UnseenTag : public content::WebContentsUserData<UnseenTag> {
+ public:
+  explicit UnseenTag(content::WebContents* contents)
+      : content::WebContentsUserData<UnseenTag>(*contents) {}
+
+ private:
+  friend class content::WebContentsUserData<UnseenTag>;
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+WEB_CONTENTS_USER_DATA_KEY_IMPL(UnseenTag);
 
 // Window data read by session restore before the window has a tracker.
 std::map<BrowserWindowInterface*, std::map<std::string, std::string>>&
@@ -374,12 +389,18 @@ class WindowTracker : public TabStripModelObserver {
         page.created = page.updated = page.last_active = Now();
         service_->PutPage(page);
         SetPageId(contents, page.id);
+        if (!tab->IsActivated()) {
+          UnseenTag::CreateForWebContents(contents);
+        }
         NoteActivityOpenIn(browser_, activity);
         RefreshSidebarRows();
         return;
       }
     }
     SetPageId(contents, NewPage(tab, DerivedContainer(tab), opener_page));
+    if (inserted && !tab->IsActivated()) {
+      UnseenTag::CreateForWebContents(contents);
+    }
   }
 
   std::string NewPage(tabs::TabInterface* tab,
@@ -492,6 +513,9 @@ class WindowTracker : public TabStripModelObserver {
   }
 
   void OnActivated(tabs::TabInterface* tab) {
+    if (content::WebContents* contents = tab->GetContents()) {
+      contents->RemoveUserData(UnseenTag::UserDataKey());
+    }
     EndFocusIfOutside(tab);
     dwell_.Start(FROM_HERE, base::Milliseconds(1000),
                  base::BindOnce(&WindowTracker::Touch,
@@ -674,6 +698,11 @@ void AttachWorkspaceWindow(BrowserWindowInterface* browser) {
     return;
   }
   Trackers()[browser] = std::make_unique<WindowTracker>(browser, service);
+  AttachAutoRules(browser);
+}
+
+bool NeverShownThisRun(const content::WebContents* contents) {
+  return contents && UnseenTag::FromWebContents(contents);
 }
 
 void PlaceNextNewTabInActivity(BrowserWindowInterface* browser,
@@ -697,7 +726,8 @@ ScopedKeepPagesOnClose::~ScopedKeepPagesOnClose() {
 }
 
 int SaveTabsForLater(BrowserWindowInterface* browser,
-                     const std::vector<tabs::TabInterface*>& tabs) {
+                     const std::vector<tabs::TabInterface*>& tabs,
+                     std::u16string toast_text) {
   WorkspaceService* service = WorkspaceService::For(browser->GetProfile());
   if (!service || !service->loaded()) {
     return 0;
@@ -729,9 +759,10 @@ int SaveTabsForLater(BrowserWindowInterface* browser,
   if (count > 0) {
     ShowToastWithAction(
         browser,
-        count == 1 ? u"Saved for later"
-                   : u"Saved " + base::NumberToString16(count) +
-                         u" tabs for later",
+        !toast_text.empty() ? toast_text
+        : count == 1        ? u"Saved for later"
+                            : u"Saved " + base::NumberToString16(count) +
+                           u" tabs for later",
         "clock", u"Undo",
         base::BindOnce(
             [](base::WeakPtr<BrowserWindowInterface> weak) {

@@ -48,6 +48,8 @@ using workspace::WorkspaceStore;
 BASE_DECLARE_FEATURE(kRamosusWorkspace);
 // Recent (Today) and Loose sections ordered by last use (5.2).
 BASE_DECLARE_FEATURE(kRamosusMoveToFront);
+// Automatic rules (6.8): features fire from normal use, with Undo.
+BASE_DECLARE_FEATURE(kRamosusAutoRules);
 
 // A saved navigation list (4.3): entries without page state or POST data,
 // and the selected one.

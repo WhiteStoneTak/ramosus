@@ -233,3 +233,10 @@
 - Owner: features should hook in and fire on their own, not wait for a menu button. Approved the design ("この案で書いて").
 - `NEXT_GEN_SPEC.md` 1.1: D-02 and D-07 revised (automatic is allowed when the trigger is the user's own action or elapsed time, deterministic, undone in one step, visible, and never moves the tab being viewed; guesses stay suggestions; delete/purge never automatic). New §6.8 Auto Rules AU-01…AU-09, flag `RamosusAutoRules`, steps S14a–S14c, row C16; done-definition now includes S14a–c / C16.
 - Next: implement S14a (AU-02 name, AU-05 Later, AU-03 pause, AU-04 resume, AU-09 resting) — pure decisions in `mori_workspace_core.h` with unit tests first, then `mori_auto_rules.{h,cc}`. Real-app checks still need the test window on the current macOS Space (Checkpoint 17).
+
+## Checkpoint 19 — 2026-12-12 (automatic rules, stage 1)
+
+- Built S14a behind `RamosusAutoRules` (off by default): `mori_auto_rules_core.h` (pure decisions + `tests/mori_auto_rules_test.cc`), `mori_auto_rules.{h,cc}` (per-window idle check, per-tab `PageWatcher`), AU-05 in `ArchiveIdleTabs`, `UnseenTag` in page binding, `ResumeActivity(keep_selection)` / `PauseActivity(show_toast)`, settings key `auto_rules` and Settings rows (Automatic / Off).
+- Verified: unit tests, contract tests, `mac/build.sh`, real app AU-02 + AU-04 (C16 PARTIAL). AX could see the test window this time.
+- Owner is researching APIs listed in `docs/ramosus/AUTO_RULES_RESEARCH.md` (Q1 window close vs quit, Q2 transition/URL normalisation, Q3 never-shown across restart, Q4 sleep time, Q5 drag in progress, Q6 search engine). Each has a conservative fallback already in code; swap in the answers when they arrive.
+- Next: S14b (AU-01 group, AU-06 Keep, AU-07 Focus, "Why is this here?", schema v2 columns). Then C05/C06/C10 checks via `check_phase2_more.py` while AX works.

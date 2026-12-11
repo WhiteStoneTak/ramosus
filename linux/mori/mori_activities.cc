@@ -32,6 +32,7 @@
 #include "chrome/browser/ui/tabs/split_tab_metrics.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "chrome/browser/ui/views/mori/mori_auto_rules.h"
 #include "chrome/browser/ui/views/mori/mori_favicons.h"
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
@@ -292,9 +293,11 @@ class Resumer {
   static void Start(BrowserWindowInterface* browser,
                     std::string activity_id,
                     std::vector<Page> pages,
-                    workspace::Scene scene) {
-    auto* resumer = new Resumer(browser, std::move(activity_id),
-                                std::move(pages), std::move(scene));
+                    workspace::Scene scene,
+                    bool keep_selection) {
+    auto* resumer =
+        new Resumer(browser, std::move(activity_id), std::move(pages),
+                    std::move(scene), keep_selection);
     resumer->Next();
   }
 
@@ -302,11 +305,13 @@ class Resumer {
   Resumer(BrowserWindowInterface* browser,
           std::string activity_id,
           std::vector<Page> pages,
-          workspace::Scene scene)
+          workspace::Scene scene,
+          bool keep_selection)
       : browser_(browser->GetWeakPtr()),
         activity_id_(std::move(activity_id)),
         pages_(std::move(pages)),
-        scene_(std::move(scene)) {}
+        scene_(std::move(scene)),
+        keep_selection_(keep_selection) {}
 
   void Next() {
     BrowserWindowInterface* browser = browser_.get();
@@ -380,7 +385,7 @@ class Resumer {
     if (focus == TabStripModel::kNoTab && !pages_.empty()) {
       focus = index_of(pages_.front().id);
     }
-    if (focus != TabStripModel::kNoTab) {
+    if (focus != TabStripModel::kNoTab && !keep_selection_) {
       model->ActivateTabAt(focus);
     }
   }
@@ -390,16 +395,18 @@ class Resumer {
   std::vector<Page> pages_;
   workspace::Scene scene_;
   size_t next_ = 0;
+  bool keep_selection_ = false;
   std::map<std::string, raw_ptr<content::WebContents>> added_;
 };
 
-void CreateAndOpen(BrowserWindowInterface* browser,
-                   std::u16string name,
-                   std::vector<tabs::TabHandle> handles) {
+// Returns the new Activity's id, or empty.
+std::string CreateAndOpen(BrowserWindowInterface* browser,
+                          std::u16string name,
+                          std::vector<tabs::TabHandle> handles) {
   WorkspaceService* service = ServiceFor(browser);
   const std::string space = WorkspaceSpaceOf(browser);
   if (!service || space.empty()) {
-    return;
+    return std::string();
   }
   workspace::CreateActivity create;
   create.id = base::Uuid::GenerateRandomV4().AsLowercaseString();
@@ -410,7 +417,7 @@ void CreateAndOpen(BrowserWindowInterface* browser,
                                                  "New Activity");
   if (!result.ok) {
     ShowToast(browser, u"Couldn't make the Activity");
-    return;
+    return std::string();
   }
   TouchActivity(service, create.id, /*opened=*/true);
   AddOpen(browser, create.id);
@@ -425,6 +432,7 @@ void CreateAndOpen(BrowserWindowInterface* browser,
   } else {
     MoveTabsToActivity(browser, tabs, create.id, /*kept=*/true);
   }
+  return create.id;
 }
 
 // --- Views ------------------------------------------------------------------
@@ -919,6 +927,10 @@ class ResumeShelf : public views::View {
     rebuild_posted_ = false;
     RemoveAllChildViews();
     std::vector<Activity> paused = PausedActivities(browser_);
+    // Resting Activities (6.8 AU-09) wait in the Library instead.
+    std::erase_if(paused, [&](const Activity& activity) {
+      return IsRestingActivity(browser_, activity.id);
+    });
     for (size_t i = 0; i < paused.size() && i < kShelfLimit; ++i) {
       AddChildView(std::make_unique<ResumeRow>(browser_, paused[i]));
     }
@@ -1207,6 +1219,30 @@ void PromptNewActivity(BrowserWindowInterface* browser,
   for (tabs::TabInterface* tab : tabs) {
     handles.push_back(tab->GetHandle());
   }
+  // AU-02 (6.8): no name dialog. The name comes from the tabs, or, for an
+  // empty Activity, from the first page opened in it.
+  if (AutoRuleOn(browser->GetProfile(), workspace::autorules::Rule::kName)) {
+    const std::u16string name = tabs.empty()
+                                    ? std::u16string(workspace::autorules::kUntitled)
+                                    : AutoActivityName(browser, tabs);
+    const std::string id = CreateAndOpen(browser, name, std::move(handles));
+    if (id.empty()) {
+      return;
+    }
+    if (name == workspace::autorules::kUntitled) {
+      MarkActivityNamePending(browser, id);
+    }
+    ShowToastWithAction(
+        browser, u"New Activity “" + name + u"”", "layers", u"Rename",
+        base::BindOnce(
+            [](base::WeakPtr<BrowserWindowInterface> weak, std::string id) {
+              if (BrowserWindowInterface* browser = weak.get()) {
+                PromptRenameActivity(browser, id);
+              }
+            },
+            browser->GetWeakPtr(), id));
+    return;
+  }
   PromptForName(
       browser, u"New Activity", u"Create", u"Untitled Activity",
       base::BindOnce(
@@ -1389,7 +1425,8 @@ void RecordActivityScenes(BrowserWindowInterface* browser) {
 }
 
 void PauseActivity(BrowserWindowInterface* browser,
-                   const std::string& activity_id) {
+                   const std::string& activity_id,
+                   bool show_toast) {
   WorkspaceService* service = ServiceFor(browser);
   const Activity* activity = service ? FindActivity(service, activity_id)
                                      : nullptr;
@@ -1452,6 +1489,9 @@ void PauseActivity(BrowserWindowInterface* browser,
   }
   service->FlushNow();
   NotifyChanged();
+  if (!show_toast) {
+    return;
+  }
   ShowToastWithAction(
       browser, u"Paused “" + title + u"”", "pause", u"Undo",
       base::BindOnce(
@@ -1464,7 +1504,8 @@ void PauseActivity(BrowserWindowInterface* browser,
 }
 
 void ResumeActivity(BrowserWindowInterface* browser,
-                    const std::string& activity_id) {
+                    const std::string& activity_id,
+                    bool keep_selection) {
   WorkspaceService* service = ServiceFor(browser);
   const Activity* activity = service ? FindActivity(service, activity_id)
                                      : nullptr;
@@ -1489,7 +1530,7 @@ void ResumeActivity(BrowserWindowInterface* browser,
     activity = FindActivity(service, activity_id);
   }
   // Already open here: show its last tab.
-  if (!TabsOf(browser, activity_id).empty()) {
+  if (!TabsOf(browser, activity_id).empty() && !keep_selection) {
     AddOpen(browser, activity_id);
     TabStripModel* model = browser->GetTabStripModel();
     model->ActivateTabAt(model->GetIndexOfTab(TabsOf(browser, activity_id)[0]));
@@ -1548,10 +1589,15 @@ void ResumeActivity(BrowserWindowInterface* browser,
   TouchActivity(service, activity_id, /*opened=*/true);
   AddOpen(browser, activity_id);
   if (pages.empty()) {
-    NewTabInActivity(browser, activity_id);
+    if (keep_selection) {
+      RefreshSidebarRows();
+    } else {
+      NewTabInActivity(browser, activity_id);
+    }
     return;
   }
-  Resumer::Start(browser, activity_id, std::move(pages), scene);
+  Resumer::Start(browser, activity_id, std::move(pages), scene,
+                 keep_selection);
 }
 
 void MarkActivityDone(BrowserWindowInterface* browser,

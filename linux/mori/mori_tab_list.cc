@@ -50,6 +50,7 @@
 #include "chrome/browser/ui/views/mori/mori_typography.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/views/mori/mori_auto_rules.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "chrome/common/webui_url_constants.h"
@@ -918,6 +919,29 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
         continue;
       }
       idle.push_back(tab->GetHandle());
+    }
+    // AU-05 (NEXT_GEN_SPEC 6.8): tabs opened in the background and never
+    // looked at were meant for later. When the notice slot is taken they
+    // wait for the next round instead of going to the Archive.
+    if (AutoRuleOn(browser_->GetProfile(),
+                   workspace::autorules::Rule::kLater)) {
+      std::vector<tabs::TabInterface*> unread;
+      std::erase_if(idle, [&](const tabs::TabHandle& handle) {
+        tabs::TabInterface* tab = handle.Get();
+        if (!tab || !NeverShownThisRun(tab->GetContents())) {
+          return false;
+        }
+        unread.push_back(tab);
+        return true;
+      });
+      if (!unread.empty() && TakeNoticeSlot(browser_)) {
+        const size_t count = unread.size();
+        SaveTabsForLater(
+            browser_, unread,
+            count == 1 ? std::u16string(u"Saved an unread tab for later")
+                       : u"Saved " + base::NumberToString16(count) +
+                             u" unread tabs for later");
+      }
     }
     for (const tabs::TabHandle& handle : idle) {
       tabs::TabInterface* tab = handle.Get();

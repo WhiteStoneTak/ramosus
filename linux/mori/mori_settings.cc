@@ -42,6 +42,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
+#include "chrome/browser/ui/views/mori/mori_auto_rules.h"
 #include "chrome/browser/ui/views/mori/mori_boosts.h"
 #include "chrome/browser/ui/views/mori/mori_glass.h"
 #include "chrome/browser/ui/views/mori/mori_film.h"
@@ -1157,6 +1158,33 @@ class SettingsSheet : public views::View {
     }
     Hint(idle, u"Tabs you haven't looked at close, and stay in the "
                u"library's Archive. Favorites and playing tabs stay.");
+    if (base::FeatureList::IsEnabled(kRamosusAutoRules) &&
+        WorkspaceService::IsEnabledFor(profile())) {
+      // NEXT_GEN_SPEC 6.8: rules built so far; Suggest arrives with the
+      // suggestion chip (stage 3).
+      using workspace::autorules::Mode;
+      using workspace::autorules::Rule;
+      static constexpr std::pair<Rule, const char16_t*> kRules[] = {
+          {Rule::kName, u"Name Activities"},
+          {Rule::kPause, u"Pause idle Activities"},
+          {Rule::kResume, u"Resume when I revisit"},
+          {Rule::kLater, u"Save unread tabs for Later"},
+          {Rule::kResting, u"Rest untouched Activities"},
+      };
+      for (const auto& [rule, label] : kRules) {
+        const bool on = AutoRuleMode(profile(), rule) == Mode::kAuto;
+        std::vector<std::pair<std::u16string, base::RepeatingClosure>> modes;
+        modes.emplace_back(u"Automatic",
+                           base::BindRepeating(&SetAutoRuleMode, profile(),
+                                               rule, Mode::kAuto));
+        modes.emplace_back(u"Off",
+                           base::BindRepeating(&SetAutoRuleMode, profile(),
+                                               rule, Mode::kOff));
+        Field(idle, label, Choice(std::move(modes), on ? 0 : 1));
+      }
+      Hint(idle, u"Ramosus does these on its own and tells you each time, "
+                 u"with Undo.");
+    }
   }
 
   void BuildProfiles(views::View* column) {

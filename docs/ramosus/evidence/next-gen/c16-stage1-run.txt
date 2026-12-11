@@ -1,0 +1,14 @@
+2026-12-12 — mac/tests/workspace/check_auto_stage1.py /tmp/ramosus-auto1c
+Build: out/Default/Ramosus.app (Chromium 157.0.8103.78 tree), flags RamosusWorkspace,RamosusMoveToFront,RamosusAutoRules, isolated profile, file:// pages.
+
+activities after naming: [(id, 'Kyoto trip notes', 0)]
+pages after pause:   [(trip, 3 activity, 'Kyoto trip notes', was_live 1), (home, 4 recent, 'Home', 1)]
+pages after revisit: [(trip, 3 activity, 'Kyoto trip notes', 1)]            <- the Today tab joined the saved page; no duplicate
+pages after Undo:    [(trip, 3 activity, 'Kyoto trip notes', 1), (home, 4 recent, 'Kyoto trip notes', 1)]
+RESULTS {'au02_no_dialog': True, 'au02_named_from_page': True, 'au04_no_duplicate': True,
+         'au04_tab_joined_activity': True, 'au04_still_one_tab': True,
+         'au04_undo_tab_in_today': True, 'au04_undo_saved_page_back': True}
+
+Earlier run the same day (/tmp/ramosus-auto1): au02_named_from_page False — naming skipped file:// pages; fixed by allowing file pages, rerun above.
+Capture (test window only): s14a-au04-resumed.jpg — header "Kyoto trip notes 1 · 0", the tab inside it, toast "Resumed “Kyoto trip notes” · Undo".
+Not driven in the real app: AU-03 (needs 4 h idle), AU-05 (needs the 24 h archive), AU-09 (needs 14 days) — unit tested only.

@@ -65,7 +65,13 @@ void PlaceNextNewTabInActivity(BrowserWindowInterface* browser,
 // Later (5.3): saves the given tabs' navigations, closes them and files
 // their pages under Later. Returns how many went. Shows the toast.
 int SaveTabsForLater(BrowserWindowInterface* browser,
-                     const std::vector<tabs::TabInterface*>& tabs);
+                     const std::vector<tabs::TabInterface*>& tabs,
+                     std::u16string toast_text = std::u16string());
+
+// A tab opened in the background and never selected during this run (Save
+// unread tabs for Later, NEXT_GEN_SPEC 6.8 AU-05). Restored tabs count as
+// seen.
+bool NeverShownThisRun(const content::WebContents* contents);
 // The selected tabs of `browser`.
 int SaveSelectionForLater(BrowserWindowInterface* browser);
 

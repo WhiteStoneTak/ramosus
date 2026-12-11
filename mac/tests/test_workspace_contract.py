@@ -19,7 +19,7 @@ AFTER = REPO / "mac/patches/after-mori"
 WORKSPACE_SOURCES = [
     "mori_workspace.cc", "mori_workspace_store.cc", "mori_page_binding.cc",
     "mori_recent_order.cc", "mori_activities.cc", "mori_rewind.cc",
-    "mori_workspace_core.h",
+    "mori_workspace_core.h", "mori_auto_rules.cc", "mori_auto_rules_core.h",
 ]
 
 
@@ -89,7 +89,8 @@ class FlagsTest(unittest.TestCase):
         flags = re.findall(r"BASE_FEATURE\((\w+),\s*base::(\w+)\)", source)
         self.assertEqual(
             sorted(flags),
-            [("kRamosusMoveToFront", "FEATURE_DISABLED_BY_DEFAULT"),
+            [("kRamosusAutoRules", "FEATURE_DISABLED_BY_DEFAULT"),
+             ("kRamosusMoveToFront", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusWorkspace", "FEATURE_DISABLED_BY_DEFAULT")])
 
 
@@ -144,6 +145,48 @@ class IconsTest(unittest.TestCase):
                   "plus", "ellipsis"}
         missing = sorted(n for n in names if f'"{n}"' not in table)
         self.assertEqual(missing, [])
+
+
+class AutoRulesTest(unittest.TestCase):
+    """NEXT_GEN_SPEC 6.8.5 / 6.8.6: what the automatic rules may never do."""
+
+    def test_never_delete_or_purge(self):
+        for name in ("mori_auto_rules.cc", "mori_auto_rules_core.h"):
+            source = read(name)
+            self.assertNotIn("DeleteActivity", source, name)
+            self.assertNotIn("PurgePages", source, name)
+
+    def test_every_rule_checks_feature_and_mode(self):
+        body = function(read("mori_auto_rules.cc"), "bool AutoRuleOn(")
+        self.assertIn("kRamosusAutoRules", body)
+        self.assertIn("IsEnabledFor(profile)", body)
+        self.assertIn("Mode::kAuto", body)
+
+    def test_structural_rules_take_the_notice_slot(self):
+        """A rule that moves pages shows it (with Undo) or does not act."""
+        source = read("mori_auto_rules.cc")
+        self.assertIn("TakeNoticeSlot",
+                      function(source, "void ResumeOnRevisit("))
+        self.assertIn("TakeNoticeSlot",
+                      function(source, "void CheckIdle()"))
+        self.assertIn("TakeNoticeSlot",
+                      function(read("mori_tab_list.cc"), "void ArchiveIdleTabs()"))
+
+    def test_rows_wait_for_the_sidebar(self):
+        source = read("mori_auto_rules.cc")
+        self.assertIn("SidebarBusy", function(source, "void ResumeOnRevisit("))
+        self.assertIn("SidebarBusy", function(source, "void CheckIdle()"))
+
+    def test_resume_keeps_the_selection(self):
+        self.assertIn("keep_selection=*/true",
+                      function(read("mori_auto_rules.cc"),
+                               "void ResumeOnRevisit("))
+
+    def test_pause_respects_discard_protection(self):
+        body = function(read("mori_auto_rules.cc"),
+                        "bool Protected(content::WebContents* contents)")
+        self.assertIn("PROACTIVE", body)
+        self.assertIn("kProtected", body)
 
 
 class OrderTest(unittest.TestCase):
