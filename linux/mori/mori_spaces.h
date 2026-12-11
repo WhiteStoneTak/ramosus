@@ -13,11 +13,14 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "base/callback_list.h"
 #include "base/functional/callback.h"
 #include "chrome/browser/ui/views/mori/mori_spaces_core.h"
+#include "third_party/skia/include/core/SkColor.h"
 
 class BrowserWindowInterface;
 class Profile;
@@ -31,8 +34,14 @@ namespace mori {
 struct SpaceInfo {
   std::string id;
   std::u16string name;
+  // Always a Lucide name or an emoji: a Space without an icon shows a
+  // default one.
   std::string icon;
   bool active = false;
+  // Index into kThemeGradients, or -1 for the window's theme.
+  int light = -1;
+  // Tabs the Space keeps (its last saved snapshot).
+  size_t tab_count = 0;
 };
 
 // The Spaces in order; empty until the profile's file has been read.
@@ -90,6 +99,26 @@ void ShowMessageDialog(BrowserWindowInterface* browser,
                        const std::u16string& title,
                        const std::u16string& message,
                        const std::u16string& dismiss_label);
+
+// Edits a Space in place (each saves at once and tells the observers).
+void RenameSpace(BrowserWindowInterface* browser,
+                 const std::string& id,
+                 const std::u16string& name);
+void SetSpaceIcon(BrowserWindowInterface* browser,
+                  const std::string& id,
+                  const std::string& icon);
+void SetSpaceLight(BrowserWindowInterface* browser,
+                   const std::string& id,
+                   int light);
+
+// The shown Space's light as a theme gradient, if it has its own.
+std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(Profile* profile);
+
+// The glass popover that edits a Space: its name, its Lucide icon and its
+// light. Changes apply as they are made; Esc or a click away closes it.
+void ShowEditSpace(BrowserWindowInterface* browser,
+                   const std::string& id,
+                   views::View* anchor);
 
 // The row of Space buttons at the bottom of the sidebar.
 std::unique_ptr<views::View> CreateSpaceSwitcher(

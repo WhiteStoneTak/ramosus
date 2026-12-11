@@ -6,7 +6,9 @@
 namespace mori {
 
 // Shared by browser chrome and Mori panels; matches the sidebar URL field.
-inline constexpr int kUiFontSize = 15;
+// Ramosus: the platform's 13px (Arc's and Zen's sidebars), denser and
+// quieter than Mori 3's 15px.
+inline constexpr int kUiFontSize = 13;
 
 inline gfx::FontList UiFont(
     gfx::Font::Weight weight = gfx::Font::Weight::NORMAL) {
@@ -15,8 +17,8 @@ inline gfx::FontList UiFont(
       .DeriveWithWeight(weight);
 }
 
-// Key caps, badges and other small captions beside 15px text.
-inline constexpr int kUiCaptionFontSize = 12;
+// Key caps, badges and other small captions beside the UI text.
+inline constexpr int kUiCaptionFontSize = 11;
 
 inline gfx::FontList UiCaptionFont(
     gfx::Font::Weight weight = gfx::Font::Weight::NORMAL) {

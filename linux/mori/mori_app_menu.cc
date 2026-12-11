@@ -6,7 +6,6 @@
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
-#include "chrome/browser/ui/views/mori/mori_assistant.h"
 #include "chrome/browser/ui/views/mori/mori_command_ids.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_sidebar.h"
@@ -45,10 +44,6 @@ void BuildAppMenu(ui::SimpleMenuModel* model, BrowserWindowInterface* browser) {
                          Icon("archive"));
   model->AddItemWithIcon(kCommandPeekClipboard, u"Peek a Link", Icon("eye"));
   model->AddSeparator(ui::NORMAL_SEPARATOR);
-  model->AddItemWithIcon(kCommandToggleAssistant,
-                         IsAssistantOpen(browser) ? u"Hide Assistant"
-                                                  : u"Show Assistant",
-                         Icon("sparkles"));
   model->AddItemWithIcon(IDC_TOGGLE_VERTICAL_TABS,
                          IsSidebarHiddenIn(browser) ? u"Show Sidebar"
                                                   : u"Hide Sidebar",

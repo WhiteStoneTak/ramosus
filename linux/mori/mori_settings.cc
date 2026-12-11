@@ -24,6 +24,7 @@
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "cc/paint/paint_flags.h"
+#include "cc/paint/paint_filter.h"
 #include "cc/paint/paint_shader.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
@@ -41,9 +42,10 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
-#include "chrome/browser/ui/views/mori/mori_assistant.h"
 #include "chrome/browser/ui/views/mori/mori_boosts.h"
-#include "chrome/browser/ui/views/mori/mori_codex.h"
+#include "chrome/browser/ui/views/mori/mori_glass.h"
+#include "chrome/browser/ui/views/mori/mori_film.h"
+#include "chrome/browser/ui/views/mori/mori_corners.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_import.h"
 #include "chrome/browser/ui/views/mori/mori_layout.h"
@@ -76,6 +78,8 @@
 #include "ui/events/event_observer.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/scoped_canvas.h"
+#include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/color_utils.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -101,9 +105,17 @@ namespace mori {
 namespace {
 
 // Mori's sizes (settings.rs).
-constexpr int kHeaderHeight = 56;
-constexpr int kRailWidth = 200;
-constexpr int kContentMaxWidth = 620;
+// Ramosus (Arc's model): a compact panel over the dimmed page, the
+// categories as icon tabs across its top.
+constexpr int kPanelMaxWidth = 600;
+constexpr int kPanelMaxHeight = 680;
+constexpr int kPanelMargin = 28;
+constexpr int kTitleHeight = 34;
+constexpr int kTabsHeight = 58;
+constexpr int kHeaderHeight = kTitleHeight + kTabsHeight;
+constexpr int kTabWidth = 56;
+constexpr float kPanelRadius = 14;
+constexpr int kContentMaxWidth = 540;
 constexpr int kLabelWidth = 150;
 constexpr int kMaxSegments = 4;
 
@@ -116,7 +128,6 @@ enum class Category {
   kSites,
   kPrivacy,
   kPasswords,
-  kAssistant,
   kImport,
   kAbout,
 };
@@ -125,6 +136,8 @@ struct CategoryInfo {
   Category category;
   const char16_t* label;
   const char* icon;
+  // The name under its icon in the tab row, when shorter than `label`.
+  const char16_t* tab = nullptr;
 };
 
 constexpr CategoryInfo kCategories[] = {
@@ -136,9 +149,8 @@ constexpr CategoryInfo kCategories[] = {
     {Category::kSites, u"Sites", "globe"},
     {Category::kPrivacy, u"Privacy", "shield"},
     {Category::kPasswords, u"Passwords", "key-round"},
-    {Category::kAssistant, u"Assistant", "sparkles"},
     {Category::kImport, u"Import", "import"},
-    {Category::kAbout, u"About Ramosus", "info"},
+    {Category::kAbout, u"About Ramosus", "info", u"About"},
 };
 
 // Mori's ARCHIVE_OPTIONS (hours).
@@ -271,7 +283,7 @@ class CenterColumn : public views::View {
       const views::SizeBounds& available_size) const override {
     const int width = available_size.width().is_bounded()
                           ? available_size.width().value()
-                          : kContentMaxWidth + 56;
+                          : kContentMaxWidth + 40;
     return gfx::Size(width,
                      children().empty()
                          ? 0
@@ -284,40 +296,56 @@ class CenterColumn : public views::View {
       return;
     }
     const int column = ColumnWidth(width());
-    children()[0]->SetBounds((width() - column) / 2, 24, column,
+    children()[0]->SetBounds((width() - column) / 2, 16, column,
                              children()[0]->GetHeightForWidth(column));
   }
 
  private:
   static int ColumnWidth(int width) {
-    return std::max(200, std::min(kContentMaxWidth, width - 56));
+    return std::max(200, std::min(kContentMaxWidth, width - 40));
   }
 };
 
 BEGIN_METADATA(CenterColumn)
 END_METADATA
 
-// A settings card: Mori's rounded, bordered group of fields.
+// A settings card (Arc's group): rows of label and control on one glass
+// slab, a hairline between rows.
 class Card : public views::View {
   METADATA_HEADER(Card, views::View)
 
  public:
   Card() {
     SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kVertical, gfx::Insets(16), 12));
+        views::BoxLayout::Orientation::kVertical, gfx::Insets::VH(4, 14), 0));
   }
   void OnPaintBackground(gfx::Canvas* canvas) override {
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     gfx::RectF bounds(GetLocalBounds());
-    flags.setColor(IsDark(this) ? SkColorSetA(SK_ColorWHITE, 0x08)
-                                : SK_ColorWHITE);
-    canvas->DrawRoundRect(bounds, 8, flags);
-    flags.setStyle(cc::PaintFlags::kStroke_Style);
-    flags.setStrokeWidth(1);
-    flags.setColor(Foreground(this, 0x1A));
-    bounds.Inset(0.5f);
-    canvas->DrawRoundRect(bounds, 7.5f, flags);
+    const bool dark = IsDark(this);
+    flags.setColor(dark ? SkColorSetA(SK_ColorWHITE, 0x0B)
+                        : SkColorSetA(SK_ColorWHITE, 0xE6));
+    canvas->DrawRoundRect(bounds, 10, flags);
+    PaintGlassRect(canvas, bounds, 10, Glass::kInset, dark);
+    if (!dark) {
+      flags.setStyle(cc::PaintFlags::kStroke_Style);
+      flags.setStrokeWidth(1);
+      flags.setColor(SkColorSetA(SkColorSetRGB(0x1E, 0x19, 0x3C), 0x14));
+      gfx::RectF edge = bounds;
+      edge.Inset(0.5f);
+      canvas->DrawRoundRect(edge, 9.5f, flags);
+    }
+    // Hairlines between the rows.
+    const SkColor hairline = dark ? SkColorSetA(SK_ColorWHITE, 0x10)
+                                  : SkColorSetA(SK_ColorBLACK, 0x0F);
+    const auto& rows = children();
+    for (size_t i = 1; i < rows.size(); ++i) {
+      if (!rows[i]->GetVisible()) {
+        continue;
+      }
+      canvas->FillRect(gfx::Rect(14, rows[i]->y(), width() - 28, 1), hairline);
+    }
   }
 };
 
@@ -331,37 +359,41 @@ class SettingsSheet : public views::View {
  public:
   SettingsSheet(BrowserView* browser_view, base::RepeatingClosure close)
       : browser_view_(browser_view), close_(std::move(close)) {
-    // Header: back, "Settings", Done.
+    // The title row: close, the category's name (as Arc's window title).
     header_ = AddChildView(std::make_unique<views::BoxLayoutView>());
-    header_->SetInsideBorderInsets(gfx::Insets::VH(0, 16));
+    header_->SetInsideBorderInsets(gfx::Insets::TLBR(6, 10, 0, 10));
     header_->SetBetweenChildSpacing(8);
     header_->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kCenter);
     header_->AddChildView(std::make_unique<PaintedButton>(
-        close_, gfx::Size(28, 28),
+        close_, gfx::Size(22, 22),
         base::BindRepeating([](views::Button* b, gfx::Canvas* canvas,
                                bool hovered) {
-          if (hovered) {
-            cc::PaintFlags flags;
-            flags.setAntiAlias(true);
-            flags.setColor(Foreground(b, 0x14));
-            canvas->DrawRoundRect(gfx::RectF(b->GetLocalBounds()), 6, flags);
-          }
+          cc::PaintFlags flags;
+          flags.setAntiAlias(true);
+          flags.setColor(Foreground(b, hovered ? 0x24 : 0x12));
+          canvas->DrawCircle(gfx::RectF(b->GetLocalBounds()).CenterPoint(), 9,
+                             flags);
           const gfx::ImageSkia icon = gfx::CreateVectorIcon(
-              LucideIcon("arrow-left"), 16, Foreground(b));
+              LucideIcon("x"), 12, Foreground(b, hovered ? 0xF0 : 0x99));
           canvas->DrawImageInt(icon, (b->width() - icon.width()) / 2,
                                (b->height() - icon.height()) / 2);
         }),
-        u"Back"));
-    auto* title = header_->AddChildView(std::make_unique<ThemedLabel>(
+        u"Close settings"));
+    title_ = header_->AddChildView(std::make_unique<ThemedLabel>(
         u"Settings", false, gfx::Font::Weight::SEMIBOLD));
-    header_->SetFlexForView(title, 1);
-    header_->AddChildView(TextButton(u"Done", true, close_));
+    title_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    header_->SetFlexForView(title_, 1);
+    // Balances the close button so the title is centred.
+    header_->AddChildView(std::make_unique<views::View>())
+        ->SetPreferredSize(gfx::Size(22, 22));
 
+    // The categories, as icon tabs (Arc's settings toolbar).
     rail_ = AddChildView(std::make_unique<views::BoxLayoutView>());
-    rail_->SetOrientation(views::BoxLayout::Orientation::kVertical);
-    rail_->SetInsideBorderInsets(gfx::Insets(12));
+    rail_->SetOrientation(views::BoxLayout::Orientation::kHorizontal);
+    rail_->SetInsideBorderInsets(gfx::Insets::VH(4, 10));
     rail_->SetBetweenChildSpacing(2);
-    rail_->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kStretch);
+    rail_->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kCenter);
+    rail_->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kCenter);
 
     scroll_ = AddChildView(std::make_unique<views::ScrollView>());
     scroll_->SetBackgroundColor(std::nullopt);
@@ -406,28 +438,68 @@ class SettingsSheet : public views::View {
   void ShowAppearance() { Pick(Category::kAppearance); }
 
   void Layout(PassKey) override {
-    header_->SetBounds(0, 0, width(), kHeaderHeight);
-    rail_->SetBounds(0, kHeaderHeight, kRailWidth, height() - kHeaderHeight);
-    scroll_->SetBounds(kRailWidth + 1, kHeaderHeight + 1,
-                       width() - kRailWidth - 1, height() - kHeaderHeight - 1);
+    const gfx::Rect panel = PanelBounds();
+    header_->SetBounds(panel.x(), panel.y(), panel.width(), kTitleHeight);
+    rail_->SetBounds(panel.x(), panel.y() + kTitleHeight, panel.width(),
+                     kTabsHeight);
+    scroll_->SetBounds(panel.x(), panel.y() + kHeaderHeight + 1, panel.width(),
+                       std::max(0, panel.height() - kHeaderHeight - 1 - 8));
   }
 
+  // The page dims under a compact panel of glass.
   void OnPaintBackground(gfx::Canvas* canvas) override {
+    const bool dark = IsDark(this);
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    flags.setColor(IsDark(this) ? SkColorSetRGB(0x16, 0x16, 0x17)
-                                : SkColorSetRGB(0xFA, 0xFA, 0xFA));
+    flags.setColor(SkColorSetA(SK_ColorBLACK, dark ? 0x52 : 0x2E));
     canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), kContentCardRadius,
                           flags);
-    flags.setColor(Foreground(this, 0x1A));
-    canvas->FillRect(gfx::Rect(0, kHeaderHeight, width(), 1),
-                     Foreground(this, 0x1A));
-    canvas->FillRect(gfx::Rect(kRailWidth, kHeaderHeight, 1,
-                               height() - kHeaderHeight),
+    const gfx::RectF panel(PanelBounds());
+    cc::PaintFlags shadow;
+    shadow.setAntiAlias(true);
+    shadow.setColor(SkColorSetA(SK_ColorBLACK, dark ? 0x80 : 0x30));
+    shadow.setImageFilter(sk_make_sp<cc::BlurPaintFilter>(
+        18, 18, SkTileMode::kDecal, nullptr));
+    canvas->DrawRoundRect(panel + gfx::Vector2dF(0, 10), kPanelRadius, shadow);
+    flags.setColor(dark ? SkColorSetRGB(0x14, 0x18, 0x29)
+                        : SkColorSetRGB(0xF4, 0xF3, 0xF8));
+    canvas->DrawRoundRect(panel, kPanelRadius, flags);
+    PaintGlassRect(canvas, panel, kPanelRadius, Glass::kInset, dark);
+    {
+      gfx::ScopedCanvas scoped(canvas);
+      const float scale = canvas->UndoDeviceScaleFactor();
+      gfx::RectF pixels = panel;
+      pixels.Scale(scale);
+      film::PaintSpectralRim(
+          canvas,
+          SmoothRoundRectPath(gfx::RectFToSkRect(pixels), kPanelRadius * scale),
+          dark, 0.6f);
+    }
+    canvas->FillRect(gfx::Rect(static_cast<int>(panel.x()) + 14,
+                               static_cast<int>(panel.y()) + kHeaderHeight,
+                               static_cast<int>(panel.width()) - 28, 1),
                      Foreground(this, 0x14));
   }
 
+  // A press on the dimmed page outside the panel closes settings.
+  bool OnMousePressed(const ui::MouseEvent& event) override {
+    if (!PanelBounds().Contains(event.location())) {
+      close_.Run();
+      return true;
+    }
+    return false;
+  }
+
  private:
+  gfx::Rect PanelBounds() const {
+    const int width =
+        std::min(kPanelMaxWidth, std::max(0, this->width() - 2 * kPanelMargin));
+    const int height = std::min(kPanelMaxHeight,
+                                std::max(0, this->height() - 2 * kPanelMargin));
+    return gfx::Rect((this->width() - width) / 2, (this->height() - height) / 2,
+                     width, height);
+  }
+
   BrowserWindowInterface* browser() { return browser_view_->browser(); }
   Profile* profile() { return browser()->GetProfile(); }
   PrefService* prefs() { return profile()->GetPrefs(); }
@@ -457,14 +529,9 @@ class SettingsSheet : public views::View {
     field_controllers_.clear();
     auto* column = center_->AddChildView(std::make_unique<views::BoxLayoutView>());
     column->SetOrientation(views::BoxLayout::Orientation::kVertical);
-    column->SetBetweenChildSpacing(22);
+    column->SetBetweenChildSpacing(16);
     column->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kStretch);
-    for (const CategoryInfo& info : kCategories) {
-      if (info.category == category_) {
-        column->AddChildView(std::make_unique<ThemedLabel>(
-            info.label, false, gfx::Font::Weight::SEMIBOLD));
-      }
-    }
+
     switch (category_) {
       case Category::kGeneral:
         BuildGeneral(column);
@@ -490,9 +557,6 @@ class SettingsSheet : public views::View {
       case Category::kPasswords:
         BuildPasswords(column);
         break;
-      case Category::kAssistant:
-        BuildAssistant(column);
-        break;
       case Category::kImport:
         BuildImport(column);
         break;
@@ -506,41 +570,54 @@ class SettingsSheet : public views::View {
     SchedulePaint();
   }
 
+  // The categories across the panel's top: an icon over its name; the
+  // shown one a lens (Arc's settings toolbar).
   void BuildRail() {
     rail_->RemoveAllChildViews();
+    // Each tab is as wide as its name needs, so none is cut short.
+    const gfx::FontList tab_font = gfx::FontList().DeriveWithSizeDelta(-3)
+                                       .DeriveWithWeight(gfx::Font::Weight::SEMIBOLD);
     for (const CategoryInfo& info : kCategories) {
       const bool active = info.category == category_;
-      const std::u16string label = info.label;
+      const std::u16string label = info.tab ? info.tab : info.label;
       const char* icon = info.icon;
+      if (active) {
+        title_->SetText(info.label);
+      }
+      const int tab_width =
+          std::max(kTabWidth - 8, gfx::GetStringWidth(label, tab_font) + 14);
       rail_->AddChildView(std::make_unique<PaintedButton>(
           base::BindRepeating(&SettingsSheet::Pick, base::Unretained(this),
                               info.category),
-          gfx::Size(kRailWidth - 24, 32),
+          gfx::Size(tab_width, 48),
           base::BindRepeating(
               [](bool active, std::u16string label, const char* icon,
                  views::Button* b, gfx::Canvas* canvas, bool hovered) {
-                cc::PaintFlags flags;
-                flags.setAntiAlias(true);
-                if (active || hovered) {
-                  flags.setColor(Foreground(
-                      b, active ? (IsDark(b) ? 0x1A : 0x12) : 0x0D));
-                  canvas->DrawRoundRect(gfx::RectF(b->GetLocalBounds()),
-                                        kRadiusControl, flags);
+                const gfx::RectF bounds(b->GetLocalBounds());
+                if (active) {
+                  PaintGlassRect(canvas, bounds, 9, Glass::kLens, IsDark(b));
+                } else if (hovered) {
+                  cc::PaintFlags flags;
+                  flags.setAntiAlias(true);
+                  flags.setColor(Foreground(b, 0x0F));
+                  canvas->DrawRoundRect(bounds, 9, flags);
                 }
-                const gfx::ImageSkia image = gfx::CreateVectorIcon(
-                    LucideIcon(icon), 15,
-                    active ? Foreground(b) : Muted(b));
-                canvas->DrawImageInt(image, 10,
-                                     (b->height() - image.height()) / 2);
-                canvas->DrawStringRect(
+                const SkColor color =
+                    active ? Foreground(b) : Foreground(b, hovered ? 0xD0 : 0x99);
+                const gfx::ImageSkia image =
+                    gfx::CreateVectorIcon(LucideIcon(icon), 17, color);
+                canvas->DrawImageInt(image, (b->width() - image.width()) / 2, 7);
+                canvas->DrawStringRectWithFlags(
                     label,
-                    UiFont(active ? gfx::Font::Weight::MEDIUM
-                                    : gfx::Font::Weight::NORMAL),
-                    active ? Foreground(b) : Foreground(b, 0xBF),
-                    gfx::Rect(35, 0, b->width() - 35, b->height()));
+                    gfx::FontList().DeriveWithSizeDelta(-3).DeriveWithWeight(
+                        active ? gfx::Font::Weight::SEMIBOLD
+                               : gfx::Font::Weight::MEDIUM),
+                    color, gfx::Rect(0, 28, b->width(), 16),
+                    gfx::Canvas::TEXT_ALIGN_CENTER |
+                        gfx::Canvas::NO_SUBPIXEL_RENDERING);
               },
               active, label, icon),
-          label));
+          std::u16string(info.label)));
     }
   }
 
@@ -556,12 +633,13 @@ class SettingsSheet : public views::View {
   Card* Section(views::View* column, const std::u16string& title) {
     auto* section = column->AddChildView(std::make_unique<views::BoxLayoutView>());
     section->SetOrientation(views::BoxLayout::Orientation::kVertical);
-    section->SetBetweenChildSpacing(8);
+    section->SetBetweenChildSpacing(6);
     section->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kStretch);
     if (!title.empty()) {
       auto* label = section->AddChildView(std::make_unique<ThemedLabel>(
-          base::i18n::ToUpper(title), true, gfx::Font::Weight::SEMIBOLD));
-      label->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 4)));
+          title, true, gfx::Font::Weight::SEMIBOLD));
+      label->SetFontList(UiCaptionFont(gfx::Font::Weight::SEMIBOLD));
+      label->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 6)));
     }
     return section->AddChildView(std::make_unique<Card>());
   }
@@ -572,23 +650,28 @@ class SettingsSheet : public views::View {
     auto* row = card->AddChildView(std::make_unique<views::BoxLayoutView>());
     row->SetBetweenChildSpacing(12);
     row->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kCenter);
-    row->SetMinimumCrossAxisSize(30);
+    row->SetMinimumCrossAxisSize(40);
+    row->SetInsideBorderInsets(gfx::Insets::VH(5, 0));
     auto* name = row->AddChildView(std::make_unique<ThemedLabel>(label, false));
     name->SetPreferredSize(gfx::Size(kLabelWidth, 20));
     name->SetElideBehavior(gfx::ELIDE_TAIL);
     auto* holder = row->AddChildView(std::make_unique<views::BoxLayoutView>());
-    holder->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kStart);
+    // Arc: the control sits at the row's end.
+    holder->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kEnd);
     holder->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kCenter);
     row->SetFlexForView(holder, 1);
     views::View* added = holder->AddChildView(std::move(control));
     if (views::IsViewClass<FlowView>(added)) {
+      holder->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kStart);
       holder->SetFlexForView(added, 1);
     }
   }
 
   void Hint(views::View* card, const std::u16string& text) {
     auto* hint = card->AddChildView(std::make_unique<ThemedLabel>(text, true));
+    hint->SetFontList(UiCaptionFont());
     hint->SetMultiLine(true);
+    hint->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(9, 0)));
   }
 
   // A segmented control for a few options, wrapping pills for more.
@@ -661,16 +744,22 @@ class SettingsSheet : public views::View {
   std::unique_ptr<views::View> Toggle(bool on,
                                       base::RepeatingCallback<void(bool)> set) {
     return std::make_unique<PaintedButton>(
-        Then(base::BindRepeating(set, !on)), gfx::Size(36, 20),
+        Then(base::BindRepeating(set, !on)), gfx::Size(34, 20),
         base::BindRepeating(
             [](bool on, views::Button* b, gfx::Canvas* canvas, bool hovered) {
               cc::PaintFlags flags;
               flags.setAntiAlias(true);
               flags.setColor(on ? Primary(b)
-                                : Foreground(b, IsDark(b) ? 0x26 : 0x40));
+                                : Foreground(b, IsDark(b) ? 0x2E : 0x33));
               canvas->DrawRoundRect(gfx::RectF(b->GetLocalBounds()), 10, flags);
-              flags.setColor(SK_ColorWHITE);
-              canvas->DrawCircle(gfx::PointF(on ? 26 : 10, 10), 8, flags);
+              // The knob, with a little shadow.
+              cc::PaintFlags knob;
+              knob.setAntiAlias(true);
+              knob.setColor(SkColorSetA(SK_ColorBLACK, 0x30));
+              const gfx::PointF center(on ? 24 : 10, 10);
+              canvas->DrawCircle(center + gfx::Vector2dF(0, 0.5f), 8, knob);
+              knob.setColor(SK_ColorWHITE);
+              canvas->DrawCircle(center, 8, knob);
             },
             on),
         on ? u"On" : u"Off");
@@ -680,7 +769,7 @@ class SettingsSheet : public views::View {
                                           bool primary,
                                           base::RepeatingClosure run) {
     return std::make_unique<PaintedButton>(
-        std::move(run), gfx::Size(TextWidth(label) + 28, 28),
+        std::move(run), gfx::Size(TextWidth(label) + 24, 26),
         base::BindRepeating(
             [](bool primary, std::u16string label, views::Button* b,
                gfx::Canvas* canvas, bool hovered) {
@@ -1162,50 +1251,6 @@ class SettingsSheet : public views::View {
     }()));
   }
 
-  void BuildAssistant(views::View* column) {
-    Card* assistant = Section(column, u"Assistant");
-    Hint(assistant,
-         codex_.has_value()
-             ? (codex_->empty()
-                    ? u"The assistant runs on Codex, which isn't installed. "
-                      u"Install it and sign in with `codex login`."
-                    : u"The assistant runs on Codex (" +
-                          codex_->LossyDisplayName() +
-                          u"), with your Codex sign-in. It asks before it "
-                          u"reads a page or changes anything.")
-             : u"Looking for Codex…");
-    assistant->AddChildView(Buttons([&] {
-      std::vector<std::unique_ptr<views::View>> buttons;
-      buttons.push_back(TextButton(
-          IsAssistantOpen(browser()) ? u"Hide Assistant" : u"Show Assistant",
-          false,
-          base::BindRepeating(
-              [](base::WeakPtr<SettingsSheet> sheet,
-                 BrowserWindowInterface* b) {
-                if (sheet) {
-                  sheet->close_.Run();
-                }
-                ToggleAssistant(b);
-              },
-              weak_factory_.GetWeakPtr(), browser())));
-      return buttons;
-    }()));
-    if (!codex_.has_value() && !codex_pending_) {
-      codex_pending_ = true;
-      base::ThreadPool::PostTaskAndReplyWithResult(
-          FROM_HERE, {base::MayBlock()}, base::BindOnce(&FindCodexBinary),
-          base::BindOnce(&SettingsSheet::OnCodex, weak_factory_.GetWeakPtr()));
-    }
-  }
-
-  void OnCodex(std::optional<base::FilePath> path) {
-    codex_ = path.value_or(base::FilePath());
-    codex_pending_ = false;
-    if (category_ == Category::kAssistant) {
-      PostRebuild();
-    }
-  }
-
   // ---- Sync.
 
   // Passes a text field's edits on (the sheet is rebuilt often; what was
@@ -1483,6 +1528,7 @@ class SettingsSheet : public views::View {
   base::RepeatingClosure close_;
   Category category_ = Category::kGeneral;
   raw_ptr<views::BoxLayoutView> header_ = nullptr;
+  raw_ptr<ThemedLabel> title_ = nullptr;
   raw_ptr<views::BoxLayoutView> rail_ = nullptr;
   raw_ptr<views::ScrollView> scroll_ = nullptr;
   raw_ptr<CenterColumn> center_ = nullptr;
@@ -1492,8 +1538,6 @@ class SettingsSheet : public views::View {
   bool setting_default_browser_ = false;
   bool default_browser_requested_ = false;
   base::RepeatingTimer default_browser_timer_;
-  std::optional<base::FilePath> codex_;
-  bool codex_pending_ = false;
   base::CallbackListSubscription engines_loaded_;
   // Sync's page: what was typed, and the setup in progress.
   std::u16string sync_server_;

@@ -11,9 +11,12 @@
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_SPACES_CORE_H_
 
 #include <algorithm>
+#include <cstddef>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -42,14 +45,32 @@ struct SavedTab {
 struct Space {
   std::string id;
   std::string name;
-  // A Lucide icon name or a short emoji; empty shows the name's first letter.
+  // A Lucide icon name or a short emoji; empty shows a default Lucide icon.
   std::string icon;
   std::vector<SavedTab> tabs;
   // Index into `tabs` of the tab to select when the Space is shown, or -1.
   int selected = -1;
+  // The Space's light: an index into the eight theme gradients, or -1 for
+  // the window's theme.
+  int light = -1;
 
   bool operator==(const Space&) const = default;
 };
+
+// Number of theme gradients a Space's light can take (mori_themes.h).
+inline constexpr int kLightCount = 8;
+
+// Lucide icons offered for Spaces (the Edit Space grid), in grid order.
+inline constexpr std::string_view kSpaceIcons[] = {
+    "house",    "briefcase",     "code",       "palette",       "book-open",
+    "graduation-cap", "lightbulb", "flask-conical", "atom",     "chart-line",
+    "inbox",    "calendar",      "newspaper",  "wallet",        "shopping-bag",
+    "users",    "baby",          "dog",        "heart",         "music",
+    "film",     "camera",        "gamepad-2",  "coffee",        "pizza",
+    "plane",    "map",           "compass",    "mountain",      "trees",
+    "leaf",     "waves",         "sun",        "moon",          "star",
+    "flame",    "rocket",        "gift",       "dumbbell",      "bike"};
+
 
 struct Store {
   std::vector<Space> spaces;
@@ -57,6 +78,43 @@ struct Store {
 
   bool operator==(const Store&) const = default;
 };
+
+// The first icon of kSpaceIcons no Space uses (from `start`), so a new
+// Space is distinct at a glance.
+inline std::string NextIcon(const Store& store, size_t start = 1) {
+  std::set<std::string_view> used;
+  for (const Space& space : store.spaces) {
+    used.insert(space.icon);
+  }
+  const size_t count = std::size(kSpaceIcons);
+  for (size_t i = 0; i < count; ++i) {
+    const std::string_view icon = kSpaceIcons[(start + i) % count];
+    if (!used.contains(icon)) {
+      return std::string(icon);
+    }
+  }
+  return std::string(kSpaceIcons[(start + store.spaces.size()) % count]);
+}
+
+// The least used light, so a new Space's light differs from the others'.
+inline int NextLight(const Store& store) {
+  int counts[kLightCount] = {};
+  for (const Space& space : store.spaces) {
+    if (space.light >= 0 && space.light < kLightCount) {
+      ++counts[space.light];
+    }
+  }
+  // The least used light, in order, starting after Violet (the default film
+  // is already violet).
+  int best = 1;
+  for (int i = 1; i <= kLightCount; ++i) {
+    const int light = i % kLightCount;
+    if (counts[light] < counts[best]) {
+      best = light;
+    }
+  }
+  return best;
+}
 
 // A name the user typed, made safe: trimmed, control characters removed,
 // truncated to kMaxNameLength code points. Empty if nothing is left.
@@ -117,7 +175,7 @@ inline std::string UniqueName(const Store& store) {
 // A Store with one Space, as a profile that never used Spaces has.
 inline Store DefaultStore(std::string id) {
   Store store;
-  store.spaces.push_back(Space{std::move(id), "Home", "", {}, -1});
+  store.spaces.push_back(Space{std::move(id), "Home", "house", {}, -1, -1});
   store.active = store.spaces[0].id;
   return store;
 }
@@ -134,7 +192,8 @@ inline std::optional<std::string> Create(Store& store,
   if (clean.empty()) {
     clean = UniqueName(store);
   }
-  store.spaces.push_back(Space{id, std::move(clean), "", {}, -1});
+  store.spaces.push_back(Space{id, std::move(clean), NextIcon(store), {}, -1,
+                               NextLight(store)});
   return id;
 }
 
@@ -226,6 +285,9 @@ inline base::DictValue ToValue(const Store& store) {
     if (!space.icon.empty()) {
       dict.Set("icon", space.icon);
     }
+    if (space.light >= 0) {
+      dict.Set("light", space.light);
+    }
     dict.Set("selected", space.selected);
     dict.Set("tabs", std::move(tabs));
     spaces.Append(std::move(dict));
@@ -271,6 +333,10 @@ inline std::optional<Store> FromValue(const base::Value& value) {
     }
     if (const std::string* icon = dict->FindString("icon")) {
       space.icon = icon->substr(0, 32);
+    }
+    if (const std::optional<int> light = dict->FindInt("light");
+        light && *light >= 0 && *light < kLightCount) {
+      space.light = *light;
     }
     if (const base::ListValue* tabs = dict->FindList("tabs")) {
       for (const base::Value& tab_value : *tabs) {

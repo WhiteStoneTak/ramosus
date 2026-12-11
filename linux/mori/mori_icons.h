@@ -20,6 +20,10 @@ namespace mori {
 // that hands icons to Chromium (menus, buttons).
 COMPONENT_EXPORT(GFX) const gfx::VectorIcon& LucideIcon(std::string_view name);
 
+// Whether `name` is in Mori's generated Lucide table (else LucideIcon falls
+// back to a circle).
+COMPONENT_EXPORT(GFX) bool IsLucideIcon(std::string_view name);
+
 // Paints Mori's Lucide version of `icon` at `dip_size`. Returns false when
 // Mori has no replacement and Chromium's own icon should be painted.
 bool PaintReplacementIcon(gfx::Canvas* canvas,

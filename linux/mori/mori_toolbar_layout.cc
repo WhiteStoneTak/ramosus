@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/scoped_multi_source_observation.h"
 #include "base/scoped_observation.h"
 #include "base/memory/weak_ptr.h"
@@ -18,14 +20,21 @@
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/layout_constants.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+#include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_sidebar.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
+#include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "chrome/browser/ui/views/toolbar/reload_button.h"
 #include "chrome/browser/ui/views/extensions/extensions_toolbar_desktop.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_action_view.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+#include "chrome/common/webui_url_constants.h"
+#include "content/public/browser/web_contents.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/compositor/layer.h"
 #include "ui/display/screen.h"
 #include "ui/events/event.h"
@@ -36,6 +45,11 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/transform.h"
+#include "ui/gfx/paint_vector_icon.h"
+#include "ui/gfx/scoped_canvas.h"
+#include "ui/views/controls/button/button.h"
+#include "ui/views/controls/focus_ring.h"
+#include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/layout/flex_layout.h"
 #include "ui/views/layout/proposed_layout.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -85,6 +99,8 @@ enum class Slot {
   kAddress,
   // Extension actions and their pinning menu: inside the address pill.
   kExtensions,
+  // Copy link: the last thing inside the address pill (Arc's link icon).
+  kCopyLink,
   // Everything else (profile button, home, overflow, ...) is hidden.
   kHidden,
 };
@@ -100,6 +116,9 @@ Slot SlotFor(const ToolbarView* toolbar, const views::View* child) {
   }
   if (name == "ExtensionsToolbarDesktop") {
     return Slot::kExtensions;
+  }
+  if (name == "MoriCopyLinkButton") {
+    return Slot::kCopyLink;
   }
   if (name == "PinnedToolbarActionsContainer" || name == "BrowserAppMenuButton" ||
       name == "MoriSidebarToggle") {
@@ -158,6 +177,7 @@ class SidebarToolbarLayout : public views::FlexLayout {
     std::vector<views::View*> leading;
     std::vector<views::View*> navigation;
     views::View* extensions = nullptr;
+    views::View* copy_link = nullptr;
     for (views::View* child : host_view()->children()) {
       if (!IsChildIncludedInLayout(child)) {
         continue;
@@ -171,6 +191,9 @@ class SidebarToolbarLayout : public views::FlexLayout {
           break;
         case Slot::kExtensions:
           extensions = child;
+          break;
+        case Slot::kCopyLink:
+          copy_link = child;
           break;
         case Slot::kAddress: {
           const int height = std::min(kSidebarToolbarRowHeight,
@@ -203,12 +226,13 @@ class SidebarToolbarLayout : public views::FlexLayout {
 
     // The menu and friends from the start, as long as they fit.
     int x = kHorizontalPadding + leading_inset;
-    // Mori's order: the menu, the sidebar toggle, then the rest.
+    // Ramosus's order (Arc's): the sidebar toggle beside the window buttons,
+    // then the menu, then the rest.
     std::ranges::stable_sort(leading, {}, [](const views::View* v) {
       const std::string_view name = v->GetClassName();
-      return name == "BrowserAppMenuButton" ? 0
-             : name == "MoriSidebarToggle"  ? 1
-                                            : 2;
+      return name == "MoriSidebarToggle"      ? 0
+             : name == "BrowserAppMenuButton" ? 1
+                                              : 2;
     });
     for (views::View* child : leading) {
       const gfx::Size size = child->GetPreferredSize();
@@ -220,18 +244,25 @@ class SidebarToolbarLayout : public views::FlexLayout {
         x += size.width() + kButtonGap;
       }
     }
+    // Copy link at the field's end, as far from it as its page actions are.
+    const int edge_padding = GetLayoutConstant(
+        LayoutConstant::kLocationBarTrailingDecorationEdgePadding);
+    int pill_end = width - kHorizontalPadding - edge_padding;
+    if (copy_link) {
+      const gfx::Size size = copy_link->GetPreferredSize();
+      layout.child_layouts.push_back(
+          {copy_link, true, RowRect(pill_end - size.width(), second_row_y, size),
+           views::SizeBounds(size)});
+      pill_end -= size.width() + kPillItemGap;
+    }
     if (extensions) {
       const int available_width = ExtensionWidth(width, width);
       const gfx::Size preferred = extensions->GetPreferredSize();
       const gfx::Size size(std::min(available_width, preferred.width()),
                            std::min(kSidebarToolbarRowHeight,
                                     preferred.height()));
-      // As far from the field's end as its page actions are.
-      const int extension_x =
-          width - kHorizontalPadding -
-          GetLayoutConstant(
-              LayoutConstant::kLocationBarTrailingDecorationEdgePadding) -
-          size.width();
+      // Before Copy link, as far from the field's end as its page actions are.
+      const int extension_x = pill_end - size.width();
       // A toolbar sibling drawn over the field keeps Chromium's native
       // extension ownership, pinning, drag-and-drop and popup anchors intact.
       // Advertise the full capacity, not the current animated width, so
@@ -288,6 +319,148 @@ class MoriSidebarToggle : public ToolbarButton {
 BEGIN_METADATA(MoriSidebarToggle)
 END_METADATA
 
+// Arc's link icon at the end of the address field: copies the page's address
+// (as Shift+Cmd+C does), turns into a check for a moment and says so.
+// views::Button is the morph's animation delegate (it repaints on progress).
+class MoriCopyLinkButton : public views::Button {
+  METADATA_HEADER(MoriCopyLinkButton, views::Button)
+
+ public:
+  explicit MoriCopyLinkButton(BrowserWindowInterface* browser)
+      : views::Button(base::BindRepeating(&MoriCopyLinkButton::Copy,
+                                          base::Unretained(this))),
+        browser_(browser) {
+#if BUILDFLAG(IS_MAC)
+    SetTooltipText(
+        u"Copy link (⇧⌘C)\n⌥-click: as a Markdown link · ⇧-click: with its "
+        u"title");
+#else
+    SetTooltipText(
+        u"Copy link (Ctrl+Shift+C)\nAlt-click: as a Markdown link · "
+        u"Shift-click: with its title");
+#endif
+    GetViewAccessibility().SetName(u"Copy link");
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 7);
+    views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
+    morph_.SetSlideDuration(base::Milliseconds(240));
+    morph_.SetTweenType(gfx::Tween::FAST_OUT_SLOW_IN);
+  }
+
+  // Whether the page on screen has an address worth copying.
+  bool HasLink() const {
+    content::WebContents* contents =
+        browser_->GetTabStripModel()->GetActiveWebContents();
+    if (!contents) {
+      return false;
+    }
+    const GURL& url = contents->GetVisibleURL();
+    return url.is_valid() && !url.is_empty() && !url.IsAboutBlank() &&
+           url != GURL(chrome::kChromeUINewTabURL);
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(26, 26);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const bool dark = IsDark(this);
+    if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
+      cc::PaintFlags flags;
+      flags.setAntiAlias(true);
+      const bool pressed = GetState() == STATE_PRESSED;
+      flags.setColor(dark ? SkColorSetA(SK_ColorWHITE, pressed ? 0x22 : 0x14)
+                          : SkColorSetA(SkColorSetRGB(0x1E, 0x19, 0x3C),
+                                        pressed ? 0x16 : 0x0C));
+      canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), 7, flags);
+    }
+    const bool lit = GetState() != STATE_NORMAL;
+    const SkColor color = Foreground(this, lit ? 0xF0 : 0xA8);
+    const float p = static_cast<float>(morph_.GetCurrentValue());
+    // The link folds away as the check grows in its place.
+    PaintMorphIcon(canvas, "link", 1 - 0.3f * p, 1 - p, color);
+    PaintMorphIcon(canvas, "check", 0.7f + 0.3f * p, p, color);
+  }
+
+  void StateChanged(ButtonState) override { SchedulePaint(); }
+
+ private:
+  void PaintMorphIcon(gfx::Canvas* canvas,
+                      std::string_view icon,
+                      float scale,
+                      float alpha,
+                      SkColor color) {
+    if (alpha <= 0.01f) {
+      return;
+    }
+    constexpr int kIcon = 15;
+    gfx::ScopedCanvas scoped(canvas);
+    const gfx::PointF center = gfx::RectF(GetLocalBounds()).CenterPoint();
+    canvas->sk_canvas()->translate(center.x(), center.y());
+    canvas->sk_canvas()->scale(scale, scale);
+    canvas->sk_canvas()->translate(-kIcon / 2.f, -kIcon / 2.f);
+    gfx::PaintVectorIcon(
+        canvas, LucideIcon(icon), kIcon,
+        SkColorSetA(color, static_cast<U8CPU>(SkColorGetA(color) * alpha)));
+  }
+
+  // Copy as…: the address; with Option, a Markdown link; with Shift, the
+  // title and the address.
+  void Copy(const ui::Event& event) {
+    content::WebContents* contents =
+        browser_->GetTabStripModel()->GetActiveWebContents();
+    if (!contents || !HasLink()) {
+      return;
+    }
+    const std::u16string url = base::UTF8ToUTF16(contents->GetVisibleURL().spec());
+    std::u16string title = contents->GetTitle();
+    if (title.empty()) {
+      title = url;
+    }
+    std::u16string text = url;
+    std::u16string said = u"Copied current URL";
+    if (event.IsAltDown()) {
+      // Brackets in the title would end the link text early.
+      std::u16string safe = title;
+      base::ReplaceChars(safe, u"[", u"(", &safe);
+      base::ReplaceChars(safe, u"]", u")", &safe);
+      text = u"[" + safe + u"](" + url + u")";
+      said = u"Copied as a Markdown link";
+    } else if (event.IsShiftDown()) {
+      text = title + u" — " + url;
+      said = u"Copied title and URL";
+    }
+    ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste).WriteText(text);
+    ShowToast(browser_, said, "link");
+    GetViewAccessibility().AnnounceText(said);
+    if (gfx::Animation::PrefersReducedMotion()) {
+      morph_.Reset(1);
+    } else {
+      morph_.Show();
+    }
+    SchedulePaint();
+    revert_.Start(FROM_HERE, base::Milliseconds(1500),
+                  base::BindOnce(
+                      [](MoriCopyLinkButton* button) {
+                        if (gfx::Animation::PrefersReducedMotion()) {
+                          button->morph_.Reset(0);
+                          button->SchedulePaint();
+                        } else {
+                          button->morph_.Hide();
+                        }
+                      },
+                      base::Unretained(this)));
+  }
+
+  raw_ptr<BrowserWindowInterface> browser_;
+  gfx::SlideAnimation morph_{this};
+  base::OneShotTimer revert_;
+};
+
+BEGIN_METADATA(MoriCopyLinkButton)
+END_METADATA
+
 // Observes toolbar input and focus to reveal address-field actions. The top
 // row uses bare buttons, with no shared background around either group.
 //
@@ -311,6 +484,15 @@ class MoriToolbarController : public views::View,
     action_animation_.SetSlideDuration(kRevealDuration);
     action_animation_.SetTweenType(gfx::Tween::EASE_IN_OUT);
     observation_.AddObservation(toolbar);
+    // Copy link joins the toolbar beside the address field (laid out inside
+    // its pill); only normal windows have one.
+    if (toolbar->browser() &&
+        toolbar->browser()->GetType() == BrowserWindowInterface::TYPE_NORMAL) {
+      copy_link_ = toolbar->AddChildView(
+          std::make_unique<MoriCopyLinkButton>(toolbar->browser()));
+      copy_link_->SetVisible(false);
+      observation_.AddObservation(copy_link_);
+    }
     StartMonitoring();
   }
 
@@ -348,9 +530,29 @@ class MoriToolbarController : public views::View,
       observation_.RemoveObservation(observed);
       return;
     }
+    if (observed == copy_link_) {
+      copy_link_ = nullptr;
+      observation_.RemoveObservation(observed);
+      return;
+    }
+    if (observed == observed_address_) {
+      observed_address_ = nullptr;
+      observation_.RemoveObservation(observed);
+      return;
+    }
     StopMonitoring();
     observed_extensions_ = nullptr;
+    observed_address_ = nullptr;
+    copy_link_ = nullptr;
     observation_.RemoveAllObservations();
+  }
+
+  // The address field updates (and lays out) on every navigation and tab
+  // switch: Copy link follows whether there is a link to copy.
+  void OnViewLayoutInvalidated(views::View* observed) override {
+    if (observed == observed_address_) {
+      UpdateCopyLink();
+    }
   }
 
   // Observe the whole native window so leaving the sibling extensions view
@@ -458,6 +660,14 @@ class MoriToolbarController : public views::View,
     if (!extensions || !address) {
       return;
     }
+    if (observed_address_ != address) {
+      if (observed_address_) {
+        observation_.RemoveObservation(observed_address_);
+      }
+      observed_address_ = address;
+      observation_.AddObservation(address);
+    }
+    UpdateCopyLink();
     if (observed_extensions_ != extensions) {
       if (observed_extensions_) {
         observation_.RemoveObservation(observed_extensions_);
@@ -498,6 +708,21 @@ class MoriToolbarController : public views::View,
                          &MoriToolbarController::UpdateAddressActions);
     } else if (!sidebar || !reveal) {
       popup_timer_.Stop();
+    }
+  }
+
+  void UpdateCopyLink() {
+    if (!copy_link_) {
+      return;
+    }
+    const bool sidebar =
+        toolbar_->GetProperty(kSidebarToolbarLeadingInsetKey) >= 0;
+    const bool visible =
+        sidebar && static_cast<MoriCopyLinkButton*>(copy_link_.get())->HasLink();
+    if (copy_link_->GetVisible() != visible) {
+      copy_link_->SetVisible(visible);
+      toolbar_->InvalidateLayout();
+      ApplyAddressActions();
     }
   }
 
@@ -570,7 +795,11 @@ class MoriToolbarController : public views::View,
     }
     // The URL and the page actions end where the visible icons begin.
     const int span = full - dx;
-    const int inset = span > 0 ? span + kPillItemGap : 0;
+    const int copy =
+        sidebar && copy_link_ && copy_link_->GetVisible()
+            ? copy_link_->GetPreferredSize().width() + kPillItemGap
+            : 0;
+    const int inset = (span > 0 ? span + kPillItemGap : 0) + copy;
     if (address->GetProperty(kLocationBarTrailingInsetKey) != inset) {
       address->SetProperty(kLocationBarTrailingInsetKey, inset);
       address->InvalidateLayout();
@@ -579,6 +808,8 @@ class MoriToolbarController : public views::View,
 
   raw_ptr<ToolbarView> toolbar_;
   raw_ptr<views::View> observed_extensions_ = nullptr;
+  raw_ptr<views::View> observed_address_ = nullptr;
+  raw_ptr<views::View> copy_link_ = nullptr;
   raw_ptr<views::FocusManager> focus_manager_ = nullptr;
   std::unique_ptr<views::EventMonitor> monitor_;
   base::RepeatingTimer popup_timer_;

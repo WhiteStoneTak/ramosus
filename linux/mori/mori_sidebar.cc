@@ -7,29 +7,44 @@
 #include <string_view>
 #include <vector>
 
+#include "base/i18n/rtl.h"
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_multi_source_observation.h"
 #include "base/timer/timer.h"
+#include "cc/paint/paint_filter.h"
+#include "cc/paint/paint_flags.h"
+#include "cc/paint/paint_shader.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/themed_background.h"
 #include "chrome/browser/ui/views/frame/top_container_view.h"
+#include "chrome/browser/ui/views/mori/mori_film.h"
+#include "chrome/browser/ui/views/mori/mori_glass.h"
+#include "chrome/browser/ui/views/mori/mori_layout.h"
 #include "chrome/browser/ui/views/mori/mori_material.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
+#include "ui/accessibility/ax_action_data.h"
+#include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/class_property.h"
+#include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/compositor/layer.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/event_observer.h"
 #include "ui/gfx/animation/linear_animation.h"
+#include "ui/gfx/animation/slide_animation.h"
+#include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/cubic_bezier.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/transform.h"
 #include "ui/views/animation/animation_delegate_views.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
+#include "ui/views/controls/resize_area.h"
+#include "ui/views/controls/resize_area_delegate.h"
 #include "ui/views/event_monitor.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/view_class_properties.h"
@@ -625,6 +640,152 @@ bool IsSidebarHidden(const views::View* browser_view) {
 bool IsSidebarPeeking(const views::View* browser_view) {
   const SidebarState* state = StateOf(browser_view);
   return state && state->hidden() && state->peeking();
+}
+
+namespace {
+
+// The sidebar's resize handle (Chromium's ResizeArea) with Arc's line of
+// light: resting on the edge shows it, dragging brightens it, and it fades
+// once the pointer leaves.
+class SidebarEdge : public views::ResizeArea, public gfx::AnimationDelegate {
+  METADATA_HEADER(SidebarEdge, views::ResizeArea)
+
+ public:
+  SidebarEdge(views::ResizeAreaDelegate* delegate,
+              BrowserWindowInterface* browser)
+      : views::ResizeArea(delegate), delegate_(delegate), browser_(browser) {
+    shown_.SetSlideDuration(material::kMotionQuick);
+    shown_.SetTweenType(gfx::Tween::EASE_OUT);
+    lit_.SetSlideDuration(material::kMotionQuick);
+    lit_.SetTweenType(gfx::Tween::EASE_OUT);
+  }
+
+  // views::View:
+  void OnMouseEntered(const ui::MouseEvent& event) override {
+    hovered_ = true;
+    Update();
+  }
+  void OnMouseExited(const ui::MouseEvent& event) override {
+    hovered_ = false;
+    Update();
+  }
+  bool OnMousePressed(const ui::MouseEvent& event) override {
+    const bool handled = views::ResizeArea::OnMousePressed(event);
+    dragging_ = handled;
+    Update();
+    return handled;
+  }
+  void OnMouseReleased(const ui::MouseEvent& event) override {
+    views::ResizeArea::OnMouseReleased(event);
+    dragging_ = false;
+    hovered_ = IsMouseHovered();
+    Update();
+  }
+  void OnMouseCaptureLost() override {
+    views::ResizeArea::OnMouseCaptureLost();
+    dragging_ = false;
+    hovered_ = false;
+    Update();
+  }
+
+  // VoiceOver's increment and decrement on the handle (a slider) widen and
+  // narrow the sidebar a step at a time, through the same resize as a drag.
+  bool HandleAccessibleAction(const ui::AXActionData& data) override {
+    if (data.action == ax::mojom::Action::kIncrement ||
+        data.action == ax::mojom::Action::kDecrement) {
+      constexpr int kStep = 50;
+      int amount = data.action == ax::mojom::Action::kIncrement ? kStep : -kStep;
+      if (base::i18n::IsRTL()) {
+        amount = -amount;
+      }
+      delegate_->OnResize(amount, /*done_resizing=*/true);
+      return true;
+    }
+    return views::ResizeArea::HandleAccessibleAction(data);
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    const float shown = static_cast<float>(shown_.GetCurrentValue());
+    if (shown <= 0) {
+      return;
+    }
+    const float lit = static_cast<float>(lit_.GetCurrentValue());
+    const bool dark = IsDarkChrome(this);
+    // The line runs down the sidebar's edge, beside the page card, inset as
+    // the card is from the window's top and bottom.
+    constexpr float kWidth = 2;
+    const float x = width() - 2.5f;
+    const float top = kContentCardMargin + 6;
+    const float bottom = height() - kContentCardMargin - 6;
+    if (bottom <= top) {
+      return;
+    }
+    const film::Palette palette = film::PaletteFor(browser_);
+    auto tint = [&](int i, float alpha) {
+      const SkColor4f c = palette[i];
+      const float k = dark ? 0.45f : 0.15f;
+      const SkColor4f white = dark ? SkColor4f{1, 1, 1, 1}
+                                   : SkColor4f{0.25f, 0.22f, 0.40f, 1};
+      return SkColor4f{c.fR + (white.fR - c.fR) * k,
+                       c.fG + (white.fG - c.fG) * k,
+                       c.fB + (white.fB - c.fB) * k, alpha};
+    };
+    const float alpha = shown * (0.55f + 0.40f * lit);
+    const SkColor4f colors[] = {tint(1, 0), tint(2, alpha), tint(3, alpha),
+                                tint(0, alpha), tint(0, 0)};
+    const SkScalar positions[] = {0, 0.08f, 0.5f, 0.92f, 1};
+    const SkPoint points[] = {{x, top}, {x, bottom}};
+    const gfx::RectF line(x - kWidth / 2, top, kWidth, bottom - top);
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setShader(cc::PaintShader::MakeLinearGradient(
+        points, colors, positions, 5, SkTileMode::kClamp));
+    // A soft glow under the line while it's held.
+    if (lit > 0) {
+      cc::PaintFlags glow = flags;
+      glow.setAlphaf(0.6f * lit);
+      glow.setImageFilter(sk_make_sp<cc::BlurPaintFilter>(
+          2.5f, 2.5f, SkTileMode::kDecal, nullptr));
+      canvas->DrawRoundRect(line, kWidth / 2, glow);
+    }
+    canvas->DrawRoundRect(line, kWidth / 2, flags);
+  }
+
+  // gfx::AnimationDelegate:
+  void AnimationProgressed(const gfx::Animation*) override { SchedulePaint(); }
+  void AnimationEnded(const gfx::Animation*) override { SchedulePaint(); }
+
+ private:
+  void Update() {
+    const bool show = hovered_ || dragging_ || is_resizing();
+    const bool reduced = gfx::Animation::PrefersReducedMotion();
+    if (reduced) {
+      shown_.Reset(show ? 1 : 0);
+      lit_.Reset(dragging_ ? 1 : 0);
+    } else {
+      show ? shown_.Show() : shown_.Hide();
+      dragging_ ? lit_.Show() : lit_.Hide();
+    }
+    SchedulePaint();
+  }
+
+  raw_ptr<views::ResizeAreaDelegate> delegate_;
+  raw_ptr<BrowserWindowInterface> browser_;
+  bool hovered_ = false;
+  bool dragging_ = false;
+  gfx::SlideAnimation shown_{this};
+  gfx::SlideAnimation lit_{this};
+};
+
+BEGIN_METADATA(SidebarEdge)
+END_METADATA
+
+}  // namespace
+
+std::unique_ptr<views::ResizeArea> CreateSidebarResizeArea(
+    views::ResizeAreaDelegate* delegate,
+    BrowserWindowInterface* browser) {
+  return std::make_unique<SidebarEdge>(delegate, browser);
 }
 
 }  // namespace mori

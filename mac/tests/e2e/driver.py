@@ -338,7 +338,8 @@ class App:
 
     def folders(self) -> list[str]:
         """Names of the sidebar's folder headers (AXButtons that are neither chrome nor Spaces)."""
-        chrome = {"Add Tab", "Back", "Forward", "Reload", "Assistant", "New Space", "Command bar"}
+        chrome = {"New Tab", "Clear", "Space options", "Copy link", "Library", "New…",
+                  "Back", "Forward", "Reload", "New Space", "Command bar"}
         out, in_spaces, depth = [], False, 0
         for d, role, name, desc, _ in self.ax_outside_spaces():
             label = name or desc

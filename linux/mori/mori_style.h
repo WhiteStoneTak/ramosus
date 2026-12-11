@@ -20,7 +20,7 @@ namespace mori {
 // The lighter cyan accent is reserved for focus, links and outlines.
 inline constexpr SkColor kPrimaryLight = SkColorSetRGB(0x29, 0x8E, 0xCD);
 inline constexpr SkColor kPrimaryDark = SkColorSetRGB(0x48, 0x95, 0xCA);
-inline constexpr SkColor kSurfaceEdgeDark = SkColorSetRGB(0x3A, 0x49, 0x60);
+inline constexpr SkColor kSurfaceEdgeDark = SkColorSetRGB(0x2A, 0x31, 0x4A);
 
 // Corner radii, smallest to largest.
 // Key caps, chips and small badges.
@@ -44,21 +44,23 @@ inline bool IsDark(const views::View* view) {
 // Text and icons.
 inline SkColor Foreground(const views::View* view, SkAlpha alpha = 0xFF) {
   return SkColorSetA(
-      IsDark(view) ? material::kText : SkColorSetRGB(0x1D, 0x1F, 0x22), alpha);
+      IsDark(view) ? material::kText : SkColorSetRGB(0x1C, 0x1E, 0x24), alpha);
 }
 
 // Secondary text.
 inline SkColor Muted(const views::View* view) {
-  return IsDark(view) ? material::kMuted : SkColorSetRGB(0x5A, 0x5C, 0x5E);
+  return IsDark(view) ? SkColorSetRGB(0x9A, 0xA3, 0xB5)
+                      : SkColorSetRGB(0x6A, 0x6E, 0x7A);
 }
 
-// Floating surfaces keep light mode unchanged.
+// Floating surfaces: the chrome's menus and popovers (mori_color_mixer.cc).
 inline SkColor Surface(const views::View* view) {
-  return IsDark(view) ? material::kSurface : SK_ColorWHITE;
+  return IsDark(view) ? SkColorSetRGB(0x13, 0x17, 0x27)
+                      : SkColorSetRGB(0xFA, 0xFA, 0xFC);
 }
 
 inline SkColor SurfaceEdge(const views::View* view) {
-  return IsDark(view) ? kSurfaceEdgeDark : SkColorSetRGB(0xE2, 0xE2, 0xE2);
+  return IsDark(view) ? kSurfaceEdgeDark : SkColorSetRGB(0xD9, 0xD8, 0xE2);
 }
 
 // Selection, switches and primary buttons.

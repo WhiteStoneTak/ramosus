@@ -8,7 +8,7 @@ macOS despite its directory name.
 
 ```text
 linux/mori/               Mori sidebar, commands, folders, settings, themes,
-                          library, imports, PiP integration, and assistant
+                          library, imports, PiP integration, and the film chrome
 linux/patches/            Chromium build hooks and shared browser adaptations
 windows/patches/          Windows-specific compatibility and window integration
 Chromium + ungoogled      tabs/WebContents, renderer, network, extensions,
@@ -34,8 +34,16 @@ browser observers rather than embedding a second web engine.
 - `mori_picture_in_picture` observes pages and tabs, installs the video controls,
   and uses Chromium's native video PiP API. Preferences control hover controls,
   automatic entry, and returning automatic players to their source tab.
-- The assistant uses a local `codex app-server` over stdio. The assistant client
-  and browser tools are in `mori_codex` and `mori_assistant*`.
+- Ramosus has no assistant (removed 2026-11-18). `mori_assistant.h` only answers
+  patched layout code that no panel is docked. The chrome's materials are in
+  `mori_film` and `mori_glass` (`docs/ramosus/FILM_CHROME.md`).
+- Tab drags inside a window never tear off: Chromium's drag controller asks
+  `mori_tab_drop` (patch 0006) whether its tab list handles the point, the rows
+  wait in place (headers, favorites, the page), or the pointer has left the
+  window. The drop is resolved once, from the last point, by
+  `mori_folders` (`ResolveSidebarDrop`), which also drives the lights; a drop on
+  the page splits the tab beside the page shown before the drag
+  (`docs/ramosus/BEYOND_ARC.md`).
 
 ### Build boundary
 

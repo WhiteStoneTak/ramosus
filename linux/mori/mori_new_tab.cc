@@ -9,12 +9,15 @@
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_multi_source_observation.h"
 #include "cc/paint/paint_flags.h"
+#include "cc/paint/paint_shader.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/mori/mori_command_bar.h"
+#include "chrome/browser/ui/views/mori/mori_corners.h"
+#include "chrome/browser/ui/views/mori/mori_film.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_layout.h"
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
@@ -30,6 +33,8 @@
 #include "ui/color/color_provider.h"
 #include "ui/events/event.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/skia_conversions.h"
+#include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/color_utils.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -75,19 +80,31 @@ class NewTabView : public views::View {
 
     const int total = kLogoSize + kGap + kFieldHeight;
     const int top = (height() - total) / 2;
+    // The mark in the window's film, faint, as light caught in glass.
     PaintLogo(canvas,
               gfx::Rect((width() - kLogoSize) / 2, top, kLogoSize, kLogoSize),
-              SkColorSetA(foreground, 0x2E));
+              film::PaletteFor(browser_), dark ? 0.42f : 0.55f);
 
     const gfx::Rect field = Field();
     gfx::RectF field_f(field);
-    flags.setColor(SkColorSetA(foreground, hovered_ ? 0x14 : 0x0D));
+    flags.setColor(SkColorSetA(foreground, hovered_ ? 0x14 : 0x0B));
     canvas->DrawRoundRect(field_f, 12, flags);
     flags.setStyle(cc::PaintFlags::kStroke_Style);
     flags.setStrokeWidth(1);
-    flags.setColor(SkColorSetA(foreground, 0x1F));
+    flags.setColor(SkColorSetA(foreground, hovered_ ? 0x2A : 0x1C));
     field_f.Inset(0.5f);
     canvas->DrawRoundRect(field_f, 11.5f, flags);
+    if (hovered_) {
+      // Hovered, the field's glass shows the colours of the light it bends.
+      gfx::ScopedCanvas scoped(canvas);
+      const float scale = canvas->UndoDeviceScaleFactor();
+      gfx::RectF pixels(field);
+      pixels.Scale(scale);
+      film::PaintSpectralRim(
+          canvas,
+          SmoothRoundRectPath(gfx::RectFToSkRect(pixels), 12 * scale), dark,
+          0.9f);
+    }
 
     const SkColor muted = SkColorSetA(foreground, 0x99);
     const gfx::ImageSkia search =
@@ -162,15 +179,25 @@ class NewTabView : public views::View {
   }
 
   // The Ramosus mark (mac/assets/Ramosus.svg) on a 64x64 grid: a stem that
-  // forks into two branches, a node at the end of each. 4px round strokes.
-  static void PaintLogo(gfx::Canvas* canvas, const gfx::Rect& rect, SkColor color) {
+  // forks into two branches, a node at the end of each. 4px round strokes,
+  // the film's colours running up from the stem to the branches.
+  static void PaintLogo(gfx::Canvas* canvas,
+                        const gfx::Rect& rect,
+                        const film::Palette& palette,
+                        float alpha) {
     const float s = rect.width() / 64.0f;
     auto p = [&](float x, float y) {
       return SkPoint::Make(rect.x() + x * s, rect.y() + y * s);
     };
+    SkColor4f colors[] = {palette[3], palette[2], palette[1], palette[0]};
+    for (SkColor4f& c : colors) {
+      c.fA = alpha;
+    }
+    const SkPoint ends[] = {p(32, 60), p(32, 12)};
     cc::PaintFlags stroke;
     stroke.setAntiAlias(true);
-    stroke.setColor(color);
+    stroke.setShader(cc::PaintShader::MakeLinearGradient(
+        ends, colors, nullptr, 4, SkTileMode::kClamp));
     stroke.setStyle(cc::PaintFlags::kStroke_Style);
     stroke.setStrokeWidth(4 * s);
     stroke.setStrokeCap(cc::PaintFlags::kRound_Cap);

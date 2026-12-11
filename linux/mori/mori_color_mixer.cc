@@ -37,44 +37,48 @@ struct Palette {
 };
 
 constexpr Palette kDark = {
-    .window = material::kInk,
-    // Mori: white at 17% (selected), 7% (hover), 12% (pill and tiles).
-    .selected = SkColorSetA(SK_ColorWHITE, 0x2B),
-    .hover = SkColorSetA(SK_ColorWHITE, 0x12),
-    .tile = SkColorSetA(SK_ColorWHITE, 0x1F),
-    .field = SkColorSetA(SK_ColorWHITE, 0x1F),
-    .field_hover = SkColorSetA(SK_ColorWHITE, 0x2B),
-    .popover = material::kSurface,
-    .card = material::kSurface,
-    .foreground = material::kText,
-    .foreground_dim = material::kMuted,
-    .menu = material::kSurface,
-    .menu_border = kSurfaceEdgeDark,
-    .menu_hover = SkColorSetRGB(0x27, 0x34, 0x49),
-    .menu_separator = SkColorSetRGB(0x2B, 0x38, 0x4D),
-    .menu_icon = material::kMuted,
-    .menu_secondary = material::kMuted,
+    // The film's ground where its silk is quiet (mori_film.cc); the silk
+    // itself is painted over it.
+    .window = SkColorSetRGB(0x07, 0x0A, 0x14),
+    // Glass on the film: white at 15% for the lens's fallback, 6% hovered,
+    // 6.5% for favorites at rest and 7.5% for the address field.
+    .selected = SkColorSetA(SK_ColorWHITE, 0x27),
+    .hover = SkColorSetA(SK_ColorWHITE, 0x0F),
+    .tile = SkColorSetA(SK_ColorWHITE, 0x11),
+    .field = SkColorSetA(SK_ColorWHITE, 0x13),
+    .field_hover = SkColorSetA(SK_ColorWHITE, 0x1D),
+    .popover = SkColorSetRGB(0x11, 0x15, 0x24),
+    .card = SkColorSetRGB(0x11, 0x15, 0x24),
+    .foreground = SkColorSetRGB(0xF2, 0xF4, 0xF8),
+    .foreground_dim = SkColorSetRGB(0x9A, 0xA3, 0xB5),
+    .menu = SkColorSetRGB(0x13, 0x17, 0x27),
+    .menu_border = SkColorSetRGB(0x2A, 0x31, 0x4A),
+    .menu_hover = SkColorSetRGB(0x22, 0x28, 0x3D),
+    .menu_separator = SkColorSetRGB(0x23, 0x29, 0x3E),
+    .menu_icon = SkColorSetRGB(0x9A, 0xA3, 0xB5),
+    .menu_secondary = SkColorSetRGB(0x9A, 0xA3, 0xB5),
 };
 
 constexpr Palette kLight = {
-    .window = SkColorSetRGB(0xE9, 0xE9, 0xE9),
-    // Mori: white at 72% (selected), black at 5% (hover), 7% (pill and
-    // tiles).
-    .selected = SkColorSetA(SK_ColorWHITE, 0xB8),
-    .hover = SkColorSetA(SK_ColorBLACK, 0x0D),
-    .tile = SkColorSetA(SK_ColorBLACK, 0x12),
-    .field = SkColorSetA(SK_ColorBLACK, 0x12),
-    .field_hover = SkColorSetA(SK_ColorBLACK, 0x1A),
-    .popover = SkColorSetRGB(0xFB, 0xFB, 0xFB),
-    .card = SkColorSetRGB(0xFB, 0xFB, 0xFB),
-    .foreground = SkColorSetRGB(0x1D, 0x1F, 0x22),
-    .foreground_dim = SkColorSetRGB(0x5A, 0x5C, 0x5E),
-    .menu = SkColorSetRGB(0xF4, 0xF4, 0xF4),
-    .menu_border = SkColorSetRGB(0xC5, 0xC5, 0xC6),
-    .menu_hover = SkColorSetRGB(0xE3, 0xE3, 0xE3),
-    .menu_separator = SkColorSetRGB(0xE0, 0xE0, 0xE0),
-    .menu_icon = SkColorSetRGB(0x76, 0x77, 0x79),
-    .menu_secondary = SkColorSetRGB(0x6B, 0x6D, 0x6F),
+    // Pearl: the day film's ground.
+    .window = SkColorSetRGB(0xEB, 0xEA, 0xF1),
+    // Clear glass on pearl: white at 92% for the lens's fallback, a faint
+    // shade hovered, half-clear white for favorites and the field.
+    .selected = SkColorSetA(SK_ColorWHITE, 0xEB),
+    .hover = SkColorSetA(SkColorSetRGB(0x1E, 0x19, 0x3C), 0x0C),
+    .tile = SkColorSetA(SK_ColorWHITE, 0x80),
+    .field = SkColorSetA(SK_ColorWHITE, 0x8C),
+    .field_hover = SkColorSetA(SK_ColorWHITE, 0xB8),
+    .popover = SkColorSetRGB(0xFB, 0xFB, 0xFD),
+    .card = SkColorSetRGB(0xFB, 0xFB, 0xFD),
+    .foreground = SkColorSetRGB(0x1C, 0x1E, 0x24),
+    .foreground_dim = SkColorSetRGB(0x6A, 0x6E, 0x7A),
+    .menu = SkColorSetRGB(0xFA, 0xFA, 0xFC),
+    .menu_border = SkColorSetRGB(0xD9, 0xD8, 0xE2),
+    .menu_hover = SkColorSetRGB(0xEC, 0xEB, 0xF3),
+    .menu_separator = SkColorSetRGB(0xE4, 0xE3, 0xEC),
+    .menu_icon = SkColorSetRGB(0x70, 0x73, 0x80),
+    .menu_secondary = SkColorSetRGB(0x6A, 0x6E, 0x7A),
 };
 
 }  // namespace

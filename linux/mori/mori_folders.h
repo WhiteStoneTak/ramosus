@@ -15,6 +15,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "components/tabs/public/tab_interface.h"
+#include "ui/gfx/geometry/rect.h"
 
 class BrowserWindowInterface;
 class TabCollectionNode;
@@ -116,8 +117,42 @@ void AddTabToFolder(BrowserWindowInterface* browser,
 void RemoveTabFromFolder(BrowserWindowInterface* browser,
                          tabs::TabInterface* tab);
 
+// Where tabs dragged to a point in the sidebar would land. Resolved alike
+// while the drag moves (to light the destination, mori_tab_drop.h) and when
+// it drops (QueueSidebarTabDrop).
+struct SidebarDrop {
+  enum class Target { kNone, kFavorites, kFolder, kSpace };
+
+  // Into the favorites.
+  bool favorite = false;
+  // Into this folder.
+  std::optional<std::string> folder;
+  // Beside this tab (before it, or after it).
+  std::optional<tabs::TabHandle> anchor;
+  bool after_anchor = false;
+  // On a folder's header: to the end of that folder.
+  bool header_hit = false;
+  // On the Space's name: out of any folder, to the top of the Space's tabs.
+  bool space_header_hit = false;
+
+  // What lights up, in screen coordinates: the favorites, the folder's
+  // header (the one hit, or the one the tabs go into) or the Space's name.
+  Target target = Target::kNone;
+  gfx::Rect target_bounds;
+  // The anchor's row or tile, in screen coordinates, and how deep in folders
+  // the tabs would sit there.
+  gfx::Rect anchor_bounds;
+  int indent = 0;
+};
+std::optional<SidebarDrop> ResolveSidebarDrop(
+    BrowserWindowInterface* browser,
+    const std::vector<tabs::TabHandle>& dragged,
+    const gfx::Point& screen_point);
+
 // Resolve the release position before native drag cleanup, then commit once
 // Chromium has released its dragged views. Canceled drags never call this.
+// A drop on a half of the page opens the tab beside the page you were on
+// (mori_tab_drop.h).
 void QueueSidebarTabDrop(BrowserWindowInterface* browser,
                          std::vector<tabs::TabHandle> tabs,
                          const gfx::Point& screen_point);

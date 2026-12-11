@@ -31,7 +31,8 @@ Date: 2026-11-15. Status of the three claims in PRD §8:
 Verified by test (`test_privacy`): no remote TCP/UDP peers at idle or while typing in the command bar; downloads stay where the
 profile says; a location prompt is shown and denial is honoured; cookies are isolated per site.
 Changed vs Mori: search suggestions are **off by default** (`mac/patches/after-mori/0002`); Mori had them on.
-Still to verify/decide (not done): the Assistant (`mori_assistant*`, drives a locally installed Codex CLI) and Sync
+The Assistant (Codex CLI) was removed on 2026-11-18 (`docs/ramosus/FILM_CHROME.md`).
+Still to verify/decide (not done): Sync
 (`mori_sync*`, Tailscale server) must stay opt-in with no default traffic — only the "no remote connections" idle test covers
 this indirectly. Web Store integration (`mori_web_store`) can reach the Chrome Web Store when the user opens it.
 The default search engine is DuckDuckGo (a user-initiated search sends the query there).

@@ -22,9 +22,10 @@ source", not "verified working". Items marked **UNVERIFIED** need a runtime chec
 | F-10 Security | Chromium sandbox presumably default; baseline is 157.0.8103.38 while ungoogled tags 157.0.8103.50-1 and .78-1 already exist | Baseline is already stale vs upstream; release blocker (see TECH_SPEC) |
 | F-11 Packaging | `mac/package.sh` → `dist/Mori.app`, ad-hoc signing | Rename, reproducible 157 path (in progress, `mac/vendor.json`) |
 
-Out of PRD scope but present in Mori (keep, don't expand): Assistant (`mori_assistant*`), `mori_sync*` + `sync/` server (Tailscale),
-Web Store (`mori_web_store`), Boosts, Codex. **Privacy audit item:** confirm the Assistant and Sync are off by default and make no
-network calls without opt-in (F-10: "no hidden remote AI").
+Out of PRD scope but present in Mori (keep, don't expand): `mori_sync*` + `sync/` server (Tailscale),
+Web Store (`mori_web_store`), Boosts. The Assistant and its Codex client were removed on 2026-11-18 at the owner's
+request (`docs/ramosus/FILM_CHROME.md`). **Privacy audit item:** confirm Sync is off by default and makes no
+network calls without opt-in (F-10: "no hidden remote AI" now holds by construction: there is no AI).
 
 ## Spaces — the key finding
 

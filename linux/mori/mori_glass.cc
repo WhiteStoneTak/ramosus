@@ -4,6 +4,8 @@
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/views/mori/mori_corners.h"
+#include "chrome/browser/ui/views/mori/mori_film.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkPoint.h"
@@ -11,6 +13,8 @@
 #include "ui/color/color_provider.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/color_utils.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/views/view.h"
 
@@ -66,42 +70,60 @@ void PaintGlass(gfx::Canvas* canvas,
       // A soft shadow under the capsule, then its clear fill.
       cc::PaintFlags shadow;
       shadow.setAntiAlias(true);
-      shadow.setColor(Black(dark ? 0.22f : 0.07f));
+      shadow.setColor(Black(dark ? 0.24f : 0.07f));
       shadow.setImageFilter(sk_make_sp<cc::BlurPaintFilter>(
           1.5f, 1.5f, SkTileMode::kDecal, nullptr));
       canvas->DrawPath(path.makeOffset(0, 1), shadow);
       cc::PaintFlags fill;
       fill.setAntiAlias(true);
-      fill.setColor(dark ? White(0.09f) : White(0.55f));
+      fill.setColor(dark ? White(0.09f) : White(0.62f));
       canvas->DrawPath(path, fill);
       PaintRing(canvas, path, dark ? White(0.10f) : White(0.95f));
-      PaintTopLight(canvas, path, dark ? White(0.14f) : White(1.0f), 1);
+      film::PaintSpectralRim(canvas, path, dark, 0.55f);
+      PaintTopLight(canvas, path, dark ? White(0.16f) : White(1.0f), 1);
       break;
     }
     case Glass::kInset:
-      PaintRing(canvas, path, dark ? White(0.06f) : White(0.30f));
-      PaintTopLight(canvas, path, dark ? White(0.07f) : White(0.50f), 1);
+      // Set into the film: the owner's translucent fill shows the silk
+      // through it; a fine rim holds its shape and light catches its top.
+      PaintRing(canvas, path, dark ? White(0.055f) : White(0.55f));
+      PaintTopLight(canvas, path, dark ? White(0.06f) : White(0.80f), 1);
       break;
     case Glass::kLens: {
-      // Brighter at the top, as light falls on it from above.
+      // A lens of clearer glass, brighter where the light falls on it.
       const SkPoint points[] = {{bounds.x(), bounds.y()},
                                 {bounds.x(), bounds.bottom()}};
       const SkColor4f colors[] = {
-          SkColor4f::FromColor(dark ? White(0.22f) : White(0.97f)),
-          SkColor4f::FromColor(dark ? White(0.13f) : White(0.80f))};
+          SkColor4f::FromColor(dark ? White(0.155f) : White(0.92f)),
+          SkColor4f::FromColor(dark ? White(0.095f) : White(0.74f))};
       cc::PaintFlags fill;
       fill.setAntiAlias(true);
       fill.setShader(cc::PaintShader::MakeLinearGradient(points, colors,
                                                          nullptr, 2,
                                                          SkTileMode::kClamp));
       canvas->DrawPath(path, fill);
-      // The rim: a hairline that holds the lens's shape over a pale sidebar,
-      // a light one on a dark sidebar. Then light along its top.
-      PaintRing(canvas, path, dark ? White(0.12f) : Black(0.08f));
-      PaintTopLight(canvas, path, dark ? White(0.22f) : White(1.0f), 1);
+      // The rim holds the lens's shape; where the glass turns at its ends
+      // the light it bends shows its colours (the reference ribbon).
+      PaintRing(canvas, path, dark ? White(0.10f) : Black(0.07f));
+      film::PaintSpectralRim(canvas, path, dark, 1.0f);
+      PaintTopLight(canvas, path, dark ? White(0.26f) : White(1.0f), 1);
       break;
     }
   }
+}
+
+void PaintGlassRect(gfx::Canvas* canvas,
+                    const gfx::RectF& bounds,
+                    float radius,
+                    Glass glass,
+                    bool dark) {
+  gfx::ScopedCanvas scoped(canvas);
+  const float scale = canvas->UndoDeviceScaleFactor();
+  gfx::RectF pixels = bounds;
+  pixels.Scale(scale);
+  PaintGlass(canvas,
+             SmoothRoundRectPath(gfx::RectFToSkRect(pixels), radius * scale),
+             glass, dark);
 }
 
 bool IsDarkChrome(const views::View* view) {

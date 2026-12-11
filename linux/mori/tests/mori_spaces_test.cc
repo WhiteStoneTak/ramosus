@@ -1,6 +1,9 @@
 #include "chrome/browser/ui/views/mori/mori_spaces_core.h"
 
 #include <iostream>
+#include <iterator>
+#include <set>
+#include <string>
 
 #include "base/check.h"
 #include "base/json/json_reader.h"
@@ -131,6 +134,43 @@ void DamagedFilesAreRepaired() {
   CHECK_EQ(store->spaces[1].selected, -1);         // No tabs to select.
   CHECK_EQ(store->active, "a");                    // Unknown active.
 }
+void IconsAndLights() {
+  // The offered icons are distinct; Home starts as a house in the window's
+  // own light.
+  const std::set<std::string_view> offered(std::begin(kSpaceIcons),
+                                           std::end(kSpaceIcons));
+  CHECK_EQ(offered.size(), std::size(kSpaceIcons));
+  Store store = DefaultStore("home");
+  CHECK_EQ(Find(store, "home")->icon, "house");
+  CHECK_EQ(Find(store, "home")->light, -1);
+  // Each new Space takes an icon and a light no other Space has, so a fresh
+  // Space is distinct at a glance (Violet, the default film, comes last).
+  std::set<std::string> icons = {"house"};
+  std::set<int> lights;
+  for (int i = 0; i < kLightCount - 1; ++i) {
+    const std::string id = "s" + std::to_string(i);
+    CHECK(Create(store, id, "S"));
+    const Space* space = Find(store, id);
+    CHECK(offered.contains(space->icon));
+    CHECK(icons.insert(space->icon).second);
+    CHECK_GE(space->light, 1);
+    CHECK_LT(space->light, kLightCount);
+    CHECK(lights.insert(space->light).second);
+  }
+  // Lights survive the file; a light out of range is dropped when read.
+  const std::string text = *base::WriteJson(ToValue(store));
+  auto parsed = FromValue(*base::JSONReader::Read(text, base::JSON_PARSE_RFC));
+  CHECK(parsed);
+  CHECK(*parsed == store);
+  auto read = FromValue(*base::JSONReader::Read(
+      R"({"version":1,"spaces":[{"id":"a","name":"A","light":8},
+          {"id":"b","name":"B","light":-3},{"id":"c","name":"C","light":2}]})",
+      base::JSON_PARSE_RFC));
+  CHECK(read);
+  CHECK_EQ(read->spaces[0].light, -1);
+  CHECK_EQ(read->spaces[1].light, -1);
+  CHECK_EQ(read->spaces[2].light, 2);
+}
 }  // namespace
 
 int main() {
@@ -141,5 +181,6 @@ int main() {
   NeighbourWraps();
   RoundTripKeepsEverything();
   DamagedFilesAreRepaired();
+  IconsAndLights();
   std::cout << "Spaces regressions passed\n";
 }

@@ -197,6 +197,10 @@ SkPath BuildPath(base::span<const IconOp> ops) {
 
 }  // namespace
 
+bool IsLucideIcon(std::string_view name) {
+  return FindLucide(name) != nullptr;
+}
+
 const gfx::VectorIcon& LucideIcon(std::string_view name) {
   if (const LucideIconData* icon = FindLucide(name)) {
     return *icon->vector_icon;
@@ -225,9 +229,10 @@ bool PaintReplacementIcon(gfx::Canvas* canvas,
     flags.setStyle(cc::PaintFlags::kFill_Style);
     canvas->DrawPath(BuildPath(lucide->ops), flags);
   }
-  // Lucide: 2px strokes with round caps and joins.
+  // Lucide's round caps and joins, on a slightly finer stroke than its 2px
+  // default: 1.75 of 24 units reads crisp and light at the chrome's 15-16px.
   flags.setStyle(cc::PaintFlags::kStroke_Style);
-  flags.setStrokeWidth(2.0f);
+  flags.setStrokeWidth(1.75f);
   flags.setStrokeCap(cc::PaintFlags::kRound_Cap);
   flags.setStrokeJoin(cc::PaintFlags::kRound_Join);
   canvas->DrawPath(BuildPath(lucide->ops), flags);

@@ -17,6 +17,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/mori/mori_film.h"
 #include "chrome/browser/ui/views/mori/mori_json_file.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/gfx/canvas.h"
@@ -254,6 +255,11 @@ void PaintThemeWash(gfx::Canvas* canvas,
                     const views::View* view,
                     const BrowserView* browser_view) {
   if (!browser_view || !view) {
+    return;
+  }
+  // Ramosus: normal windows stand on the film (mori_film.h); others keep the
+  // plain theme wash.
+  if (film::PaintGround(canvas, view, browser_view)) {
     return;
   }
   BrowserWindowInterface* browser =

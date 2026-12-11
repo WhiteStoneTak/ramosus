@@ -1,12 +1,13 @@
 #include "chrome/browser/ui/views/mori/mori_library.h"
-#include "chrome/browser/ui/views/mori/mori_typography.h"
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "base/byte_size.h"
 #include "base/functional/bind.h"
 #include "base/i18n/case_conversion.h"
 #include "base/memory/raw_ptr.h"
@@ -16,7 +17,9 @@
 #include "base/task/cancelable_task_tracker.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "cc/paint/paint_flags.h"
+#include "cc/paint/paint_shader.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
@@ -25,17 +28,20 @@
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
-#include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
-#include "chrome/browser/ui/views/mori/mori_window_events.h"
+#include "chrome/browser/ui/views/mori/mori_film.h"
+#include "chrome/browser/ui/views/mori/mori_glass.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
-#include "chrome/browser/ui/views/mori/mori_overlay.h"
-#include "chrome/browser/ui/views/mori/mori_tab_list.h"
-#include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
+#include "chrome/browser/ui/views/mori/mori_tab_list.h"
+#include "chrome/browser/ui/views/mori/mori_themes.h"
+#include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "chrome/browser/ui/views/mori/mori_typography.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/bookmarks/browser/bookmark_node.h"
 #include "components/bookmarks/browser/bookmark_utils.h"
+#include "components/download/public/common/download_item.h"
 #include "components/favicon/core/favicon_service.h"
 #include "components/favicon_base/favicon_types.h"
 #include "components/history/core/browser/history_service.h"
@@ -44,61 +50,84 @@
 #include "components/sessions/core/serialized_navigation_entry.h"
 #include "components/sessions/core/tab_restore_service.h"
 #include "components/sessions/core/tab_restore_types.h"
-#include "content/public/browser/web_contents.h"
-#include "ui/base/class_property.h"
+#include "content/public/browser/download_manager.h"
+#include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/base/text/bytes_formatting.h"
+#include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
+#include "ui/compositor/layer.h"
+#include "ui/compositor/layer_animation_observer.h"
+#include "ui/compositor/scoped_layer_animation_settings.h"
 #include "ui/events/event.h"
-#include "ui/events/event_observer.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/animation/animation.h"
 #include "ui/gfx/canvas.h"
-#include "ui/gfx/color_utils.h"
-#include "ui/gfx/font_list.h"
+#include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/paint_vector_icon.h"
+#include "ui/gfx/scoped_canvas.h"
+#include "ui/gfx/text_utils.h"
 #include "ui/views/accessibility/view_accessibility.h"
-#include "ui/views/background.h"
-#include "ui/views/border.h"
 #include "ui/views/controls/button/button.h"
+#include "ui/views/controls/focus_ring.h"
+#include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/scroll_view.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
-#include "ui/views/event_monitor.h"
 #include "ui/views/layout/box_layout.h"
-#include "ui/views/layout/box_layout_view.h"
+#include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
-#include "ui/views/widget/widget.h"
+#include "url/gurl.h"
 
 namespace mori {
 namespace {
 
-constexpr int kWidth = 380;
-constexpr int kMaxHeight = 460;
-constexpr auto kShadowInsets = gfx::Insets::TLBR(24, 40, 56, 40);
-constexpr int kPadding = 8;
-constexpr int kRowHeight = 30;
+constexpr int kInset = 7;  // The sidebar's row inset.
+constexpr int kRowHeight = 34;
+constexpr float kRowRadius = kRadiusRow;
 constexpr int kMaxRows = 200;
+constexpr base::TimeDelta kSlide = base::Milliseconds(200);
 // Mori's destructive colour.
 constexpr SkColor kDestructive = SkColorSetRGB(0xE5, 0x48, 0x4D);
-// A click on the library button while the library is open closes it, and
-// the same click must not open it again.
-constexpr base::TimeDelta kReopenGuard = base::Milliseconds(300);
 
-enum class Section { kHistory, kBookmarks, kArchive };
+enum class Section { kSpaces, kDownloads, kHistory, kBookmarks, kArchive };
 
-SkColor Ghost(const views::View* view, SkAlpha alpha) {
-  return SkColorSetA(IsDark(view) ? SK_ColorWHITE : SK_ColorBLACK, alpha);
+struct SectionInfo {
+  Section section;
+  const char16_t* name;
+  const char* icon;
+  const char16_t* search;
+  const char16_t* empty;
+};
+
+constexpr SectionInfo kSections[] = {
+    {Section::kSpaces, u"Spaces", "layers", u"Search Spaces",
+     u"No Spaces yet"},
+    {Section::kDownloads, u"Downloads", "download", u"Search downloads",
+     u"Nothing downloaded yet"},
+    {Section::kHistory, u"History", "history", u"Search history",
+     u"No history yet"},
+    {Section::kBookmarks, u"Bookmarks", "bookmark", u"Search bookmarks",
+     u"No bookmarks yet"},
+    {Section::kArchive, u"Archive", "archive", u"Search the archive",
+     u"Closed and cleared tabs come here"},
+};
+
+const SectionInfo& InfoOf(Section section) {
+  return kSections[static_cast<size_t>(section)];
 }
 
 // Mori's relative_time: "just now", "5m ago", "3h ago", "2d ago".
 std::u16string RelativeTime(base::Time time) {
-  const base::TimeDelta age = base::Time::Now() - time;
   if (time.is_null()) {
     return u"";
   }
+  const base::TimeDelta age = base::Time::Now() - time;
   if (age < base::Minutes(1)) {
     return u"just now";
   }
@@ -117,219 +146,345 @@ std::u16string RelativeTime(base::Time time) {
   return ago(age.InDays() / 30, u"mo");
 }
 
+std::u16string Bytes(int64_t bytes) {
+  return ui::FormatBytes(base::ByteSize(static_cast<uint64_t>(
+      std::max<int64_t>(0, bytes))));
+}
+
+bool Matches(const std::u16string& query,
+             const std::u16string& title,
+             const std::u16string& more = std::u16string()) {
+  if (query.empty()) {
+    return true;
+  }
+  const std::u16string q = base::i18n::ToLower(query);
+  return base::i18n::ToLower(title).find(q) != std::u16string::npos ||
+         base::i18n::ToLower(more).find(q) != std::u16string::npos;
+}
+
+void PaintRowIcon(gfx::Canvas* canvas,
+                  std::string_view name,
+                  const gfx::Point& center,
+                  int size,
+                  SkColor color) {
+  gfx::ScopedCanvas scoped(canvas);
+  canvas->Translate(
+      gfx::Vector2d(center.x() - size / 2, center.y() - size / 2));
+  gfx::PaintVectorIcon(canvas, LucideIcon(name), size, color);
+}
+
+// One thing in the Library.
 struct Entry {
   std::u16string title;
-  GURL url;
   std::u16string meta;
-  base::RepeatingClosure remove;
+  GURL url;                // A page (for its favicon), if any.
+  std::string icon;        // A Lucide icon otherwise.
+  int light = -2;          // A Space's light bead (-1 window, 0-7), -2 none.
+  bool current = false;    // The shown Space: a lens.
+  base::RepeatingClosure open;
+  base::RepeatingClosure trailing;  // Remove, or show in Finder.
+  std::string trailing_icon;
+  std::u16string trailing_name;
 };
 
-// History / Bookmarks / Archive.
-class Segment : public views::Button {
-  METADATA_HEADER(Segment, views::Button)
+// The small button at a row's end, shown while the row is hovered.
+class TrailingButton : public views::Button {
+  METADATA_HEADER(TrailingButton, views::Button)
 
  public:
-  Segment(PressedCallback callback, std::u16string label)
-      : views::Button(std::move(callback)), label_(std::move(label)) {
-    SetPreferredSize(gfx::Size(0, 26));
-    GetViewAccessibility().SetName(label_);
+  TrailingButton(PressedCallback callback, std::string icon, std::u16string name)
+      : views::Button(std::move(callback)), icon_(std::move(icon)) {
+    SetTooltipText(name);
+    GetViewAccessibility().SetName(std::move(name));
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 6);
   }
 
-  void SetSelected(bool selected) {
-    selected_ = selected;
+  void SetShown(bool shown) {
+    shown_ = shown;
     SchedulePaint();
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    if (!shown_ && !HasFocus()) {
+      return;
+    }
+    const bool lit = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    if (lit) {
+      cc::PaintFlags flags;
+      flags.setAntiAlias(true);
+      flags.setColor(IsDark(this) ? SkColorSetA(SK_ColorWHITE, 0x18)
+                                  : SkColorSetA(SK_ColorBLACK, 0x0E));
+      canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), 6, flags);
+    }
+    PaintRowIcon(canvas, icon_, GetLocalBounds().CenterPoint(), 13,
+                 Foreground(this, lit ? 0xE6 : 0x99));
+  }
+
+  void StateChanged(ButtonState) override { SchedulePaint(); }
+
+ private:
+  std::string icon_;
+  bool shown_ = false;
+};
+
+BEGIN_METADATA(TrailingButton)
+END_METADATA
+
+class LibraryRow : public views::Button {
+  METADATA_HEADER(LibraryRow, views::Button)
+
+ public:
+  explicit LibraryRow(const Entry& entry)
+      : views::Button(entry.open),
+        title_(entry.title),
+        meta_(entry.meta),
+        icon_(entry.icon),
+        light_(entry.light),
+        current_(entry.current) {
+    SetNotifyEnterExitOnChild(true);
+    GetViewAccessibility().SetName(entry.meta.empty()
+                                       ? entry.title
+                                       : entry.title + u", " + entry.meta);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
+                                                  kRowRadius);
+    views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
+    if (entry.trailing) {
+      trailing_ = AddChildView(std::make_unique<TrailingButton>(
+          entry.trailing, entry.trailing_icon, entry.trailing_name));
+    }
+  }
+
+  void SetFavicon(const gfx::ImageSkia& favicon) {
+    favicon_ = favicon;
+    SchedulePaint();
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(0, kRowHeight);
+  }
+
+  void Layout(PassKey) override {
+    if (trailing_) {
+      constexpr int kButton = 22;
+      trailing_->SetBounds(width() - kButton - 6, (height() - kButton) / 2,
+                           kButton, kButton);
+    }
   }
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
     const gfx::RectF bounds(GetLocalBounds());
-    cc::PaintFlags flags;
-    flags.setAntiAlias(true);
-    if (selected_) {
-      flags.setColor(Primary(this));
-      canvas->DrawRoundRect(bounds, 4.4f, flags);
-    } else if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
-      flags.setColor(Ghost(this, 0x14));
-      canvas->DrawRoundRect(bounds, 4.4f, flags);
+    const bool dark = IsDark(this);
+    if (current_) {
+      PaintGlassRect(canvas, bounds, kRowRadius, Glass::kLens, dark);
+    } else if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED ||
+               hovered_) {
+      cc::PaintFlags flags;
+      flags.setAntiAlias(true);
+      flags.setColor(dark ? SkColorSetA(SK_ColorWHITE, 0x0F)
+                          : SkColorSetA(SkColorSetRGB(0x1E, 0x19, 0x3C), 0x0C));
+      canvas->DrawRoundRect(bounds, kRowRadius, flags);
     }
+    const int center_y = height() / 2;
+    constexpr int kIconCenter = 16;
+    if (!favicon_.isNull()) {
+      canvas->DrawImageInt(favicon_, 0, 0, favicon_.width(), favicon_.height(),
+                           kIconCenter - 8, center_y - 8, 16, 16, true);
+    } else if (!icon_.empty() && IsLucideIcon(icon_)) {
+      PaintRowIcon(canvas, icon_, gfx::Point(kIconCenter, center_y), 15,
+                   Foreground(this, 0xC8));
+    } else if (!icon_.empty()) {
+      canvas->DrawStringRectWithFlags(base::UTF8ToUTF16(icon_), UiFont(),
+                                      Foreground(this),
+                                      gfx::Rect(kIconCenter - 10, 0, 20,
+                                                height()),
+                                      gfx::Canvas::TEXT_ALIGN_CENTER);
+    }
+    int right = width() - 10;
+    if (trailing_ && (hovered_ || trailing_->HasFocus())) {
+      right = trailing_->x() - 6;
+    } else if (!meta_.empty()) {
+      const gfx::FontList meta_font = UiCaptionFont();
+      const int meta_width = std::min(gfx::GetStringWidth(meta_, meta_font),
+                                      width() / 2);
+      canvas->DrawStringRectWithFlags(
+          meta_, meta_font, Foreground(this, 0x80),
+          gfx::Rect(right - meta_width, 0, meta_width, height()),
+          gfx::Canvas::TEXT_ALIGN_RIGHT | gfx::Canvas::NO_SUBPIXEL_RENDERING);
+      right -= meta_width + 8;
+    }
+    if (light_ > -2) {
+      // The Space's light.
+      const film::Palette palette = film::PaletteForLight(
+          light_ >= 0 ? ThemeColors(kThemeGradients[light_]) : std::nullopt);
+      const gfx::PointF bead_center(right - 4, center_y);
+      const SkPoint points[] = {{bead_center.x() - 4, 0},
+                                {bead_center.x() + 4, 0}};
+      const SkColor4f colors[] = {palette[1], palette[2], palette[3]};
+      cc::PaintFlags bead;
+      bead.setAntiAlias(true);
+      bead.setShader(cc::PaintShader::MakeLinearGradient(
+          points, colors, nullptr, 3, SkTileMode::kClamp));
+      canvas->DrawCircle(bead_center, 3.5f, bead);
+      right -= 16;
+    }
+    constexpr int kTextX = 32;
     canvas->DrawStringRectWithFlags(
-        label_, UiFont(), selected_ ? SK_ColorWHITE : Foreground(this),
-        GetLocalBounds(), gfx::Canvas::TEXT_ALIGN_CENTER);
+        title_, UiFont(current_ ? gfx::Font::Weight::MEDIUM
+                                : gfx::Font::Weight::NORMAL),
+        Foreground(this, 0xEB),
+        gfx::Rect(kTextX, 0, std::max(0, right - kTextX), height()),
+        gfx::Canvas::NO_SUBPIXEL_RENDERING);
   }
 
-  void StateChanged(ButtonState old_state) override { SchedulePaint(); }
+  void OnMouseEntered(const ui::MouseEvent& event) override {
+    SetHovered(true);
+  }
+  void OnMouseExited(const ui::MouseEvent& event) override {
+    SetHovered(false);
+  }
+  void StateChanged(ButtonState) override { SchedulePaint(); }
 
  private:
-  std::u16string label_;
+  void SetHovered(bool hovered) {
+    hovered_ = hovered;
+    if (trailing_) {
+      trailing_->SetShown(hovered);
+    }
+    SchedulePaint();
+  }
+
+  std::u16string title_;
+  std::u16string meta_;
+  std::string icon_;
+  int light_;
+  bool current_;
+  bool hovered_ = false;
+  gfx::ImageSkia favicon_;
+  raw_ptr<TrailingButton> trailing_ = nullptr;
+};
+
+BEGIN_METADATA(LibraryRow)
+END_METADATA
+
+// A section's icon in the row under the title; the open one is a lens.
+class SectionButton : public views::Button {
+  METADATA_HEADER(SectionButton, views::Button)
+
+ public:
+  SectionButton(PressedCallback callback, const SectionInfo& info)
+      : views::Button(std::move(callback)), icon_(info.icon) {
+    SetTooltipText(info.name);
+    GetViewAccessibility().SetRole(ax::mojom::Role::kTab);
+    GetViewAccessibility().SetName(info.name);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 8);
+    views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
+  }
+
+  void SetSelected(bool selected) {
+    selected_ = selected;
+    GetViewAccessibility().SetIsSelected(selected);
+    SchedulePaint();
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(36, 30);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const gfx::RectF bounds(GetLocalBounds());
+    const bool lit = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    if (selected_) {
+      PaintGlassRect(canvas, bounds, 8, Glass::kLens, IsDark(this));
+    } else if (lit) {
+      cc::PaintFlags flags;
+      flags.setAntiAlias(true);
+      flags.setColor(IsDark(this) ? SkColorSetA(SK_ColorWHITE, 0x0F)
+                                  : SkColorSetA(SK_ColorBLACK, 0x0A));
+      canvas->DrawRoundRect(bounds, 8, flags);
+    }
+    PaintRowIcon(canvas, icon_, GetLocalBounds().CenterPoint(), 16,
+                 Foreground(this, selected_ ? 0xF5 : lit ? 0xC8 : 0x80));
+  }
+
+  void StateChanged(ButtonState) override { SchedulePaint(); }
+
+ private:
+  std::string icon_;
   bool selected_ = false;
 };
 
-BEGIN_METADATA(Segment)
+BEGIN_METADATA(SectionButton)
 END_METADATA
 
-// A 15px favicon, or Mori's grey placeholder square.
-class Favicon : public views::View {
-  METADATA_HEADER(Favicon, views::View)
+// ← at the Library's top.
+class BackButton : public views::Button {
+  METADATA_HEADER(BackButton, views::Button)
 
  public:
-  Favicon() { SetPreferredSize(gfx::Size(15, 15)); }
-
-  void SetImage(const gfx::ImageSkia& image) {
-    image_ = image;
-    SchedulePaint();
-  }
-
-  void OnPaint(gfx::Canvas* canvas) override {
-    const gfx::Rect bounds = GetLocalBounds();
-    if (image_.isNull()) {
-      cc::PaintFlags flags;
-      flags.setAntiAlias(true);
-      flags.setColor(Ghost(this, 0x30));
-      canvas->DrawRoundRect(gfx::RectF(bounds), 3, flags);
-      return;
-    }
-    canvas->DrawImageInt(image_, 0, 0, image_.width(), image_.height(),
-                         bounds.x(), bounds.y(), bounds.width(),
-                         bounds.height(), /*filter=*/true);
-  }
-
- private:
-  gfx::ImageSkia image_;
-};
-
-BEGIN_METADATA(Favicon)
-END_METADATA
-
-// The "x" that removes a row's entry, shown while the row is hovered.
-class RemoveButton : public views::Button {
-  METADATA_HEADER(RemoveButton, views::Button)
-
- public:
-  explicit RemoveButton(PressedCallback callback)
+  explicit BackButton(PressedCallback callback)
       : views::Button(std::move(callback)) {
-    SetPreferredSize(gfx::Size(16, 16));
-    GetViewAccessibility().SetName(u"Remove");
+    SetTooltipText(u"Back to tabs");
+    GetViewAccessibility().SetName(u"Back to tabs");
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 6);
+    views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(26, 26);
   }
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
-    const gfx::ImageSkia icon = gfx::CreateVectorIcon(
-        LucideIcon("x"), 12,
-        GetState() == STATE_HOVERED ? Foreground(this) : Muted(this));
-    canvas->DrawImageInt(icon, (width() - icon.width()) / 2,
-                         (height() - icon.height()) / 2);
-  }
-
-  void StateChanged(ButtonState old_state) override { SchedulePaint(); }
-};
-
-BEGIN_METADATA(RemoveButton)
-END_METADATA
-
-class Row : public views::Button {
-  METADATA_HEADER(Row, views::Button)
-
- public:
-  Row(PressedCallback open, const Entry& entry)
-      : views::Button(std::move(open)) {
-    auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(0, 8), 8));
-    layout->set_cross_axis_alignment(
-        views::BoxLayout::CrossAxisAlignment::kCenter);
-    favicon_ = AddChildView(std::make_unique<Favicon>());
-    title_ = AddChildView(std::make_unique<views::Label>(
-        entry.title.empty() ? base::UTF8ToUTF16(entry.url.spec())
-                            : entry.title));
-    title_->SetFontList(UiFont());
-    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    title_->SetElideBehavior(gfx::ELIDE_TAIL);
-    layout->SetFlexForView(title_, 1);
-    meta_ = AddChildView(std::make_unique<views::Label>(entry.meta));
-    meta_->SetFontList(UiFont());
-    meta_->SetVisible(!entry.meta.empty());
-    if (entry.remove) {
-      remove_ = AddChildView(std::make_unique<RemoveButton>(
-          base::BindRepeating([](base::RepeatingClosure run) { run.Run(); },
-                              entry.remove)));
-      remove_->SetVisible(false);
-    }
-    SetPreferredSize(gfx::Size(0, kRowHeight));
-    GetViewAccessibility().SetName(std::u16string(title_->GetText()));
-  }
-
-  void SetFavicon(const gfx::ImageSkia& image) { favicon_->SetImage(image); }
-
-  void OnThemeChanged() override {
-    views::Button::OnThemeChanged();
-    title_->SetEnabledColor(Foreground(this));
-    meta_->SetEnabledColor(Muted(this));
-  }
-
-  void StateChanged(ButtonState old_state) override {
-    const bool hovered =
-        GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
-    if (remove_) {
-      remove_->SetVisible(hovered || remove_->IsMouseHovered());
-      meta_->SetVisible(!remove_->GetVisible() && !meta_->GetText().empty());
-      InvalidateLayout();
-    }
-    SchedulePaint();
-  }
-
-  void PaintButtonContents(gfx::Canvas* canvas) override {
-    if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
+    const bool lit = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    if (lit) {
       cc::PaintFlags flags;
       flags.setAntiAlias(true);
-      flags.setColor(Ghost(this, 0x12));
-      canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), kRadiusControl,
-                            flags);
+      flags.setColor(IsDark(this) ? SkColorSetA(SK_ColorWHITE, 0x14)
+                                  : SkColorSetA(SK_ColorBLACK, 0x0C));
+      canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), 6, flags);
     }
+    PaintRowIcon(canvas, "arrow-left", GetLocalBounds().CenterPoint(), 16,
+                 Foreground(this, lit ? 0xF0 : 0xB0));
   }
 
- private:
-  raw_ptr<Favicon> favicon_ = nullptr;
-  raw_ptr<views::Label> title_ = nullptr;
-  raw_ptr<views::Label> meta_ = nullptr;
-  raw_ptr<RemoveButton> remove_ = nullptr;
+  void StateChanged(ButtonState) override { SchedulePaint(); }
 };
 
-BEGIN_METADATA(Row)
+BEGIN_METADATA(BackButton)
 END_METADATA
 
-class SearchField : public views::Textfield {
-  METADATA_HEADER(SearchField, views::Textfield)
-
- public:
-  SearchField() {
-    SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(5, 10)));
-    SetFontList(UiFont());
-    SetPlaceholderText(u"Search");
-    GetViewAccessibility().SetName(u"Search the library");
-  }
-  void OnThemeChanged() override {
-    views::Textfield::OnThemeChanged();
-    SetBackground(views::CreateRoundedRectBackground(Ghost(this, 0x10), 6));
-    SetTextColorId(kColorOmniboxText);
-  }
-};
-
-BEGIN_METADATA(SearchField)
-END_METADATA
-
-// "Clear browsing history".
+// "Clear browsing history" under History.
 class TextLink : public views::Button {
   METADATA_HEADER(TextLink, views::Button)
 
  public:
   TextLink(PressedCallback callback, std::u16string text)
       : views::Button(std::move(callback)), text_(std::move(text)) {
-    SetPreferredSize(gfx::Size(0, 24));
     GetViewAccessibility().SetName(text_);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
   }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(0, 28);
+  }
+
   void PaintButtonContents(gfx::Canvas* canvas) override {
-    gfx::Rect bounds = GetLocalBounds();
-    bounds.Inset(gfx::Insets::VH(0, 8));
-    canvas->DrawStringRectWithFlags(text_, UiFont(), kDestructive, bounds,
-                                    gfx::Canvas::TEXT_ALIGN_LEFT);
+    const bool lit = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    canvas->DrawStringRectWithFlags(
+        text_, UiCaptionFont(gfx::Font::Weight::MEDIUM),
+        SkColorSetA(kDestructive, lit ? 0xFF : 0xC0),
+        gfx::Rect(10, 0, width() - 10, height()),
+        gfx::Canvas::NO_SUBPIXEL_RENDERING);
   }
+
+  void StateChanged(ButtonState) override { SchedulePaint(); }
 
  private:
   std::u16string text_;
@@ -338,31 +493,92 @@ class TextLink : public views::Button {
 BEGIN_METADATA(TextLink)
 END_METADATA
 
-class LibraryView : public views::View, public views::TextfieldController {
-  METADATA_HEADER(LibraryView, views::View)
+class SearchField : public views::Textfield {
+  METADATA_HEADER(SearchField, views::Textfield)
 
  public:
-  LibraryView(base::RepeatingClosure close, base::RepeatingClosure resize)
-      : close_(std::move(close)), resize_(std::move(resize)) {
-    SetLayoutManager(std::make_unique<views::BoxLayout>(
+  SearchField() {
+    SetBackgroundEnabled(false);
+    SetBorder(nullptr);
+    SetFontList(UiFont());
+    // The chrome's text colours (mori_color_mixer.cc).
+    SetTextColorId(kColorOmniboxText);
+    SetPlaceholderTextColorId(kColorOmniboxResultsTextDimmed);
+    GetViewAccessibility().SetName(u"Search the Library");
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(0, 32);
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    const bool dark = IsDark(this);
+    gfx::RectF field(GetLocalBounds());
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(dark ? SkColorSetA(SK_ColorWHITE, 0x13)
+                        : SkColorSetA(SK_ColorWHITE, 0x8C));
+    canvas->DrawRoundRect(field, 9, flags);
+    PaintGlassRect(canvas, field, 9, Glass::kInset, dark);
+    PaintRowIcon(canvas, "search", gfx::Point(16, height() / 2), 14,
+                 Foreground(this, 0x80));
+  }
+
+  void OnThemeChanged() override {
+    views::Textfield::OnThemeChanged();
+    // Room for the magnifier.
+    SetBorder(views::CreateEmptyBorder(gfx::Insets::TLBR(0, 30, 0, 8)));
+  }
+};
+
+BEGIN_METADATA(SearchField)
+END_METADATA
+
+class LibraryPanel : public views::View,
+                     public views::TextfieldController,
+                     public ui::ImplicitAnimationObserver {
+  METADATA_HEADER(LibraryPanel, views::View)
+
+ public:
+  LibraryPanel(BrowserWindowInterface* browser, base::RepeatingClosure close)
+      : browser_(browser), close_(std::move(close)) {
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(false);
+    GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
+    GetViewAccessibility().SetName(u"Library");
+    auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kVertical,
-        kShadowInsets + gfx::Insets(kPadding), kPadding));
-    auto* segments = AddChildView(std::make_unique<views::BoxLayoutView>());
-    segments->SetBetweenChildSpacing(4);
-    auto add_segment = [&](Section section, std::u16string label) {
-      auto* segment = segments->AddChildView(std::make_unique<Segment>(
-          base::BindRepeating(&LibraryView::Show, base::Unretained(this),
-                              section),
-          std::move(label)));
-      segments->SetFlexForView(segment, 1);
-      segments_.push_back(segment);
-    };
-    add_segment(Section::kHistory, u"History");
-    add_segment(Section::kBookmarks, u"Bookmarks");
-    add_segment(Section::kArchive, u"Archive");
+        gfx::Insets::TLBR(6, kInset, 6, kInset), 6));
+
+    auto* header = AddChildView(std::make_unique<views::View>());
+    auto* header_layout =
+        header->SetLayoutManager(std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 6));
+    header_layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    header->AddChildView(std::make_unique<BackButton>(close_));
+    title_ = header->AddChildView(std::make_unique<views::Label>(u"Library"));
+    title_->SetFontList(UiFont(gfx::Font::Weight::SEMIBOLD));
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    header_layout->SetFlexForView(title_, 1);
+
+    auto* sections = AddChildView(std::make_unique<views::View>());
+    auto* sections_layout =
+        sections->SetLayoutManager(std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 4));
+    sections_layout->set_main_axis_alignment(
+        views::BoxLayout::MainAxisAlignment::kCenter);
+    for (const SectionInfo& info : kSections) {
+      section_buttons_.push_back(
+          sections->AddChildView(std::make_unique<SectionButton>(
+              base::BindRepeating(&LibraryPanel::Show, base::Unretained(this),
+                                  info.section),
+              info)));
+    }
 
     search_ = AddChildView(std::make_unique<SearchField>());
-    search_->set_controller(this);
+    search_->SetController(this);
 
     scroll_ = AddChildView(std::make_unique<views::ScrollView>());
     scroll_->SetBackgroundColor(std::nullopt);
@@ -372,30 +588,78 @@ class LibraryView : public views::View, public views::TextfieldController {
         views::ScrollView::ScrollBarMode::kHiddenButEnabled);
     list_ = scroll_->SetContents(std::make_unique<views::View>());
     list_->SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 1));
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 2));
+    layout->SetFlexForView(scroll_, 1);
 
     clear_ = AddChildView(std::make_unique<TextLink>(
-        base::BindRepeating(&LibraryView::ClearHistory,
+        base::BindRepeating(&LibraryPanel::ClearHistory,
                             base::Unretained(this)),
         u"Clear browsing history"));
+    SetVisible(false);
   }
 
-  void Open(BrowserWindowInterface* browser) {
-    browser_ = browser;
+  // Shows the Library, sliding up into place.
+  void Open() {
     search_->SetText(u"");
-    Show(Section::kHistory);
+    Show(section_);
+    SetVisible(true);
+    layer()->GetAnimator()->StopAnimating();
+    if (!gfx::Animation::PrefersReducedMotion()) {
+      gfx::Transform from;
+      from.Translate(0, 10);
+      layer()->SetTransform(from);
+      layer()->SetOpacity(0);
+      ui::ScopedLayerAnimationSettings settings(layer()->GetAnimator());
+      settings.SetTransitionDuration(kSlide);
+      settings.SetTweenType(gfx::Tween::FAST_OUT_SLOW_IN);
+      layer()->SetTransform(gfx::Transform());
+      layer()->SetOpacity(1);
+    } else {
+      layer()->SetTransform(gfx::Transform());
+      layer()->SetOpacity(1);
+    }
+    search_->RequestFocus();
   }
 
-  void FocusSearch() { search_->RequestFocus(); }
+  void Close() {
+    if (!GetVisible()) {
+      return;
+    }
+    refresh_.Stop();
+    if (gfx::Animation::PrefersReducedMotion()) {
+      SetVisible(false);
+      return;
+    }
+    ui::ScopedLayerAnimationSettings settings(layer()->GetAnimator());
+    settings.SetTransitionDuration(kSlide);
+    settings.SetTweenType(gfx::Tween::FAST_OUT_LINEAR_IN);
+    settings.AddObserver(this);
+    gfx::Transform to;
+    to.Translate(0, 10);
+    layer()->SetTransform(to);
+    layer()->SetOpacity(0);
+  }
 
-  int HeightForWidth(int width) {
-    // Room for the rows, up to the library's height.
-    const int fixed = kShadowInsets.height() + 2 * kPadding + 26 + kPadding +
-                      search_->GetPreferredSize().height() + kPadding +
-                      (clear_->GetVisible() ? 24 + kPadding : 0);
-    const int max_list = kMaxHeight - (fixed - kShadowInsets.height());
-    scroll_->ClipHeightTo(0, max_list);
-    return GetHeightForWidth(width);
+  // ui::ImplicitAnimationObserver:
+  void OnImplicitAnimationsCompleted() override {
+    if (layer()->opacity() == 0) {
+      SetVisible(false);
+    }
+  }
+
+  // views::View: the sidebar's own film under the Library, so it covers the
+  // tabs as part of the same sheet.
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    canvas->DrawColor(GetColorProvider()->GetColor(ui::kColorFrameActive));
+    if (BrowserView* browser_view =
+            BrowserView::GetBrowserViewForBrowser(browser_)) {
+      PaintThemeWash(canvas, this, browser_view);
+    }
+  }
+
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    title_->SetEnabledColor(Foreground(this));
   }
 
   // views::TextfieldController:
@@ -413,17 +677,12 @@ class LibraryView : public views::View, public views::TextfieldController {
       close_.Run();
       return true;
     }
-    if (event.key_code() == ui::VKEY_RETURN && !entries_.empty()) {
-      OpenUrl(entries_.front().url);
+    if (event.key_code() == ui::VKEY_RETURN && !entries_.empty() &&
+        entries_.front().open) {
+      entries_.front().open.Run();
       return true;
     }
     return false;
-  }
-
-  void OnPaintBackground(gfx::Canvas* canvas) override {
-    gfx::Rect popover = GetLocalBounds();
-    popover.Inset(kShadowInsets);
-    PaintPopover(this, canvas, popover);
   }
 
  private:
@@ -431,21 +690,25 @@ class LibraryView : public views::View, public views::TextfieldController {
 
   void Show(Section section) {
     section_ = section;
-    for (size_t i = 0; i < segments_.size(); ++i) {
-      segments_[i]->SetSelected(static_cast<int>(i) ==
-                                static_cast<int>(section));
+    for (size_t i = 0; i < section_buttons_.size(); ++i) {
+      section_buttons_[i]->SetSelected(i == static_cast<size_t>(section));
     }
+    title_->SetText(std::u16string(u"Library · ") + InfoOf(section).name);
+    search_->SetPlaceholderText(InfoOf(section).search);
     clear_->SetVisible(section == Section::kHistory);
     Reload();
   }
 
   void Reload() {
-    if (!browser_) {
-      return;
-    }
     tracker_.TryCancelAll();
     const std::u16string query(search_->GetText());
     switch (section_) {
+      case Section::kSpaces:
+        Populate(Spaces(query));
+        return;
+      case Section::kDownloads:
+        Populate(Downloads(query));
+        return;
       case Section::kHistory: {
         history::HistoryService* history =
             HistoryServiceFactory::GetForProfile(
@@ -459,7 +722,7 @@ class LibraryView : public views::View, public views::TextfieldController {
         options.duplicate_policy = history::QueryOptions::REMOVE_ALL_DUPLICATES;
         history->QueryHistory(
             query, options,
-            base::BindOnce(&LibraryView::OnHistory,
+            base::BindOnce(&LibraryPanel::OnHistory,
                            weak_factory_.GetWeakPtr()),
             &tracker_);
         return;
@@ -473,28 +736,131 @@ class LibraryView : public views::View, public views::TextfieldController {
     }
   }
 
+  std::vector<Entry> Spaces(const std::u16string& query) {
+    std::vector<Entry> entries;
+    for (const SpaceInfo& space : ListSpaces(profile())) {
+      if (!Matches(query, space.name)) {
+        continue;
+      }
+      Entry entry;
+      entry.title = space.name;
+      entry.icon = space.icon;
+      entry.light = space.light;
+      entry.current = space.active;
+      entry.meta = space.active
+                       ? u"Here"
+                       : (space.tab_count == 1
+                              ? u"1 tab"
+                              : base::NumberToString16(space.tab_count) +
+                                    u" tabs");
+      entry.open = base::BindRepeating(&LibraryPanel::SwitchTo,
+                                       weak_factory_.GetWeakPtr(), space.id);
+      entry.trailing = base::BindRepeating(&LibraryPanel::EditSpace,
+                                           weak_factory_.GetWeakPtr(), space.id);
+      entry.trailing_icon = "pencil";
+      entry.trailing_name = u"Edit Space";
+      entries.push_back(std::move(entry));
+    }
+    if (query.empty()) {
+      Entry add;
+      add.title = u"New Space…";
+      add.icon = "plus";
+      add.open = base::BindRepeating(&PromptNewSpace, browser_.get());
+      entries.push_back(std::move(add));
+    }
+    return entries;
+  }
+
+  std::vector<Entry> Downloads(const std::u16string& query) {
+    std::vector<Entry> entries;
+    content::DownloadManager* manager = profile()->GetDownloadManager();
+    if (!manager) {
+      return entries;
+    }
+    download::SimpleDownloadManager::DownloadVector items;
+    manager->GetAllDownloads(&items);
+    std::vector<download::DownloadItem*> shown;
+    for (download::DownloadItem* item : items) {
+      if (!item->IsTemporary() && !item->IsTransient()) {
+        shown.push_back(item);
+      }
+    }
+    std::ranges::sort(shown, [](const download::DownloadItem* a,
+                                const download::DownloadItem* b) {
+      return a->GetStartTime() > b->GetStartTime();
+    });
+    bool in_progress = false;
+    for (download::DownloadItem* item : shown) {
+      const std::u16string name =
+          item->GetFileNameToReportUser().LossyDisplayName();
+      if (!Matches(query, name) || entries.size() == kMaxRows) {
+        continue;
+      }
+      Entry entry;
+      entry.title = name;
+      entry.icon = "file-down";
+      switch (item->GetState()) {
+        case download::DownloadItem::IN_PROGRESS: {
+          in_progress = true;
+          const int percent = item->PercentComplete();
+          entry.meta = percent >= 0
+                           ? base::NumberToString16(percent) + u"% · " +
+                                 Bytes(item->GetReceivedBytes())
+                           : Bytes(item->GetReceivedBytes());
+          break;
+        }
+        case download::DownloadItem::COMPLETE:
+          entry.meta = item->GetFileExternallyRemoved()
+                           ? u"Removed"
+                           : Bytes(item->GetTotalBytes()) + u" · " +
+                                 RelativeTime(item->GetStartTime());
+          break;
+        case download::DownloadItem::CANCELLED:
+          entry.meta = u"Cancelled";
+          break;
+        case download::DownloadItem::INTERRUPTED:
+          entry.meta = u"Failed";
+          break;
+        default:
+          break;
+      }
+      const std::string guid = item->GetGuid();
+      entry.open = base::BindRepeating(&LibraryPanel::OpenDownload,
+                                       weak_factory_.GetWeakPtr(), guid);
+      entry.trailing = base::BindRepeating(&LibraryPanel::ShowDownload,
+                                           weak_factory_.GetWeakPtr(), guid);
+      entry.trailing_icon = "folder-open";
+      entry.trailing_name = u"Show in Finder";
+      entries.push_back(std::move(entry));
+    }
+    // Progress moves on its own.
+    if (in_progress && !refresh_.IsRunning()) {
+      refresh_.Start(FROM_HERE, base::Seconds(1), this, &LibraryPanel::Reload);
+    } else if (!in_progress) {
+      refresh_.Stop();
+    }
+    return entries;
+  }
+
   void OnHistory(history::QueryResults results) {
     std::vector<Entry> entries;
     for (const history::URLResult& result : results) {
-      const GURL url = result.url();
-      entries.push_back(
-          {result.title(), url, RelativeTime(result.visit_time()),
-           base::BindRepeating(&LibraryView::RemoveHistory,
-                               weak_factory_.GetWeakPtr(), url)});
+      Entry entry;
+      entry.title = result.title().empty()
+                        ? base::UTF8ToUTF16(result.url().spec())
+                        : result.title();
+      entry.url = result.url();
+      entry.meta = RelativeTime(result.visit_time());
+      entry.open = base::BindRepeating(&LibraryPanel::OpenUrl,
+                                       weak_factory_.GetWeakPtr(), entry.url);
+      entry.trailing = base::BindRepeating(&LibraryPanel::RemoveHistory,
+                                           weak_factory_.GetWeakPtr(),
+                                           entry.url);
+      entry.trailing_icon = "x";
+      entry.trailing_name = u"Remove from History";
+      entries.push_back(std::move(entry));
     }
     Populate(std::move(entries));
-  }
-
-  static bool Matches(const std::u16string& query,
-                      const std::u16string& title,
-                      const GURL& url) {
-    if (query.empty()) {
-      return true;
-    }
-    const std::u16string q = base::i18n::ToLower(query);
-    return base::i18n::ToLower(title).find(q) != std::u16string::npos ||
-           base::i18n::ToLower(base::UTF8ToUTF16(url.spec())).find(q) !=
-               std::u16string::npos;
   }
 
   std::vector<Entry> Bookmarks(const std::u16string& query) {
@@ -510,7 +876,8 @@ class LibraryView : public views::View, public views::TextfieldController {
       const bookmarks::BookmarkNode* node = stack.back();
       stack.pop_back();
       if (node->is_url()) {
-        if (Matches(query, node->GetTitle(), node->url())) {
+        if (Matches(query, node->GetTitle(),
+                    base::UTF8ToUTF16(node->url().spec()))) {
           nodes.push_back(node);
         }
         continue;
@@ -527,15 +894,22 @@ class LibraryView : public views::View, public views::TextfieldController {
       if (entries.size() == kMaxRows) {
         break;
       }
-      entries.push_back(
-          {node->GetTitle(), node->url(), u"",
-           base::BindRepeating(&LibraryView::RemoveBookmark,
-                               weak_factory_.GetWeakPtr(), node->url())});
+      Entry entry;
+      entry.title = node->GetTitle();
+      entry.url = node->url();
+      entry.open = base::BindRepeating(&LibraryPanel::OpenUrl,
+                                       weak_factory_.GetWeakPtr(), entry.url);
+      entry.trailing = base::BindRepeating(&LibraryPanel::RemoveBookmark,
+                                           weak_factory_.GetWeakPtr(),
+                                           entry.url);
+      entry.trailing_icon = "x";
+      entry.trailing_name = u"Remove bookmark";
+      entries.push_back(std::move(entry));
     }
     return entries;
   }
 
-  // Arc's archive: the tabs closed lately (by hand, or by auto-archive).
+  // Arc's archive: the tabs closed lately (by hand, Clear or auto-archive).
   std::vector<Entry> Archive(const std::u16string& query) {
     std::vector<Entry> entries;
     sessions::TabRestoreService* service =
@@ -543,24 +917,36 @@ class LibraryView : public views::View, public views::TextfieldController {
     if (!service) {
       return entries;
     }
-    for (const auto& entry : service->entries()) {
-      if (entry->type != sessions::tab_restore::TAB) {
+    for (const auto& item : service->entries()) {
+      if (item->type != sessions::tab_restore::TAB) {
         continue;
       }
-      const auto& tab = static_cast<const sessions::tab_restore::Tab&>(*entry);
+      const auto& tab = static_cast<const sessions::tab_restore::Tab&>(*item);
       if (tab.navigations.empty()) {
         continue;
       }
       const sessions::SerializedNavigationEntry& nav =
           tab.navigations[tab.normalized_navigation_index()];
       if (!nav.virtual_url().SchemeIsHTTPOrHTTPS() ||
-          !Matches(query, nav.title(), nav.virtual_url())) {
+          !Matches(query, nav.title(),
+                   base::UTF8ToUTF16(nav.virtual_url().spec()))) {
         continue;
       }
-      entries.push_back(
-          {nav.title(), nav.virtual_url(), RelativeTime(tab.timestamp),
-           base::BindRepeating(&LibraryView::RemoveArchived,
-                               weak_factory_.GetWeakPtr(), entry->id)});
+      Entry entry;
+      entry.title = nav.title().empty()
+                        ? base::UTF8ToUTF16(nav.virtual_url().spec())
+                        : nav.title();
+      entry.url = nav.virtual_url();
+      entry.meta = RelativeTime(tab.timestamp);
+      entry.open = base::BindRepeating(&LibraryPanel::Unarchive,
+                                       weak_factory_.GetWeakPtr(), item->id,
+                                       entry.url);
+      entry.trailing = base::BindRepeating(&LibraryPanel::RemoveArchived,
+                                           weak_factory_.GetWeakPtr(),
+                                           item->id);
+      entry.trailing_icon = "x";
+      entry.trailing_name = u"Forget";
+      entries.push_back(std::move(entry));
     }
     return entries;
   }
@@ -572,30 +958,29 @@ class LibraryView : public views::View, public views::TextfieldController {
     favicon_tracker_.TryCancelAll();
     if (entries_.empty()) {
       auto* empty = list_->AddChildView(
-          std::make_unique<views::Label>(u"Nothing here yet"));
-      empty->SetFontList(UiFont());
-      empty->SetBorder(views::CreateEmptyBorder(gfx::Insets(16)));
+          std::make_unique<views::Label>(InfoOf(section_).empty));
+      empty->SetFontList(UiCaptionFont());
+      empty->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(12, 10)));
       empty->SetHorizontalAlignment(gfx::ALIGN_LEFT);
       empty->SetEnabledColor(Muted(this));
+      empty->SetMultiLine(true);
     }
     favicon::FaviconService* favicons = FaviconServiceFactory::GetForProfile(
         profile(), ServiceAccessType::EXPLICIT_ACCESS);
     for (const Entry& entry : entries_) {
-      Row* row = list_->AddChildView(std::make_unique<Row>(
-          base::BindRepeating(&LibraryView::OpenUrl, base::Unretained(this),
-                              entry.url),
-          entry));
+      LibraryRow* row = list_->AddChildView(std::make_unique<LibraryRow>(entry));
       rows_.push_back(row);
-      if (favicons) {
+      if (favicons && entry.url.is_valid()) {
         favicons->GetFaviconImageForPageURL(
             entry.url,
-            base::BindOnce(&LibraryView::OnFavicon, weak_factory_.GetWeakPtr(),
-                           rows_.size() - 1),
+            base::BindOnce(&LibraryPanel::OnFavicon,
+                           weak_factory_.GetWeakPtr(), rows_.size() - 1),
             &favicon_tracker_);
       }
     }
-    scroll_->ScrollToOffset(gfx::PointF());
-    resize_.Run();
+    list_->InvalidateLayout();
+    InvalidateLayout();
+    SchedulePaint();
   }
 
   void OnFavicon(size_t index, const favicon_base::FaviconImageResult& result) {
@@ -604,12 +989,48 @@ class LibraryView : public views::View, public views::TextfieldController {
     }
   }
 
+  // Opening anything returns to the tabs.
   void OpenUrl(const GURL& url) {
     BrowserWindowInterface* browser = browser_;
     close_.Run();
-    if (browser && url.is_valid()) {
+    if (url.is_valid()) {
       chrome::AddTabAt(browser, url, IndexForNewTab(browser),
                        /*foreground=*/true);
+    }
+  }
+
+  void Unarchive(SessionID id, const GURL& url) {
+    if (sessions::TabRestoreService* service =
+            TabRestoreServiceFactory::GetForProfile(profile())) {
+      service->RemoveEntryById(id);
+    }
+    OpenUrl(url);
+  }
+
+  void SwitchTo(const std::string& id) {
+    BrowserWindowInterface* browser = browser_;
+    close_.Run();
+    SwitchSpace(browser, id);
+  }
+
+  void EditSpace(const std::string& id) { ShowEditSpace(browser_, id, this); }
+
+  download::DownloadItem* DownloadFor(const std::string& guid) {
+    content::DownloadManager* manager = profile()->GetDownloadManager();
+    return manager ? manager->GetDownloadByGuid(guid) : nullptr;
+  }
+
+  void OpenDownload(const std::string& guid) {
+    download::DownloadItem* item = DownloadFor(guid);
+    if (item && item->GetState() == download::DownloadItem::COMPLETE &&
+        !item->GetFileExternallyRemoved()) {
+      item->OpenDownload();
+    }
+  }
+
+  void ShowDownload(const std::string& guid) {
+    if (download::DownloadItem* item = DownloadFor(guid)) {
+      item->ShowDownloadInShell();
     }
   }
 
@@ -647,154 +1068,59 @@ class LibraryView : public views::View, public views::TextfieldController {
     history->ExpireHistoryBetween(
         {}, std::nullopt, base::Time(), base::Time::Max(),
         /*user_initiated=*/true,
-        base::BindOnce(&LibraryView::Reload, weak_factory_.GetWeakPtr()),
+        base::BindOnce(&LibraryPanel::Reload, weak_factory_.GetWeakPtr()),
         &tracker_);
-    ShowToast(browser_, u"Cleared browsing history");
+    ShowToast(browser_, u"Cleared browsing history", "history");
   }
 
   // The row asking is still on the stack.
   void PostReload() {
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE,
-        base::BindOnce(&LibraryView::Reload, weak_factory_.GetWeakPtr()));
+        base::BindOnce(&LibraryPanel::Reload, weak_factory_.GetWeakPtr()));
   }
 
+  raw_ptr<BrowserWindowInterface> browser_;
   base::RepeatingClosure close_;
-  base::RepeatingClosure resize_;
-  raw_ptr<BrowserWindowInterface> browser_ = nullptr;
   Section section_ = Section::kHistory;
-  std::vector<raw_ptr<Segment>> segments_;
+  raw_ptr<views::Label> title_ = nullptr;
+  std::vector<raw_ptr<SectionButton>> section_buttons_;
   raw_ptr<SearchField> search_ = nullptr;
   raw_ptr<views::ScrollView> scroll_ = nullptr;
   raw_ptr<views::View> list_ = nullptr;
   raw_ptr<TextLink> clear_ = nullptr;
   std::vector<Entry> entries_;
-  std::vector<raw_ptr<Row>> rows_;
+  std::vector<raw_ptr<LibraryRow>> rows_;
+  base::RepeatingTimer refresh_;
   base::CancelableTaskTracker tracker_;
   base::CancelableTaskTracker favicon_tracker_;
-  base::WeakPtrFactory<LibraryView> weak_factory_{this};
+  base::WeakPtrFactory<LibraryPanel> weak_factory_{this};
 };
 
-BEGIN_METADATA(LibraryView)
+BEGIN_METADATA(LibraryPanel)
 END_METADATA
 
-class Library : public ui::EventObserver {
- public:
-  explicit Library(BrowserView* browser_view) : browser_view_(browser_view) {
-    overlay_ = std::make_unique<Overlay>(
-        browser_view,
-        std::make_unique<LibraryView>(
-            base::BindRepeating(&Library::Close, base::Unretained(this)),
-            base::BindRepeating(&Library::Resize, base::Unretained(this))),
-        "MoriLibrary");
-  }
-
-  void Toggle() {
-    if (overlay_->IsVisible()) {
-      Close();
-      return;
-    }
-    if (base::TimeTicks::Now() - closed_at_ < kReopenGuard) {
-      return;
-    }
-    open_ = true;
-    View()->Open(browser_view_->browser());
-    Resize();
-    View()->FocusSearch();
-    monitor_ = MonitorWindow(
-        this, browser_view_->GetWidget(),
-        {ui::EventType::kKeyPressed, ui::EventType::kMousePressed});
-  }
-
-  void Close() {
-    if (!open_) {
-      return;
-    }
-    open_ = false;
-    monitor_.reset();
-    overlay_->Hide();
-    closed_at_ = base::TimeTicks::Now();
-    if (content::WebContents* contents = browser_view_->browser()
-                                             ->GetTabStripModel()
-                                             ->GetActiveWebContents()) {
-      contents->Focus();
-    }
-  }
-
-  // ui::EventObserver:
-  void OnEvent(const ui::Event& event) override {
-    if (event.IsKeyEvent()) {
-      if (event.AsKeyEvent()->key_code() == ui::VKEY_ESCAPE) {
-        PostClose();
-      }
-      return;
-    }
-    // A press outside the library closes it.
-    if (!IsEventInChildWidget(event, View()->GetWidget())) {
-      PostClose();
-    }
-  }
-
- private:
-  LibraryView* View() {
-    return static_cast<LibraryView*>(overlay_->contents());
-  }
-
-  void PostClose() {
-    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE,
-        base::BindOnce(&Library::Close, weak_factory_.GetWeakPtr()));
-  }
-
-  // Beside the sidebar, near its top (Mori: 44px down, 4px out).
-  void Resize() {
-    if (!open_ || !browser_view_->browser()) {
-      return;
-    }
-    const gfx::Rect area = browser_view_->GetLocalBounds();
-    const int width = kWidth + kShadowInsets.width();
-    const int height = std::min(View()->HeightForWidth(width),
-                                area.height() + kShadowInsets.height());
-    views::View* contents = browser_view_->contents_container();
-    const int left = contents ? views::View::ConvertRectToTarget(
-                                    contents, browser_view_,
-                                    contents->GetLocalBounds())
-                                    .x()
-                              : area.x();
-    overlay_->Show(gfx::Rect(left + 4 - kShadowInsets.left(),
-                             area.y() + 44 - kShadowInsets.top(), width,
-                             height));
-  }
-
-  raw_ptr<BrowserView> browser_view_;
-  std::unique_ptr<Overlay> overlay_;
-  std::unique_ptr<views::EventMonitor> monitor_;
-  base::TimeTicks closed_at_;
-  bool open_ = false;
-  base::WeakPtrFactory<Library> weak_factory_{this};
-};
-
 }  // namespace
-}  // namespace mori
 
-DEFINE_UI_CLASS_PROPERTY_TYPE(mori::Library*)
+std::unique_ptr<views::View> CreateLibraryPanel(BrowserWindowInterface* browser,
+                                                base::RepeatingClosure close) {
+  return std::make_unique<LibraryPanel>(browser, std::move(close));
+}
 
-namespace mori {
-namespace {
-DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(Library, kLibraryKey)
-}  // namespace
+void OpenLibraryPanel(views::View* panel) {
+  if (auto* library = views::AsViewClass<LibraryPanel>(panel)) {
+    library->Open();
+  }
+}
+
+void CloseLibraryPanel(views::View* panel) {
+  if (auto* library = views::AsViewClass<LibraryPanel>(panel)) {
+    library->Close();
+  }
+}
 
 void ToggleLibrary(BrowserWindowInterface* browser) {
-  BrowserView* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
-  if (!browser_view || !browser_view->GetWidget()) {
-    return;
-  }
-  Library* library = browser_view->GetProperty(kLibraryKey);
-  if (!library) {
-    library = browser_view->SetProperty(kLibraryKey,
-                                        std::make_unique<Library>(browser_view));
-  }
-  library->Toggle();
+  ToggleSidebarLibrary(browser);
 }
 
 }  // namespace mori

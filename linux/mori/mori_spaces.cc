@@ -1,10 +1,12 @@
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -20,6 +22,7 @@
 #include "base/uuid.h"
 #include "base/values.h"
 #include "cc/paint/paint_flags.h"
+#include "cc/paint/paint_shader.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_tabrestore.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -27,10 +30,14 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/mori/mori_favicons.h"
+#include "chrome/browser/ui/views/mori/mori_film.h"
 #include "chrome/browser/ui/views/mori/mori_folders.h"
+#include "chrome/browser/ui/views/mori/mori_glass.h"
+#include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_json_file.h"
 #include "chrome/browser/ui/views/mori/mori_spaces_core.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
+#include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "components/constrained_window/constrained_window_views.h"
 #include "components/sessions/core/serialized_navigation_entry.h"
@@ -45,10 +52,13 @@
 #include "ui/base/mojom/ui_base_types.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/color/color_provider.h"
+#include "ui/gfx/animation/slide_animation.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/paint_vector_icon.h"
+#include "ui/gfx/scoped_canvas.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/context_menu_controller.h"
@@ -60,6 +70,7 @@
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/view.h"
+#include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/window/dialog_delegate.h"
 #include "url/gurl.h"
@@ -67,9 +78,9 @@
 namespace mori {
 namespace {
 
-constexpr int kChipSize = 24;
+constexpr int kChipSize = 28;
 // Buttons shown before the rest go into the "more" menu: the sidebar is narrow.
-constexpr size_t kMaxChips = 4;
+constexpr size_t kMaxChips = 5;
 constexpr int kNewSpaceMenuCommand = 9000;
 
 // The profile's Spaces, read from and written to "Ramosus Spaces.json".
@@ -421,7 +432,8 @@ void ShowDialog(BrowserWindowInterface* browser,
 
 // ---- The switcher ----------------------------------------------------------
 
-// One Space's round button: its first letter, filled when it is the one shown.
+// One Space's button: its Lucide icon (or its first letter), quiet until
+// hovered; the shown Space sits in a lens of glass.
 class SpaceChip : public views::Button {
   METADATA_HEADER(SpaceChip, views::Button)
 
@@ -430,9 +442,11 @@ class SpaceChip : public views::Button {
             std::u16string label,
             std::u16string tooltip,
             bool active,
-            bool is_space = false)
+            bool is_space = false,
+            std::string icon = std::string())
       : views::Button(std::move(callback)),
         label_(std::move(label)),
+        icon_(std::move(icon)),
         active_(active) {
     SetPreferredSize(gfx::Size(kChipSize, kChipSize));
     SetTooltipText(tooltip);
@@ -449,30 +463,42 @@ class SpaceChip : public views::Button {
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
     const ui::ColorProvider* colors = GetColorProvider();
-    const gfx::RectF bounds(GetLocalBounds());
-    if (active_ || GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
-      cc::PaintFlags flags;
-      flags.setAntiAlias(true);
-      flags.setColor(colors->GetColor(
-          active_ ? kColorTabBackgroundActiveFrameActive
-                  : kColorTabBackgroundInactiveHoverFrameActive));
-      canvas->DrawCircle(bounds.CenterPoint(), bounds.width() / 2, flags);
+    const bool lit = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    gfx::RectF bounds(GetLocalBounds());
+    bounds.Inset(1);
+    // No frame: the shown Space is marked by the switcher's bead, and a
+    // hovered one only brightens.
+    const SkColor foreground =
+        colors->GetColor(kColorTabForegroundActiveFrameActive);
+    const SkColor color =
+        SkColorSetA(foreground, active_ ? 0xF5 : lit ? 0xD0 : 0x66);
+    if (IsLucideIcon(icon_)) {
+      gfx::ScopedCanvas scoped(canvas);
+      constexpr int kIcon = 16;
+      canvas->Translate(gfx::Vector2d((width() - kIcon) / 2,
+                                      (height() - kIcon) / 2));
+      gfx::PaintVectorIcon(canvas, LucideIcon(icon_), kIcon, color);
+    } else if (!icon_.empty()) {
+      // An emoji chosen in Mori.
+      canvas->DrawStringRectWithFlags(base::UTF8ToUTF16(icon_), gfx::FontList(),
+                                      color, GetLocalBounds(),
+                                      gfx::Canvas::TEXT_ALIGN_CENTER);
+    } else {
+      canvas->DrawStringRectWithFlags(
+          label_,
+          gfx::FontList()
+              .DeriveWithWeight(gfx::Font::Weight::SEMIBOLD)
+              .DeriveWithSizeDelta(-1),
+          color, GetLocalBounds(),
+          gfx::Canvas::TEXT_ALIGN_CENTER | gfx::Canvas::NO_SUBPIXEL_RENDERING);
     }
-    canvas->DrawStringRectWithFlags(
-        label_,
-        gfx::FontList()
-            .DeriveWithWeight(gfx::Font::Weight::SEMIBOLD)
-            .DeriveWithSizeDelta(-2),
-        colors->GetColor(active_ ? kColorTabForegroundActiveFrameActive
-                                 : kColorTabForegroundInactiveFrameActive),
-        GetLocalBounds(), gfx::Canvas::TEXT_ALIGN_CENTER);
     if (HasFocus()) {
       cc::PaintFlags ring;
       ring.setAntiAlias(true);
       ring.setStyle(cc::PaintFlags::kStroke_Style);
       ring.setStrokeWidth(2);
       ring.setColor(colors->GetColor(ui::kColorFocusableBorderFocused));
-      canvas->DrawCircle(bounds.CenterPoint(), bounds.width() / 2 - 1, ring);
+      canvas->DrawRoundRect(bounds, 8, ring);
     }
   }
 
@@ -486,8 +512,11 @@ class SpaceChip : public views::Button {
     SchedulePaint();
   }
 
+  bool active() const { return active_; }
+
  private:
   std::u16string label_;
+  std::string icon_;
   bool active_;
 };
 
@@ -505,12 +534,15 @@ std::u16string FirstLetter(const std::u16string& name) {
 
 class SpaceSwitcher : public views::View,
                       public views::ContextMenuController,
-                      public ui::SimpleMenuModel::Delegate {
+                      public ui::SimpleMenuModel::Delegate,
+                      public gfx::AnimationDelegate {
   METADATA_HEADER(SpaceSwitcher, views::View)
 
  public:
   explicit SpaceSwitcher(BrowserWindowInterface* browser)
       : browser_(browser), menu_model_(this) {
+    glide_.SetSlideDuration(base::Milliseconds(320));
+    glide_.SetTweenType(gfx::Tween::EASE_OUT_3);
     SetLayoutManager(
         std::make_unique<views::BoxLayout>(
             views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 2))
@@ -523,6 +555,67 @@ class SpaceSwitcher : public views::View,
     Rebuild();
   }
 
+  // views::View:
+  void Layout(PassKey) override {
+    LayoutSuperclass<views::View>(this);
+    std::optional<float> target;
+    for (views::View* child : children()) {
+      auto* chip = views::AsViewClass<SpaceChip>(child);
+      if (chip && chip->active()) {
+        target = chip->x();
+      }
+    }
+    if (!target) {
+      has_lens_ = false;
+      return;
+    }
+    bead_light_ = -1;
+    for (const SpaceInfo& info : ListSpaces(browser_->GetProfile())) {
+      if (info.active) {
+        bead_light_ = info.light;
+      }
+    }
+    if (!has_lens_ || gfx::Animation::PrefersReducedMotion()) {
+      from_ = to_ = *target;
+      has_lens_ = true;
+      glide_.Reset(1);
+    } else if (*target != to_) {
+      from_ = LensX();
+      to_ = *target;
+      glide_.Reset(0);
+      glide_.Show();
+    }
+    SchedulePaint();
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    if (!has_lens_) {
+      return;
+    }
+    // The shown Space: a bead of its light under its icon. It glides to the
+    // chosen Space, drawn out a little on the way, and settles round.
+    const float t = static_cast<float>(glide_.GetCurrentValue());
+    const float stretch =
+        std::abs(to_ - from_) > 0 ? 10 * std::sin(t * 3.14159265f) : 0;
+    constexpr float kBead = 4;
+    const gfx::RectF bead(LensX() + (kChipSize - kBead) / 2 - stretch / 2,
+                          (height() + kChipSize) / 2 - 1.5f,
+                          kBead + stretch, kBead);
+    const film::Palette palette = film::PaletteForLight(
+        bead_light_ >= 0 ? ThemeColors(kThemeGradients[bead_light_])
+                         : film::LightFor(browser_));
+    const SkPoint points[] = {{bead.x(), 0}, {bead.right(), 0}};
+    const SkColor4f colors[] = {palette[1], palette[2], palette[3]};
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setShader(cc::PaintShader::MakeLinearGradient(
+        points, colors, nullptr, 3, SkTileMode::kClamp));
+    canvas->DrawRoundRect(bead, kBead / 2, flags);
+  }
+
+  // gfx::AnimationDelegate:
+  void AnimationProgressed(const gfx::Animation*) override { SchedulePaint(); }
+
   // views::ContextMenuController:
   void ShowContextMenuForViewImpl(views::View* source,
                                   const gfx::Point& point,
@@ -532,8 +625,9 @@ class SpaceSwitcher : public views::View,
       return;
     }
     menu_target_ = it->second;
+    menu_anchor_ = source;
     menu_model_.Clear();
-    menu_model_.AddItem(kRename, u"Rename Space…");
+    menu_model_.AddItem(kRename, u"Edit Space…");
     menu_model_.AddItem(kDelete, u"Delete Space…");
     menu_model_.SetEnabledAt(1, ListSpaces(browser_->GetProfile()).size() > 1);
     runner_ = std::make_unique<views::MenuRunner>(
@@ -546,7 +640,8 @@ class SpaceSwitcher : public views::View,
   // ui::SimpleMenuModel::Delegate:
   void ExecuteCommand(int command_id, int event_flags) override {
     if (command_id == kRename) {
-      PromptRenameSpace(browser_, menu_target_);
+      ShowEditSpace(browser_, menu_target_, menu_anchor_ ? menu_anchor_.get()
+                                                         : this);
     } else if (command_id == kDelete) {
       PromptDeleteSpace(browser_, menu_target_);
     } else if (command_id >= kSwitchBase) {
@@ -564,6 +659,7 @@ class SpaceSwitcher : public views::View,
   enum { kRename = 1, kDelete = 2, kSwitchBase = 100 };
 
   void Rebuild() {
+    menu_anchor_ = nullptr;
     RemoveAllChildViews();
     chip_ids_.clear();
     const std::vector<SpaceInfo> all = ListSpaces(browser_->GetProfile());
@@ -591,18 +687,16 @@ class SpaceSwitcher : public views::View,
           base::BindRepeating(&SpaceSwitcher::Switch, base::Unretained(this),
                               info->id),
           FirstLetter(info->name), info->name, info->active,
-          /*is_space=*/true));
+          /*is_space=*/true, info->icon));
       chip->set_context_menu_controller(this);
       chip_ids_[chip] = info->id;
     }
     if (overflow) {
       AddChildView(std::make_unique<SpaceChip>(
           base::BindRepeating(&SpaceSwitcher::ShowAll, base::Unretained(this)),
-          u"…", u"All Spaces", false));
+          u"…", u"All Spaces", false, false, "ellipsis"));
     }
-    AddChildView(std::make_unique<SpaceChip>(
-        base::BindRepeating(&PromptNewSpace, browser_), u"+", u"New Space",
-        false));
+    // New Space is in the footer's New menu (and the Spaces' menus).
     PreferredSizeChanged();
   }
 
@@ -633,8 +727,20 @@ class SpaceSwitcher : public views::View,
     return index < all.size() && all[index].active;
   }
 
+  float LensX() const {
+    return from_ +
+           (to_ - from_) * static_cast<float>(glide_.GetCurrentValue());
+  }
+
   raw_ptr<BrowserWindowInterface> browser_;
   base::CallbackListSubscription subscription_;
+  // The shown Space's bead: where it was and where it's going, and its light.
+  bool has_lens_ = false;
+  int bead_light_ = -1;
+  raw_ptr<views::View> menu_anchor_ = nullptr;
+  float from_ = 0;
+  float to_ = 0;
+  gfx::SlideAnimation glide_{this};
   std::map<views::View*, std::string> chip_ids_;
   std::string menu_target_;
   ui::SimpleMenuModel menu_model_;
@@ -652,11 +758,71 @@ std::vector<SpaceInfo> ListSpaces(Profile* profile) {
   if (!spaces_store->loaded()) {
     return out;
   }
-  for (const spaces::Space& space : spaces_store->store().spaces) {
-    out.push_back({space.id, base::UTF8ToUTF16(space.name), space.icon,
-                   space.id == spaces_store->store().active});
+  const auto& all = spaces_store->store().spaces;
+  for (size_t i = 0; i < all.size(); ++i) {
+    const spaces::Space& space = all[i];
+    // A Space from before Spaces had icons shows a Lucide one all the same:
+    // Home's house, then the grid's icons in order.
+    std::string icon = space.icon;
+    if (icon.empty()) {
+      icon = space.name == "Home"
+                 ? "house"
+                 : std::string(spaces::kSpaceIcons[(i + 1) %
+                                                   std::size(spaces::kSpaceIcons)]);
+    }
+    out.push_back({space.id, base::UTF8ToUTF16(space.name), std::move(icon),
+                   space.id == spaces_store->store().active, space.light,
+                   space.tabs.size()});
   }
   return out;
+}
+
+void RenameSpace(BrowserWindowInterface* browser,
+                 const std::string& id,
+                 const std::u16string& name) {
+  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  if (store->loaded() &&
+      spaces::Rename(store->store(), id, base::UTF16ToUTF8(name))) {
+    store->Changed();
+  }
+}
+
+void SetSpaceIcon(BrowserWindowInterface* browser,
+                  const std::string& id,
+                  const std::string& icon) {
+  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  spaces::Space* space =
+      store->loaded() ? spaces::Find(store->store(), id) : nullptr;
+  if (space && space->icon != icon && icon.size() <= 32) {
+    space->icon = icon;
+    store->Changed();
+  }
+}
+
+void SetSpaceLight(BrowserWindowInterface* browser,
+                   const std::string& id,
+                   int light) {
+  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  spaces::Space* space =
+      store->loaded() ? spaces::Find(store->store(), id) : nullptr;
+  if (space && light >= -1 && light < spaces::kLightCount &&
+      space->light != light) {
+    space->light = light;
+    store->Changed();
+  }
+}
+
+std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(Profile* profile) {
+  SpaceStore* store = SpaceStore::For(profile);
+  if (!store->loaded()) {
+    return std::nullopt;
+  }
+  const spaces::Space* space =
+      spaces::Find(store->store(), store->store().active);
+  if (!space || space->light < 0 || space->light >= spaces::kLightCount) {
+    return std::nullopt;
+  }
+  return kThemeGradients[space->light];
 }
 
 bool SpacesReady(Profile* profile) {

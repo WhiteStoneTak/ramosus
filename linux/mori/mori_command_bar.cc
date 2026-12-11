@@ -32,8 +32,10 @@
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
-#include "chrome/browser/ui/views/mori/mori_assistant.h"
 #include "chrome/browser/ui/views/mori/mori_commands.h"
+#include "chrome/browser/ui/views/mori/mori_corners.h"
+#include "chrome/browser/ui/views/mori/mori_film.h"
+#include "chrome/browser/ui/views/mori/mori_glass.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_new_tab.h"
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
@@ -79,6 +81,8 @@
 #include "components/vector_icons/vector_icons.h"
 #include "cc/paint/paint_flags.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/skia_conversions.h"
+#include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/color_utils.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -142,20 +146,22 @@ BarColors ColorsFor(const views::View* view) {
   const bool dark = color_utils::IsDark(frame);
   BarColors c;
   c.dark = dark;
+  // Ramosus: a deep ink glass at night, pearl by day (the film's
+  // surfaces); the chosen row is a lens, as the shown tab is.
   if (dark) {
-    c.panel = SkColorSetRGB(0x18, 0x18, 0x18);
-    c.border = SkColorSetRGB(0x4B, 0x4B, 0x4B);
-    c.text = SkColorSetRGB(0xEE, 0xEE, 0xEF);
-    c.muted = SkColorSetRGB(0xA0, 0xA1, 0xA2);
-    c.highlight = SkColorSetRGB(0x3E, 0x4F, 0x64);
+    c.panel = SkColorSetRGB(0x12, 0x16, 0x26);
+    c.border = SkColorSetRGB(0x2A, 0x31, 0x4A);
+    c.text = SkColorSetRGB(0xF2, 0xF4, 0xF8);
+    c.muted = SkColorSetRGB(0x9A, 0xA3, 0xB5);
+    c.highlight = SkColorSetRGB(0x24, 0x2A, 0x40);
     c.highlight_text = c.text;
   } else {
-    c.panel = SK_ColorWHITE;
-    c.border = SkColorSetRGB(0xE2, 0xE2, 0xE2);
-    c.text = SkColorSetRGB(0x1D, 0x1F, 0x22);
-    c.muted = SkColorSetRGB(0x5A, 0x5C, 0x5E);
-    c.highlight = kPrimaryLight;
-    c.highlight_text = SK_ColorWHITE;
+    c.panel = SkColorSetRGB(0xFA, 0xFA, 0xFC);
+    c.border = SkColorSetRGB(0xD9, 0xD8, 0xE2);
+    c.text = SkColorSetRGB(0x1C, 0x1E, 0x24);
+    c.muted = SkColorSetRGB(0x6A, 0x6E, 0x7A);
+    c.highlight = SkColorSetRGB(0xEC, 0xEB, 0xF4);
+    c.highlight_text = c.text;
   }
   c.hairline = color_utils::AlphaBlend(c.text, c.panel, dark ? 0.08f : 0.07f);
   c.chip = color_utils::AlphaBlend(c.text, c.panel, 0.08f);
@@ -258,10 +264,13 @@ class ResultRow : public views::Button {
     if (!highlighted_) {
       return;
     }
+    const BarColors c = ColorsFor(this);
+    const gfx::RectF bounds(GetLocalBounds());
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    flags.setColor(ColorsFor(this).highlight);
-    canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), 8, flags);
+    flags.setColor(c.highlight);
+    canvas->DrawRoundRect(bounds, 10, flags);
+    PaintGlassRect(canvas, bounds, 10, Glass::kLens, c.dark);
   }
 
  private:
@@ -294,7 +303,7 @@ class ResultRow : public views::Button {
                              : c.chip;
     tab_arrow_->SetBackground(views::CreateRoundedRectBackground(chip, 4));
     if (icon_model_.IsVectorIcon()) {
-      // Ask Assistant's sparkles are in Mori's blue, as in Mori.
+      // An accented row's icon is in the primary colour.
       const SkColor accent = c.dark ? kPrimaryDark : kPrimaryLight;
       icon_->SetImage(ui::ImageModel::FromVectorIcon(
           *icon_model_.GetVectorIcon().vector_icon(),
@@ -334,7 +343,8 @@ class CommandField : public views::Textfield {
     on_blur_.Run();
   }
 
-  // Tab asks the assistant instead of moving focus.
+  // Tab moves through the results instead of moving focus (which would
+  // close the bar).
   bool SkipDefaultKeyEventProcessing(const ui::KeyEvent& event) override {
     return event.key_code() == ui::VKEY_TAB ||
            views::Textfield::SkipDefaultKeyEventProcessing(event);
@@ -390,21 +400,6 @@ class CommandBar : public views::View,
     field_->SetPlaceholderTextColorId(kColorOmniboxResultsTextDimmed);
     field_->GetViewAccessibility().SetName(u"Command bar");
 
-    // Once something is typed: "Tab  Ask Assistant", as in Mori.
-    ask_hint_ = input_row->AddChildView(std::make_unique<views::View>());
-    auto* hint_layout =
-        ask_hint_->SetLayoutManager(std::make_unique<views::BoxLayout>(
-            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 4));
-    hint_layout->set_cross_axis_alignment(
-        views::BoxLayout::CrossAxisAlignment::kCenter);
-    tab_key_ = ask_hint_->AddChildView(std::make_unique<views::Label>(u"Tab"));
-    tab_key_->SetFontList(UiCaptionFont(gfx::Font::Weight::MEDIUM));
-    tab_key_->SetBorder(views::CreateEmptyBorder(
-        gfx::Insets::VH(kKeyCapPaddingV, kKeyCapPaddingH)));
-    ask_label_ =
-        ask_hint_->AddChildView(std::make_unique<views::Label>(u"Ask Assistant"));
-    ask_label_->SetFontList(UiFont(gfx::Font::Weight::NORMAL));
-    ask_hint_->SetVisible(false);
 
     // A hairline, then the results.
     hairline_ = AddChildView(std::make_unique<views::View>());
@@ -431,10 +426,6 @@ class CommandBar : public views::View,
         vector_icons::kSearchIcon, c.field_icon, kIconSize));
     hairline_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 10)));
     hairline_->SetBackground(views::CreateSolidBackground(c.hairline));
-    tab_key_->SetEnabledColor(c.muted);
-    tab_key_->SetBackground(
-        views::CreateRoundedRectBackground(c.chip, kRadiusChip));
-    ask_label_->SetEnabledColor(c.muted);
   }
 
   // The panel: #181818 (white in light mode) with a 1px edge and Mori's
@@ -465,6 +456,20 @@ class CommandBar : public views::View,
     gfx::RectF edge_rect = panel;
     edge_rect.Inset(0.5f);
     canvas->DrawRoundRect(edge_rect, kPanelRadius - 0.5f, edge);
+    // The launcher is a slab of the same glass: light along its top and the
+    // colours where it turns.
+    PaintGlassRect(canvas, panel, kPanelRadius, Glass::kInset, c.dark);
+    {
+      gfx::ScopedCanvas scoped(canvas);
+      const float scale = canvas->UndoDeviceScaleFactor();
+      gfx::RectF pixels = panel;
+      pixels.Scale(scale);
+      film::PaintSpectralRim(
+          canvas,
+          SmoothRoundRectPath(gfx::RectFToSkRect(pixels),
+                              kPanelRadius * scale),
+          c.dark, 0.7f);
+    }
   }
 
   void Show(CommandBarMode mode) {
@@ -478,7 +483,6 @@ class CommandBar : public views::View,
     }
     field_->SetText(text);
     field_->SelectAll(false);
-    ask_hint_->SetVisible(!text.empty());
     ShowIdle();
     GetWidget()->StackAtTop();
     GetWidget()->Show();
@@ -497,7 +501,6 @@ class CommandBar : public views::View,
   void ContentsChanged(views::Textfield* sender,
                        const std::u16string& new_contents) override {
     selected_ = 0;
-    ask_hint_->SetVisible(!new_contents.empty());
     StartAutocomplete();
   }
 
@@ -519,11 +522,9 @@ class CommandBar : public views::View,
       case ui::VKEY_UP:
         MoveSelection(-1);
         return true;
-      // Tab asks the assistant about what's typed (Mori).
+      // Tab and Shift+Tab move through the results, like the arrows.
       case ui::VKEY_TAB:
-        if (!key_event.IsShiftDown() && !field_->GetText().empty()) {
-          Ask();
-        }
+        MoveSelection(key_event.IsShiftDown() ? -1 : 1);
         return true;
       default:
         return false;
@@ -588,7 +589,6 @@ class CommandBar : public views::View,
     history_tracker_.TryCancelAll();
     idle_ = true;
     selected_ = -1;
-    ask_ = false;
     commands_.clear();
     matches_.clear();
     BrowserWindowInterface* browser = browser_view_->browser();
@@ -664,9 +664,9 @@ class CommandBar : public views::View,
     UpdateBounds();
   }
 
-  // Commands come first, then Chromium's suggestions, then Ask Assistant.
+  // Commands come first, then Chromium's suggestions.
   int VisibleMatches() const {
-    return static_cast<int>(commands_.size() + matches_.size()) + (ask_ ? 1 : 0);
+    return static_cast<int>(commands_.size() + matches_.size());
   }
 
   // The bar's results in display order. When the input looks like an
@@ -675,7 +675,6 @@ class CommandBar : public views::View,
   void RebuildMatches() {
     matches_.clear();
     commands_.clear();
-    ask_ = false;
     if (field_->GetText().empty()) {
       return;
     }
@@ -692,9 +691,7 @@ class CommandBar : public views::View,
       matches_.push_back(std::move(match));
       return;
     }
-    // Mori offers to ask the assistant about anything but an address.
-    ask_ = !input_is_url_;
-    const size_t max_results = kMaxResults - (ask_ ? 1 : 0);
+    const size_t max_results = kMaxResults;
     if (!input_is_url_) {
       commands_ = MatchCommands(browser_view_->browser(), field_->GetText(),
                                 kMaxCommands);
@@ -751,12 +748,6 @@ class CommandBar : public views::View,
         continue;
       }
       row->SetHighlighted(i == selected_);
-      if (ask_ && i == count - 1) {
-        row->SetContent(ui::ImageModel::FromVectorIcon(LucideIcon("sparkles")),
-                        std::u16string(field_->GetText()), u"Ask Assistant",
-                        false, u"", /*accent_icon=*/true);
-        continue;
-      }
       if (i < static_cast<int>(commands_.size())) {
         const CommandItem& command = commands_[i];
         row->SetContent(ui::ImageModel::FromVectorIcon(*command.icon),
@@ -833,10 +824,6 @@ class CommandBar : public views::View,
     if (index >= VisibleMatches()) {
       return;
     }
-    if (ask_ && index == VisibleMatches() - 1) {
-      Ask();
-      return;
-    }
     if (index < static_cast<int>(commands_.size())) {
       base::RepeatingClosure run = commands_[index].run;
       Hide();
@@ -872,16 +859,6 @@ class CommandBar : public views::View,
     Navigate(&params);
   }
 
-  void Ask() {
-    const std::string prompt =
-        base::UTF16ToUTF8(base::TrimWhitespace(field_->GetText(), base::TRIM_ALL));
-    BrowserWindowInterface* browser = browser_view_->browser();
-    Hide();
-    if (!prompt.empty()) {
-      AskAssistant(browser, prompt);
-    }
-  }
-
   void OnFieldBlurred() {
     // Hiding during a focus change re-enters the focus manager; do it after.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -906,7 +883,17 @@ class CommandBar : public views::View,
     if (!GetWidget()) {
       return;
     }
-    const gfx::Rect area = browser_view_->GetLocalBounds();
+    gfx::Rect area = browser_view_->GetLocalBounds();
+    // Ramosus: centred over the page card, not the whole window (the
+    // sidebar is beside it), when the card has room for the bar.
+    if (views::View* page = browser_view_->contents_container();
+        page && page->GetVisible()) {
+      const gfx::Rect card = views::View::ConvertRectToTarget(
+          page, browser_view_, page->GetLocalBounds());
+      if (card.width() >= 600) {
+        area = gfx::Rect(card.x(), area.y(), card.width(), area.height());
+      }
+    }
     const int width = std::min(
         std::clamp(static_cast<int>(area.width() * 0.63), 560, 910),
         area.width() - 32);
@@ -929,11 +916,6 @@ class CommandBar : public views::View,
   raw_ptr<CommandField> field_ = nullptr;
   raw_ptr<views::View> hairline_ = nullptr;
   raw_ptr<views::View> results_ = nullptr;
-  raw_ptr<views::View> ask_hint_ = nullptr;
-  raw_ptr<views::Label> tab_key_ = nullptr;
-  raw_ptr<views::Label> ask_label_ = nullptr;
-  // The last row asks the assistant about what's typed.
-  bool ask_ = false;
   std::u16string engine_name_;
   std::vector<raw_ptr<ResultRow>> rows_;
   std::vector<AutocompleteMatch> matches_;

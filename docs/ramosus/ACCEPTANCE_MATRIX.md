@@ -47,6 +47,30 @@
 | B09 | Coexistence with other browsers; rollback | Fresh test profiles and documented instructions | NOT RUN |
 | B10 | Clean checkout build docs are repeatable | Independent rerun / script idempotence test | NOT RUN |
 | B11 | First-run welcome: intro, appearance/theme, three ideas, import choice, hand-over | Real app walkthroughs + recordings, isolated profile | PARTIAL — 2026-11-18 scripted AX journeys (finish/Start fresh, Skip Intro→Skip, reduced motion→Skip) PASS with v2 completion records; frames `docs/ramosus/evidence/welcome-light/`; source contracts 18/18. E2E suite paused (owner); VoiceOver/keyboard-only not run |
+| B12 | Browser chrome (film): sidebar, glass, Copy link, resize edge, no AI | Real app runs + window-only captures, isolated profiles | PARTIAL — 2026-11-18 AX-driven runs PASS (favorites, folder, Spaces, menus, Copy link, AX resize clamp, command bar, Day/Night, reduced motion); evidence `docs/ramosus/evidence/film-chrome/`; contracts 33/33. Real mouse drag, VoiceOver, keyboard-only not run |
+| B13 | Beyond Arc: Space icons/lights + Edit Space, Library in the sidebar, Clear/Undo/Archive, Settings, tab drag and drop (lights, no tear-off in the window, split by drag) | Real app runs + window-only captures, isolated profiles; UI DevTools in-process drags | PARTIAL — 2026-11-18 runs PASS (see docs/ramosus/BEYOND_ARC.md Verification); evidence `docs/ramosus/evidence/beyond-arc/`; contracts 16/16 (all suites 49/49); `mori_spaces_tests` PASS. Real mouse, tear-off out of the window, Copy as… end to end, VoiceOver not run |
+
+## P2 — Next-gen (Activities, Scenes, Continuity)
+
+Design and requirement IDs: [`NEXT_GEN_SPEC.md`](NEXT_GEN_SPEC.md) (§17.5 lists the evidence each row needs). Nothing below is implemented yet; every feature sits behind a `BASE_FEATURE` flag that stays disabled by default until its row passes.
+
+| ID | Requirement | Test evidence required | Status |
+| --- | --- | --- | --- |
+| C01 | Workspace store (`Ramosus Workspace.db`), durable page IDs across restart/crash, no store in incognito/guest, privacy contracts, baseline performance | Unit + store + contract tests; journeys J1, J2, J11; baseline vs. flag-on measurements | NOT RUN |
+| C02 | Own Archive (not capped at 25) and history deletion propagation | J3, J12 | NOT RUN |
+| C03 | Later (Save for Later ⌘⇧S, Library section, Undo) | J5 + window-only captures | NOT RUN |
+| C04 | Move-to-Front in Today and loose Activity pages (stable head, never under the pointer) | J4, budget NG-PRF-03, H1 result | NOT RUN |
+| C05 | Spaces migrated to the store (back/forward history kept), per-window Space, dual-write rollback | Migration unit tests, J7, J8, old-build rollback check | NOT RUN |
+| C06 | Activities v1 core: create, kept/loose, ⌘W, pause, resume (split restored), done, delete | J6, budgets NG-PRF-04/05 | NOT RUN |
+| C07 | Activity rows, single tab-order normaliser, drag and drop targets, accessibility | Captures (light/dark, 3 widths), UI DevTools drags, VoiceOver/keyboard check | NOT RUN |
+| C08 | Scenes and Gecko Docking (Peek ↔ split without reload), keyboard docking, reduced motion | J9, J13, H3 | NOT RUN |
+| C09 | Rewind (checkpoints, timeline, Open as New Activity, Restore Here) | J10, retention unit tests | NOT RUN |
+| C10 | Focus mode and Peripheral Signals | Captures | NOT RUN |
+| C11 | Paths (Explore another path, Keep in Main, Close Path) | Journey + H4 | NOT RUN |
+| C12 | Evidence and Trails (experimental) | Journey + Markdown export check | NOT RUN |
+| C13 | Workspace Sync (Mori Sync collections), Share a Scene, Recipes | Two isolated browsers + local sync server; sanitiser unit tests | NOT RUN |
+| C14 | Ready ranking and Reflex suggestions; LLM layers only after owner approval | H5–H7; recorded owner approval for Layer 3–4 | NOT RUN |
+| C15 | Base quality: ad/tracker blocking spike, What's New, Resting display, Tor stance in Help | Spike report and decision, real-app checks | NOT RUN |
 
 ## Release gates — public use (do not infer from beta passes)
 
@@ -92,3 +116,15 @@ Evidence path (logs/screenshots/checksums): docs/ramosus/evidence/welcome-light/
 Failures/limitations: native E2E suite not run (paused by owner); VoiceOver, keyboard-only, multi-display not exercised
 Fix commit (if relevant): n/a
 ```
+
+Test ID(s): B12 (film chrome)
+Date: 2026-11-18
+Build: root78 `mac/build.sh` exit 0 (Chromium 157.0.8103.78), patch 0005 recorded
+Runs: AX on the test PID only; window-only captures; synthetic pages on 127.0.0.1
+Result: PARTIAL — see docs/ramosus/FILM_CHROME.md (Verification, Not established)
+
+Test ID(s): B13 (beyond Arc)
+Date: 2026-11-18
+Build: root78 `mac/build.sh` exit 0 (Chromium 157.0.8103.78), patch 0006 recorded
+Runs: AX on the test PID; drags as in-process UI DevTools events into the root view; window-only captures; synthetic pages on 127.0.0.1
+Result: PARTIAL — see docs/ramosus/BEYOND_ARC.md (Verification, Not established)

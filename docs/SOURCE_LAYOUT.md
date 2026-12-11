@@ -17,7 +17,8 @@ The main desktop feature files are:
 - `mori_command_bar.*`, `mori_commands.*`, `mori_command_ids.*`: navigation,
   autocomplete, commands, and keyboard bindings.
 - `mori_sidebar.*`, `mori_tab_list.*`, `mori_toolbar_layout.*`: window/sidebar
-  layout, library/assistant entry points, and tab presentation.
+  layout, the sidebar's rows and footer, the resize edge, Copy link, and tab
+  presentation.
 - `mori_session.*`: keeps the reopen-closed list consistent with session restore.
 - `mori_folders.*`, `mori_folder_tree.h`, `mori_folder_session.h`: persistent
   folders, tab membership, unload/removal behavior, and drag-and-drop targets.
@@ -29,7 +30,12 @@ The main desktop feature files are:
   PiP and page controls.
 - `mori_peek.*`, `mori_little.*`, `mori_boosts.*`: Peek, external-link windows,
   and per-site customizations.
-- `mori_codex.*`, `mori_assistant*`: assistant connection, presentation, and tools.
+- `mori_film.*`, `mori_glass.*`: the chrome's silk ground and glass materials.
+- `mori_tab_drop.*`: tab drag and drop with lines of light: destination
+  lights, the ghost, and splitting by dragging a tab onto the page (driven by
+  after-mori patch 0006; `docs/ramosus/BEYOND_ARC.md`).
+- `mori_space_editor.cc`: the Edit Space popover (name, Lucide icon, light).
+- `mori_assistant.h`: a stub (there is no assistant; patched layout code asks).
 - `mori_sync*`: Mori Sync's keys and encryption, sync loop, and synced data.
 - `mori_window_events_mac.mm`: native macOS event integration for Views.
 - `tests/`: native Chromium import/passkey/sync tests; `linux/tests/` has additional

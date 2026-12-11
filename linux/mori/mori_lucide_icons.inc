@@ -660,12 +660,14 @@ constexpr IconOp kBookOps[] = {
     {'L', {20.0f, 17.0f}},
 };
 constexpr IconOp kMusicOps[] = {
-    {'M', {9.0f, 18.0f}},
-    {'L', {9.0f, 5.0f}},
+    {'M', {21.0f, 16.0f}},
     {'L', {21.0f, 3.0f}},
-    {'L', {21.0f, 16.0f}},
-    {'O', {6.0f, 18.0f, 3.0f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 19.72f, 2.04f}},
+    {'L', {9.72f, 4.957f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 9.0f, 5.917f}},
+    {'L', {9.0f, 19.0f}},
     {'O', {18.0f, 16.0f, 3.0f}},
+    {'O', {6.0f, 19.0f, 3.0f}},
 };
 constexpr IconOp kHeartOps[] = {
     {'M', {2.0f, 9.5f}},
@@ -1241,14 +1243,14 @@ constexpr IconOp kListChecksOps[] = {
     {'L', {9.0f, 5.0f}},
 };
 constexpr IconOp kRouteOps[] = {
-    {'O', {6.0f, 19.0f, 3.0f}},
-    {'M', {9.0f, 19.0f}},
-    {'L', {17.5f, 19.0f}},
-    {'A', {3.5f, 3.5f, 0.0f, 0.0f, 0.0f, 17.5f, 12.0f}},
+    {'M', {9.0f, 5.0f}},
+    {'L', {17.5f, 5.0f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 17.5f, 12.0f}},
     {'L', {6.5f, 12.0f}},
-    {'A', {3.5f, 3.5f, 0.0f, 0.0f, 1.0f, 6.5f, 5.0f}},
-    {'L', {15.0f, 5.0f}},
-    {'O', {18.0f, 5.0f, 3.0f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 6.5f, 19.0f}},
+    {'L', {15.0f, 19.0f}},
+    {'O', {18.0f, 19.0f, 3.0f}},
+    {'O', {6.0f, 5.0f, 3.0f}},
 };
 constexpr IconOp kEraserOps[] = {
     {'M', {21.0f, 21.0f}},
@@ -1535,6 +1537,399 @@ constexpr IconOp kLibraryBigOps[] = {
     {'C', {14.1f, 2.9f, 14.7f, 3.2f, 14.9f, 3.7f}},
     {'Z', {}},
 };
+constexpr IconOp kCheckOps[] = {
+    {'M', {20.0f, 6.0f}},
+    {'L', {9.0f, 17.0f}},
+    {'L', {4.0f, 12.0f}},
+};
+constexpr IconOp kChevronRightOps[] = {
+    {'M', {9.0f, 18.0f}},
+    {'L', {15.0f, 12.0f}},
+    {'L', {9.0f, 6.0f}},
+};
+constexpr IconOp kChevronDownOps[] = {
+    {'M', {6.0f, 9.0f}},
+    {'L', {12.0f, 15.0f}},
+    {'L', {18.0f, 9.0f}},
+};
+constexpr IconOp kLink2Ops[] = {
+    {'M', {9.0f, 17.0f}},
+    {'L', {7.0f, 17.0f}},
+    {'A', {5.0f, 5.0f, 0.0f, 0.0f, 1.0f, 7.0f, 7.0f}},
+    {'L', {9.0f, 7.0f}},
+    {'M', {15.0f, 7.0f}},
+    {'L', {17.0f, 7.0f}},
+    {'A', {5.0f, 5.0f, 0.0f, 1.0f, 1.0f, 17.0f, 17.0f}},
+    {'L', {15.0f, 17.0f}},
+    {'M', {8.0f, 12.0f}},
+    {'L', {16.0f, 12.0f}},
+};
+constexpr IconOp kCornerUpLeftOps[] = {
+    {'M', {20.0f, 20.0f}},
+    {'L', {20.0f, 13.0f}},
+    {'A', {4.0f, 4.0f, 0.0f, 0.0f, 0.0f, 16.0f, 9.0f}},
+    {'L', {4.0f, 9.0f}},
+    {'M', {9.0f, 14.0f}},
+    {'L', {4.0f, 9.0f}},
+    {'L', {9.0f, 4.0f}},
+};
+constexpr IconOp kBookOpenOps[] = {
+    {'M', {12.0f, 5.0f}},
+    {'L', {12.0f, 21.0f}},
+    {'M', {20.001f, 19.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 22.0f, 17.0f}},
+    {'L', {22.0f, 5.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 20.001f, 3.0f}},
+    {'L', {16.0f, 3.002f}},
+    {'A', {5.0f, 5.0f, 0.0f, 0.0f, 0.0f, 12.0f, 5.0f}},
+    {'A', {5.0f, 5.0f, 0.0f, 0.0f, 0.0f, 8.0f, 3.0f}},
+    {'L', {4.0f, 3.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 2.0f, 5.0f}},
+    {'L', {2.0f, 17.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 3.999f, 19.0f}},
+    {'L', {8.0f, 19.0f}},
+    {'A', {5.0f, 5.0f, 0.0f, 0.0f, 1.0f, 12.0f, 21.0f}},
+    {'A', {5.0f, 5.0f, 0.0f, 0.0f, 1.0f, 16.0f, 19.0f}},
+    {'Z', {}},
+};
+constexpr IconOp kMountainOps[] = {
+    {'M', {8.0f, 3.0f}},
+    {'L', {12.0f, 11.0f}},
+    {'L', {17.0f, 6.0f}},
+    {'L', {22.0f, 21.0f}},
+    {'L', {2.0f, 21.0f}},
+    {'L', {8.0f, 3.0f}},
+    {'Z', {}},
+};
+constexpr IconOp kWavesOps[] = {
+    {'M', {2.0f, 12.0f}},
+    {'Q', {4.5f, 14.0f, 7.0f, 12.0f}},
+    {'Q', {9.5f, 10.0f, 12.0f, 12.0f}},
+    {'Q', {14.5f, 14.0f, 17.0f, 12.0f}},
+    {'Q', {19.5f, 10.0f, 22.0f, 12.0f}},
+    {'M', {2.0f, 19.0f}},
+    {'Q', {4.5f, 21.0f, 7.0f, 19.0f}},
+    {'Q', {9.5f, 17.0f, 12.0f, 19.0f}},
+    {'Q', {14.5f, 21.0f, 17.0f, 19.0f}},
+    {'Q', {19.5f, 17.0f, 22.0f, 19.0f}},
+    {'M', {2.0f, 5.0f}},
+    {'Q', {4.5f, 7.0f, 7.0f, 5.0f}},
+    {'Q', {9.5f, 3.0f, 12.0f, 5.0f}},
+    {'Q', {14.5f, 7.0f, 17.0f, 5.0f}},
+    {'Q', {19.5f, 3.0f, 22.0f, 5.0f}},
+};
+constexpr IconOp kMapOps[] = {
+    {'M', {14.106f, 5.553f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 15.894f, 5.553f}},
+    {'L', {19.553f, 3.723f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 21.0f, 4.619f}},
+    {'L', {21.0f, 17.383f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 20.447f, 18.277f}},
+    {'L', {15.894f, 20.554f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 14.106f, 20.554f}},
+    {'L', {9.894f, 18.448f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 8.106f, 18.448f}},
+    {'L', {4.447f, 20.278f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 3.0f, 19.381f}},
+    {'L', {3.0f, 6.618f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 3.553f, 5.724f}},
+    {'L', {8.106f, 3.447f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 9.894f, 3.447f}},
+    {'Z', {}},
+    {'M', {15.0f, 5.764f}},
+    {'L', {15.0f, 20.764f}},
+    {'M', {9.0f, 3.236f}},
+    {'L', {9.0f, 18.236f}},
+};
+constexpr IconOp kCompassOps[] = {
+    {'O', {12.0f, 12.0f, 10.0f}},
+    {'M', {16.24f, 7.76f}},
+    {'L', {14.436f, 13.171f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 13.171f, 14.436f}},
+    {'L', {7.76f, 16.24f}},
+    {'L', {9.564f, 10.829f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 10.829f, 9.564f}},
+    {'Z', {}},
+};
+constexpr IconOp kPizzaOps[] = {
+    {'M', {12.0f, 14.0f}},
+    {'L', {11.0f, 15.0f}},
+    {'M', {13.75f, 18.25f}},
+    {'L', {12.5f, 19.67f}},
+    {'M', {17.775f, 5.654f}},
+    {'A', {15.68f, 15.68f, 0.0f, 0.0f, 0.0f, 5.654f, 17.774f}},
+    {'M', {18.8f, 9.3f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 20.9f, 17.0f}},
+    {'M', {21.964f, 20.732f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 20.732f, 21.964f}},
+    {'L', {2.732f, 16.964f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 2.037f, 15.732f}},
+    {'A', {19.68f, 19.68f, 0.0f, 0.0f, 1.0f, 15.732f, 2.037f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 16.964f, 2.732f}},
+    {'Z', {}},
+};
+constexpr IconOp kChartLineOps[] = {
+    {'M', {3.0f, 3.0f}},
+    {'L', {3.0f, 19.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 5.0f, 21.0f}},
+    {'L', {21.0f, 21.0f}},
+    {'M', {19.0f, 9.0f}},
+    {'L', {14.0f, 14.0f}},
+    {'L', {10.0f, 10.0f}},
+    {'L', {7.0f, 13.0f}},
+};
+constexpr IconOp kInboxOps[] = {
+    {'M', {22.0f, 12.0f}},
+    {'L', {16.0f, 12.0f}},
+    {'L', {14.0f, 15.0f}},
+    {'L', {10.0f, 15.0f}},
+    {'L', {8.0f, 12.0f}},
+    {'L', {2.0f, 12.0f}},
+    {'M', {5.45f, 5.11f}},
+    {'L', {2.0f, 12.0f}},
+    {'L', {2.0f, 18.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 4.0f, 20.0f}},
+    {'L', {20.0f, 20.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 22.0f, 18.0f}},
+    {'L', {22.0f, 12.0f}},
+    {'L', {18.55f, 5.11f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 16.76f, 4.0f}},
+    {'L', {7.24f, 4.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 5.45f, 5.11f}},
+    {'Z', {}},
+};
+constexpr IconOp kCalendarOps[] = {
+    {'M', {8.0f, 2.0f}},
+    {'L', {8.0f, 5.0f}},
+    {'M', {16.0f, 2.0f}},
+    {'L', {16.0f, 5.0f}},
+    {'R', {3.0f, 3.0f, 18.0f, 18.0f, 2.0f, 2.0f}},
+    {'M', {3.0f, 9.0f}},
+    {'L', {21.0f, 9.0f}},
+};
+constexpr IconOp kBabyOps[] = {
+    {'M', {10.0f, 16.0f}},
+    {'C', {10.5f, 16.3f, 11.2f, 16.5f, 12.0f, 16.5f}},
+    {'C', {12.8f, 16.5f, 13.5f, 16.3f, 14.0f, 16.0f}},
+    {'M', {15.0f, 12.0f}},
+    {'L', {15.01f, 12.0f}},
+    {'M', {19.38f, 6.813f}},
+    {'A', {9.0f, 9.0f, 0.0f, 0.0f, 1.0f, 20.8f, 10.2f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 20.8f, 13.8f}},
+    {'A', {9.0f, 9.0f, 0.0f, 0.0f, 1.0f, 3.2f, 13.8f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 3.2f, 10.2f}},
+    {'A', {9.0f, 9.0f, 0.0f, 0.0f, 1.0f, 12.0f, 3.0f}},
+    {'C', {14.0f, 3.0f, 15.5f, 4.1f, 15.5f, 5.5f}},
+    {'C', {15.5f, 6.9f, 14.6f, 8.0f, 13.5f, 8.0f}},
+    {'C', {12.7f, 8.0f, 12.0f, 7.6f, 12.0f, 7.0f}},
+    {'M', {9.0f, 12.0f}},
+    {'L', {9.01f, 12.0f}},
+};
+constexpr IconOp kDogOps[] = {
+    {'M', {11.25f, 16.25f}},
+    {'L', {12.75f, 16.25f}},
+    {'L', {12.0f, 17.0f}},
+    {'Z', {}},
+    {'M', {16.0f, 14.0f}},
+    {'L', {16.0f, 14.5f}},
+    {'M', {4.42f, 11.247f}},
+    {'A', {13.152f, 13.152f, 0.0f, 0.0f, 0.0f, 4.0f, 14.556f}},
+    {'C', {4.0f, 18.728f, 7.582f, 21.0f, 12.0f, 21.0f}},
+    {'C', {16.418f, 21.0f, 20.0f, 18.728f, 20.0f, 14.556f}},
+    {'A', {11.702f, 11.702f, 0.0f, 0.0f, 0.0f, 19.507f, 11.247f}},
+    {'M', {8.0f, 14.0f}},
+    {'L', {8.0f, 14.5f}},
+    {'M', {8.5f, 8.5f}},
+    {'C', {8.116f, 9.55f, 7.417f, 10.528f, 6.156f, 11.0f}},
+    {'C', {4.225f, 11.722f, 2.58f, 10.703f, 2.5f, 10.0f}},
+    {'C', {2.387f, 9.006f, 3.677f, 3.47f, 6.5f, 3.0f}},
+    {'C', {8.423f, 2.679f, 10.151f, 3.845f, 10.151f, 5.235f}},
+    {'A', {7.497f, 7.497f, 0.0f, 0.0f, 1.0f, 14.0f, 5.277f}},
+    {'C', {14.0f, 3.887f, 15.844f, 2.679f, 17.767f, 3.0f}},
+    {'C', {20.59f, 3.47f, 21.88f, 9.006f, 21.767f, 10.0f}},
+    {'C', {21.687f, 10.703f, 20.042f, 11.722f, 18.111f, 11.0f}},
+    {'C', {16.85f, 10.528f, 16.256f, 9.55f, 15.872f, 8.5f}},
+};
+constexpr IconOp kBikeOps[] = {
+    {'O', {18.5f, 17.5f, 3.5f}},
+    {'O', {5.5f, 17.5f, 3.5f}},
+    {'O', {15.0f, 5.0f, 1.0f}},
+    {'M', {12.0f, 17.5f}},
+    {'L', {12.0f, 14.0f}},
+    {'L', {9.0f, 11.0f}},
+    {'L', {13.0f, 8.0f}},
+    {'L', {15.0f, 11.0f}},
+    {'L', {17.0f, 11.0f}},
+};
+constexpr IconOp kFlaskConicalOps[] = {
+    {'M', {14.0f, 2.0f}},
+    {'L', {14.0f, 8.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 14.245f, 8.96f}},
+    {'L', {19.755f, 19.04f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 18.0f, 22.0f}},
+    {'L', {6.0f, 22.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 4.245f, 19.04f}},
+    {'L', {9.755f, 8.96f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 10.0f, 8.0f}},
+    {'L', {10.0f, 2.0f}},
+    {'M', {6.453f, 15.0f}},
+    {'L', {17.547f, 15.0f}},
+    {'M', {8.5f, 2.0f}},
+    {'L', {15.5f, 2.0f}},
+};
+constexpr IconOp kAtomOps[] = {
+    {'O', {12.0f, 12.0f, 1.0f}},
+    {'M', {20.2f, 20.2f}},
+    {'C', {22.24f, 18.17f, 20.22f, 12.84f, 15.7f, 8.3f}},
+    {'C', {11.16f, 3.78f, 5.83f, 1.76f, 3.8f, 3.8f}},
+    {'C', {1.76f, 5.83f, 3.78f, 11.16f, 8.3f, 15.7f}},
+    {'C', {12.84f, 20.22f, 18.17f, 22.24f, 20.2f, 20.2f}},
+    {'Z', {}},
+    {'M', {15.7f, 15.7f}},
+    {'C', {20.22f, 11.16f, 22.24f, 5.83f, 20.2f, 3.8f}},
+    {'C', {18.17f, 1.76f, 12.84f, 3.78f, 8.3f, 8.3f}},
+    {'C', {3.78f, 12.84f, 1.76f, 18.17f, 3.8f, 20.2f}},
+    {'C', {5.83f, 22.24f, 11.16f, 20.22f, 15.7f, 15.7f}},
+    {'Z', {}},
+};
+constexpr IconOp kLightbulbOps[] = {
+    {'M', {15.0f, 14.0f}},
+    {'C', {15.2f, 13.0f, 15.7f, 12.3f, 16.5f, 11.5f}},
+    {'C', {17.5f, 10.6f, 18.0f, 9.3f, 18.0f, 8.0f}},
+    {'A', {6.0f, 6.0f, 0.0f, 0.0f, 0.0f, 6.0f, 8.0f}},
+    {'C', {6.0f, 9.0f, 6.2f, 10.2f, 7.5f, 11.5f}},
+    {'C', {8.2f, 12.2f, 8.8f, 13.0f, 9.0f, 14.0f}},
+    {'M', {9.0f, 18.0f}},
+    {'L', {15.0f, 18.0f}},
+    {'M', {10.0f, 22.0f}},
+    {'L', {14.0f, 22.0f}},
+};
+constexpr IconOp kGiftOps[] = {
+    {'M', {12.0f, 7.0f}},
+    {'L', {12.0f, 21.0f}},
+    {'M', {20.0f, 11.0f}},
+    {'L', {20.0f, 19.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 18.0f, 21.0f}},
+    {'L', {6.0f, 21.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 4.0f, 19.0f}},
+    {'L', {4.0f, 11.0f}},
+    {'M', {7.5f, 7.0f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 7.5f, 2.0f}},
+    {'A', {4.8f, 8.0f, 0.0f, 0.0f, 1.0f, 12.0f, 7.0f}},
+    {'A', {4.8f, 8.0f, 0.0f, 0.0f, 1.0f, 16.5f, 2.0f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 16.5f, 7.0f}},
+    {'R', {3.0f, 7.0f, 18.0f, 4.0f, 1.0f, 1.0f}},
+};
+constexpr IconOp kHistoryOps[] = {
+    {'M', {3.0f, 12.0f}},
+    {'A', {9.0f, 9.0f, 0.0f, 1.0f, 0.0f, 12.0f, 3.0f}},
+    {'A', {9.75f, 9.75f, 0.0f, 0.0f, 0.0f, 5.26f, 5.74f}},
+    {'L', {3.0f, 8.0f}},
+    {'M', {3.0f, 3.0f}},
+    {'L', {3.0f, 8.0f}},
+    {'L', {8.0f, 8.0f}},
+    {'M', {12.0f, 7.0f}},
+    {'L', {12.0f, 12.0f}},
+    {'L', {16.0f, 14.0f}},
+};
+constexpr IconOp kFolderOpenOps[] = {
+    {'M', {6.0f, 14.0f}},
+    {'L', {7.5f, 11.1f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 9.24f, 10.0f}},
+    {'L', {20.0f, 10.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 21.94f, 12.5f}},
+    {'L', {20.4f, 18.5f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 18.45f, 20.0f}},
+    {'L', {4.0f, 20.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 2.0f, 18.0f}},
+    {'L', {2.0f, 5.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 4.0f, 3.0f}},
+    {'L', {7.9f, 3.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 9.59f, 3.9f}},
+    {'L', {10.4f, 5.1f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 12.07f, 6.0f}},
+    {'L', {18.0f, 6.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 20.0f, 8.0f}},
+    {'L', {20.0f, 10.0f}},
+};
+constexpr IconOp kMonitorOps[] = {
+    {'R', {2.0f, 3.0f, 20.0f, 14.0f, 2.0f, 2.0f}},
+    {'M', {8.0f, 21.0f}},
+    {'L', {16.0f, 21.0f}},
+    {'M', {12.0f, 17.0f}},
+    {'L', {12.0f, 21.0f}},
+};
+constexpr IconOp kSunMoonOps[] = {
+    {'M', {12.0f, 2.0f}},
+    {'L', {12.0f, 4.0f}},
+    {'M', {14.837f, 16.385f}},
+    {'A', {6.0f, 6.0f, 0.0f, 1.0f, 1.0f, 7.614f, 9.163f}},
+    {'C', {8.238f, 9.016f, 8.584f, 9.823f, 8.329f, 10.411f}},
+    {'A', {4.0f, 4.0f, 0.0f, 0.0f, 0.0f, 13.589f, 15.67f}},
+    {'C', {14.178f, 15.415f, 14.985f, 15.76f, 14.837f, 16.385f}},
+    {'M', {16.0f, 12.0f}},
+    {'A', {4.0f, 4.0f, 0.0f, 0.0f, 0.0f, 12.0f, 8.0f}},
+    {'M', {19.0f, 5.0f}},
+    {'L', {17.744f, 6.256f}},
+    {'M', {20.0f, 12.0f}},
+    {'L', {22.0f, 12.0f}},
+};
+constexpr IconOp kShieldCheckOps[] = {
+    {'M', {20.0f, 13.0f}},
+    {'C', {20.0f, 18.0f, 16.5f, 20.5f, 12.34f, 21.95f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 11.67f, 21.94f}},
+    {'C', {7.5f, 20.5f, 4.0f, 18.0f, 4.0f, 13.0f}},
+    {'L', {4.0f, 6.0f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 5.0f, 5.0f}},
+    {'C', {7.0f, 5.0f, 9.5f, 3.8f, 11.24f, 2.28f}},
+    {'A', {1.17f, 1.17f, 0.0f, 0.0f, 1.0f, 12.76f, 2.28f}},
+    {'C', {14.51f, 3.81f, 17.0f, 5.0f, 19.0f, 5.0f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 20.0f, 6.0f}},
+    {'Z', {}},
+    {'M', {9.0f, 12.0f}},
+    {'L', {11.0f, 14.0f}},
+    {'L', {15.0f, 10.0f}},
+};
+constexpr IconOp kBellOps[] = {
+    {'M', {10.268f, 21.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 0.0f, 13.732f, 21.0f}},
+    {'M', {3.262f, 15.326f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 4.0f, 17.0f}},
+    {'L', {20.0f, 17.0f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 20.74f, 15.327f}},
+    {'C', {19.41f, 13.956f, 18.0f, 12.499f, 18.0f, 8.0f}},
+    {'A', {6.0f, 6.0f, 0.0f, 0.0f, 0.0f, 6.0f, 8.0f}},
+    {'C', {6.0f, 12.499f, 4.589f, 13.956f, 3.262f, 15.326f}},
+};
+constexpr IconOp kArrowUpRightOps[] = {
+    {'M', {7.0f, 7.0f}},
+    {'L', {17.0f, 7.0f}},
+    {'L', {17.0f, 17.0f}},
+    {'M', {7.0f, 17.0f}},
+    {'L', {17.0f, 7.0f}},
+};
+constexpr IconOp kFileDownOps[] = {
+    {'M', {6.0f, 22.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 4.0f, 20.0f}},
+    {'L', {4.0f, 4.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 6.0f, 2.0f}},
+    {'L', {14.0f, 2.0f}},
+    {'A', {2.4f, 2.4f, 0.0f, 0.0f, 1.0f, 15.704f, 2.706f}},
+    {'L', {19.292f, 6.294f}},
+    {'A', {2.4f, 2.4f, 0.0f, 0.0f, 1.0f, 20.0f, 8.0f}},
+    {'L', {20.0f, 20.0f}},
+    {'A', {2.0f, 2.0f, 0.0f, 0.0f, 1.0f, 18.0f, 22.0f}},
+    {'Z', {}},
+    {'M', {14.0f, 2.0f}},
+    {'L', {14.0f, 7.0f}},
+    {'A', {1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 15.0f, 8.0f}},
+    {'L', {20.0f, 8.0f}},
+    {'M', {12.0f, 18.0f}},
+    {'L', {12.0f, 12.0f}},
+    {'M', {9.0f, 15.0f}},
+    {'L', {12.0f, 18.0f}},
+    {'L', {15.0f, 15.0f}},
+};
 constexpr gfx::VectorIcon kMoriArrowLeftIcon(kPlaceholderReps, 1, "mori::arrow-left");
 constexpr gfx::VectorIcon kMoriArrowRightIcon(kPlaceholderReps, 1, "mori::arrow-right");
 constexpr gfx::VectorIcon kMoriRotateCwIcon(kPlaceholderReps, 1, "mori::rotate-cw");
@@ -1644,6 +2039,35 @@ constexpr gfx::VectorIcon kMoriImportIcon(kPlaceholderReps, 1, "mori::import");
 constexpr gfx::VectorIcon kMoriInfoIcon(kPlaceholderReps, 1, "mori::info");
 constexpr gfx::VectorIcon kMoriTreesIcon(kPlaceholderReps, 1, "mori::trees");
 constexpr gfx::VectorIcon kMoriLibraryBigIcon(kPlaceholderReps, 1, "mori::library-big");
+constexpr gfx::VectorIcon kMoriCheckIcon(kPlaceholderReps, 1, "mori::check");
+constexpr gfx::VectorIcon kMoriChevronRightIcon(kPlaceholderReps, 1, "mori::chevron-right");
+constexpr gfx::VectorIcon kMoriChevronDownIcon(kPlaceholderReps, 1, "mori::chevron-down");
+constexpr gfx::VectorIcon kMoriLink2Icon(kPlaceholderReps, 1, "mori::link-2");
+constexpr gfx::VectorIcon kMoriCornerUpLeftIcon(kPlaceholderReps, 1, "mori::corner-up-left");
+constexpr gfx::VectorIcon kMoriBookOpenIcon(kPlaceholderReps, 1, "mori::book-open");
+constexpr gfx::VectorIcon kMoriMountainIcon(kPlaceholderReps, 1, "mori::mountain");
+constexpr gfx::VectorIcon kMoriWavesIcon(kPlaceholderReps, 1, "mori::waves");
+constexpr gfx::VectorIcon kMoriMapIcon(kPlaceholderReps, 1, "mori::map");
+constexpr gfx::VectorIcon kMoriCompassIcon(kPlaceholderReps, 1, "mori::compass");
+constexpr gfx::VectorIcon kMoriPizzaIcon(kPlaceholderReps, 1, "mori::pizza");
+constexpr gfx::VectorIcon kMoriChartLineIcon(kPlaceholderReps, 1, "mori::chart-line");
+constexpr gfx::VectorIcon kMoriInboxIcon(kPlaceholderReps, 1, "mori::inbox");
+constexpr gfx::VectorIcon kMoriCalendarIcon(kPlaceholderReps, 1, "mori::calendar");
+constexpr gfx::VectorIcon kMoriBabyIcon(kPlaceholderReps, 1, "mori::baby");
+constexpr gfx::VectorIcon kMoriDogIcon(kPlaceholderReps, 1, "mori::dog");
+constexpr gfx::VectorIcon kMoriBikeIcon(kPlaceholderReps, 1, "mori::bike");
+constexpr gfx::VectorIcon kMoriFlaskConicalIcon(kPlaceholderReps, 1, "mori::flask-conical");
+constexpr gfx::VectorIcon kMoriAtomIcon(kPlaceholderReps, 1, "mori::atom");
+constexpr gfx::VectorIcon kMoriLightbulbIcon(kPlaceholderReps, 1, "mori::lightbulb");
+constexpr gfx::VectorIcon kMoriGiftIcon(kPlaceholderReps, 1, "mori::gift");
+constexpr gfx::VectorIcon kMoriHistoryIcon(kPlaceholderReps, 1, "mori::history");
+constexpr gfx::VectorIcon kMoriFolderOpenIcon(kPlaceholderReps, 1, "mori::folder-open");
+constexpr gfx::VectorIcon kMoriMonitorIcon(kPlaceholderReps, 1, "mori::monitor");
+constexpr gfx::VectorIcon kMoriSunMoonIcon(kPlaceholderReps, 1, "mori::sun-moon");
+constexpr gfx::VectorIcon kMoriShieldCheckIcon(kPlaceholderReps, 1, "mori::shield-check");
+constexpr gfx::VectorIcon kMoriBellIcon(kPlaceholderReps, 1, "mori::bell");
+constexpr gfx::VectorIcon kMoriArrowUpRightIcon(kPlaceholderReps, 1, "mori::arrow-up-right");
+constexpr gfx::VectorIcon kMoriFileDownIcon(kPlaceholderReps, 1, "mori::file-down");
 constexpr LucideIconData kLucideIcons[] = {
     {"arrow-left", kArrowLeftOps, &kMoriArrowLeftIcon},
     {"arrow-right", kArrowRightOps, &kMoriArrowRightIcon},
@@ -1754,4 +2178,33 @@ constexpr LucideIconData kLucideIcons[] = {
     {"info", kInfoOps, &kMoriInfoIcon},
     {"trees", kTreesOps, &kMoriTreesIcon},
     {"library-big", kLibraryBigOps, &kMoriLibraryBigIcon},
+    {"check", kCheckOps, &kMoriCheckIcon},
+    {"chevron-right", kChevronRightOps, &kMoriChevronRightIcon},
+    {"chevron-down", kChevronDownOps, &kMoriChevronDownIcon},
+    {"link-2", kLink2Ops, &kMoriLink2Icon},
+    {"corner-up-left", kCornerUpLeftOps, &kMoriCornerUpLeftIcon},
+    {"book-open", kBookOpenOps, &kMoriBookOpenIcon},
+    {"mountain", kMountainOps, &kMoriMountainIcon},
+    {"waves", kWavesOps, &kMoriWavesIcon},
+    {"map", kMapOps, &kMoriMapIcon},
+    {"compass", kCompassOps, &kMoriCompassIcon},
+    {"pizza", kPizzaOps, &kMoriPizzaIcon},
+    {"chart-line", kChartLineOps, &kMoriChartLineIcon},
+    {"inbox", kInboxOps, &kMoriInboxIcon},
+    {"calendar", kCalendarOps, &kMoriCalendarIcon},
+    {"baby", kBabyOps, &kMoriBabyIcon},
+    {"dog", kDogOps, &kMoriDogIcon},
+    {"bike", kBikeOps, &kMoriBikeIcon},
+    {"flask-conical", kFlaskConicalOps, &kMoriFlaskConicalIcon},
+    {"atom", kAtomOps, &kMoriAtomIcon},
+    {"lightbulb", kLightbulbOps, &kMoriLightbulbIcon},
+    {"gift", kGiftOps, &kMoriGiftIcon},
+    {"history", kHistoryOps, &kMoriHistoryIcon},
+    {"folder-open", kFolderOpenOps, &kMoriFolderOpenIcon},
+    {"monitor", kMonitorOps, &kMoriMonitorIcon},
+    {"sun-moon", kSunMoonOps, &kMoriSunMoonIcon},
+    {"shield-check", kShieldCheckOps, &kMoriShieldCheckIcon},
+    {"bell", kBellOps, &kMoriBellIcon},
+    {"arrow-up-right", kArrowUpRightOps, &kMoriArrowUpRightIcon},
+    {"file-down", kFileDownOps, &kMoriFileDownIcon},
 };

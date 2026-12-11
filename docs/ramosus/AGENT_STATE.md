@@ -159,3 +159,31 @@
 - Results: source contracts 18/18 OK. Scripted AX journeys on isolated profiles (finish with Start fresh; Skip Intro → Skip; reduced-motion → Skip) PASS with correct `Ramosus Welcome.json` (v2). Frames in `docs/ramosus/evidence/welcome-light/`; local showcase video `dist/welcome-showcase/ramosus-welcome.mp4` (ignored by Git).
 - Native E2E suite still paused at the owner's request; next step when resumed: `python3 mac/tests/e2e/run.py -k onboarding` against a fresh `mac/build.sh`.
 - Not established: VoiceOver, keyboard-only walkthrough, small/multiple displays, lower-end GPU performance, Linux/Windows.
+
+## Checkpoint 10 — 2026-11-18 (browser chrome remade: the film)
+
+- Branch `feat/material-welcome`, **uncommitted** (the owner did not ask for a commit). Verification tree `root78`, `mac/build.sh` exit 0 after the last change (build 4 of this pass).
+- New: `linux/mori/mori_film.{h,cc}` (silk ground, sheets, cross-fade, spectral rim); `mac/patches/after-mori/0005-ramosus-film-sidebar.patch` (resize area hook, drag never collapses, 240px default / 182–412px, favorites well); `mac/tools/append-after-mori-patches.py` (append-only, records a patch already in the tree after a reverse dry run); `mac/tests/test_film_chrome_contract.py` (15 tests); `docs/ramosus/FILM_CHROME.md`; evidence `docs/ramosus/evidence/film-chrome/`.
+- Changed: glass materials, palette (13px UI text, Lucide stroke 1.75, `lucide-static` 1.75.0 table), sidebar rows/footer (Space header, Clear, New Tab, New… menu, gliding Space lens), Copy link, toast, command bar, new tab page, folder accent. Removed: the assistant and Codex client (sources deleted; `mori_assistant.h` stub for patch 0004; ⇧⌘K inert). Lucide ISC/Feather MIT notices added to `THIRD_PARTY_NOTICES.md`.
+- Results: source contracts 33/33 OK; AX-driven runs on isolated profiles PASS (see FILM_CHROME.md table); reduced-motion run PASS; demo `dist/film-chrome/ramosus-film-chrome.mp4` (ignored).
+- Not established: real mouse drag of the edge (synthetic presses ignored by the inactive window), VoiceOver, keyboard-only, multi-display, Linux/Windows. Native E2E still paused.
+- Next: if the owner approves, commit; any further Chromium-side change goes in a new after-mori patch (0006+), never by editing 0005.
+
+## Checkpoint 11 — 2026-11-18 (beyond Arc: Spaces, Library, drag and drop, Settings)
+
+- Branch `feat/material-welcome`, **uncommitted** (no commit requested). Verification tree `root78`; `mac/build.sh` exit 0 after the last change (build 9 of this pass); after-mori patch **0006** (`0006-ramosus-sidebar-tab-drop.patch`, drag controller hooks only) recorded with `mac/tools/append-after-mori-patches.py` (previous manifest kept as `mori-patches.before-0006-ramosus-sidebar-tab-drop.sha256`).
+- New: `linux/mori/mori_tab_drop.{h,cc}` (lights, ghost, frosted split halves, no tear-off inside the window), `linux/mori/mori_space_editor.cc` (Edit Space), `mac/tests/test_beyond_arc_contract.py` (16), `docs/ramosus/BEYOND_ARC.md` (brainstorm, design, verification), evidence `docs/ramosus/evidence/beyond-arc/` (15 JPGs). `mori_spaces_test.cc` covers icons and lights.
+- Changed: Spaces carry a Lucide icon and a light (footer without frames, gliding bead); Library inside the sidebar (Spaces, Downloads, History, Bookmarks, Archive); Clear closes with history entries, toast Undo restores and drops the unused blank tab; Settings tab row sized to names; drop resolution shared (`ResolveSidebarDrop`), Space-name drop.
+- Root cause found for "can't reorder / can't split": Chromium's vertical strip claims drags only inside its bounds, so straying past the sidebar tore the tab into a new window; the split target only existed for torn-off windows.
+- Results: contracts 49/49; `out/Tests/mori_spaces_tests` PASS; UI runs PASS per BEYOND_ARC.md. Test harness: `--enable-ui-devtools=9555 --enable-features=ui-debug-tools-enable-synthetic-events`, events into BrowserRootView (a stale test instance holding 9555 silently swallowed drags once; the scratch harness now refuses a busy port and always kills its instance).
+- Not established: real mouse, tear-off by dragging out of the window, Copy as… end to end (would write the owner's clipboard), VoiceOver, light appearance of the drag lights.
+- Next: owner review; if approved, commit. Further Chromium-side changes go in 0007+.
+
+## Checkpoint 12 — 2026-11-19 (next-gen design spec)
+
+- Branch `feat/material-welcome`, **uncommitted** (no commit requested). Docs only; no source, patch or build change in this step.
+- New: `docs/ramosus/NEXT_GEN_SPEC.md` (Japanese): the owner's 2026-11-18 brainstorm ("Ramosus 次世代ブラウザ構想") turned into an implementable design — Page/Session/Scene/Activity/Path model, SQLite workspace store (`Ramosus Workspace.db`), Move-to-Front for Today, Later, own Archive, Activities v1 (kept/loose, pause/resume with split restore), Gecko Docking (Peek ↔ split without reload), Rewind checkpoints, Paths/Evidence/Trails, Workspace Sync on Mori Sync, Share a Scene, Recipes, the 4 AI layers (LLM layers only after owner approval), base-quality track, budgets, tests, hypotheses H1–H7, step plan S0–S20.
+- Chromium APIs the design relies on were checked in the root78 tree (157.0.8103.78); file:line list in the spec's appendix B. Open items are listed in its §20.2 (13 unverified points, e.g. which side `NEW_SPLIT_VIEW` opens on, `VACUUM INTO`, `DeletionInfo` accessors).
+- Findings recorded there that matter beyond the spec: the Library Archive is capped at 25 entries (`TabRestoreServiceHelper::kMaxEntries`); Space switches drop back/forward history (one navigation entry per saved tab); Clear and the 24 h auto-archive close every tab that is neither a favorite nor in a folder.
+- Acceptance: new section "P2 — Next-gen" (C01–C15, all NOT RUN) in `ACCEPTANCE_MATRIX.md`.
+- Next: owner review of the spec (decisions D-01…D-18, especially D-06 local learning on by default and D-17 one window per Space). Implementation starts at S0 (record the Beyond Arc work once approved, take the performance baseline), then S1 `mori_workspace_core.h` + `mori_workspace_tests`. New Chromium-side changes go in after-mori 0007+ (append-only).

@@ -37,8 +37,10 @@
 #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
 #include "ui/views/controls/scroll_view.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
+#include "chrome/browser/ui/views/mori/mori_film.h"
 #include "chrome/browser/ui/views/mori/mori_folder_tree.h"
 #include "chrome/browser/ui/views/mori/mori_folder_session.h"
+#include "chrome/browser/ui/views/mori/mori_tab_drop.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
 #include "chrome/browser/ui/views/mori/mori_menu.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
@@ -803,12 +805,13 @@ FolderHeader* FindHeader(const views::View* container,
   return nullptr;
 }
 
-// The theme's accent: its gradient's first colour, else Mori's blue.
+// The window's light's accent (the shown Space's light or the theme): its
+// gradient's first colour, else the default film's blue-violet.
 SkColor AccentFor(BrowserWindowInterface* browser, const views::View* view) {
-  if (const ThemeColors colors = GetTheme(browser)) {
+  if (const ThemeColors colors = film::LightFor(browser)) {
     return colors->first;
   }
-  return view->GetColorProvider()->GetColor(ui::kColorAccent);
+  return film::PaletteFor(browser)[2].toSkColor();
 }
 
 // ---------------------------------------------------------------------------
@@ -904,11 +907,17 @@ class FolderHeaders : public views::View, public TabStripModelObserver {
     NormalizeFolders(model_);
     reordering_ = false;
     bool has_divider = false;
+    bool has_space_header = false;
     for (views::View* child : container->children()) {
       has_divider |= child->GetClassName() == std::string_view("MoriTabListHeader");
+      has_space_header |=
+          child->GetClassName() == std::string_view("MoriSpaceHeader");
     }
     if (!has_divider) {
       container->AddChildView(CreateTabListHeader(browser_));
+    }
+    if (!has_space_header) {
+      container->AddChildView(CreateSpaceHeader(browser_));
     }
 
     // Each folder among the list's rows, whether it holds the active tab.
@@ -995,6 +1004,10 @@ std::vector<FolderRow> GetFolderRows(const views::View* container,
     if (child->GetClassName() == std::string_view("MoriTabListHeader")) {
       divider = child;
     }
+    // The shown Space's name comes first, above its saved tabs.
+    if (child->GetClassName() == std::string_view("MoriSpaceHeader")) {
+      rows.push_back({child, false, 0});
+    }
   }
   auto add_divider = [&] {
     if (divider) {
@@ -1034,7 +1047,8 @@ std::vector<views::View*> GetUnplacedFolderHeaders(
     }
   }
   for (views::View* child : container->children()) {
-    if (child->GetClassName() == std::string_view("MoriTabListHeader") &&
+    const std::string_view name = child->GetClassName();
+    if ((name == "MoriTabListHeader" || name == "MoriSpaceHeader") &&
         std::ranges::none_of(rows, [child](const FolderRow& row) {
           return row.view == child;
         })) {
@@ -1229,102 +1243,155 @@ void RemoveTabFromFolder(BrowserWindowInterface* browser,
   NotifyFoldersChanged();
 }
 
-void QueueSidebarTabDrop(BrowserWindowInterface* browser,
-                         std::vector<tabs::TabHandle> dragged,
-                         const gfx::Point& point) {
+std::optional<SidebarDrop> ResolveSidebarDrop(
+    BrowserWindowInterface* browser,
+    const std::vector<tabs::TabHandle>& dragged,
+    const gfx::Point& point) {
   auto* view = BrowserView::GetBrowserViewForBrowser(browser);
   auto* region = view ? views::AsViewClass<VerticalTabStripRegionView>(
                             view->tab_strip_view()) : nullptr;
   if (!region || !region->IsDrawn() ||
       !region->GetBoundsInScreen().Contains(point) || dragged.empty()) {
-    return;
+    return std::nullopt;
   }
-    // Use the region's tab-strip accessor rather than its child hierarchy.
-    auto* strip = views::AsViewClass<TabStripView>(region->GetTabStripView());
-    if (!strip || !strip->IsDrawn()) {
-    return;
+  // Use the region's tab-strip accessor rather than its child hierarchy.
+  auto* strip = views::AsViewClass<TabStripView>(region->GetTabStripView());
+  if (!strip || !strip->IsDrawn()) {
+    return std::nullopt;
   }
   const auto is_dragged = [&](const tabs::TabInterface* tab) {
     return std::ranges::find(dragged, tab->GetHandle()) != dragged.end();
   };
-  auto pinned_bounds = strip->pinned_tabs_scroll_view()->GetBoundsInScreen();
+  SidebarDrop drop;
+  const gfx::Rect favorites = strip->pinned_tabs_scroll_view()->GetBoundsInScreen();
+  gfx::Rect pinned_bounds = favorites;
   pinned_bounds.set_x(region->GetBoundsInScreen().x());
   pinned_bounds.set_width(region->width());
-  const bool favorite = pinned_bounds.Contains(point);
-  std::optional<std::string> folder;
-  std::optional<tabs::TabHandle> anchor;
-  bool after_anchor = false;
-  bool header_hit = false;
+  drop.favorite = pinned_bounds.Contains(point);
   auto* container = strip->GetUnpinnedTabsContainer();
-  if (favorite) {
+  if (drop.favorite) {
+    drop.target = SidebarDrop::Target::kFavorites;
+    drop.target_bounds = favorites;
     for (views::View* row : strip->GetPinnedTabsContainer()->children()) {
       const auto tabs = TabsOfRow(row);
       if (tabs.empty() || is_dragged(tabs.front()) || !row->IsDrawn()) {
         continue;
       }
       if (row->GetBoundsInScreen().Contains(point)) {
-        anchor = tabs.front()->GetHandle();
-        after_anchor = point.x() >= row->GetBoundsInScreen().CenterPoint().x();
+        drop.anchor = tabs.front()->GetHandle();
+        drop.anchor_bounds = row->GetBoundsInScreen();
+        drop.after_anchor =
+            point.x() >= row->GetBoundsInScreen().CenterPoint().x();
         break;
       }
     }
-  } else if (container && container->collection_node()) {
-    const auto viewport = strip->unpinned_tabs_scroll_view()->GetBoundsInScreen();
-    if (viewport.Contains(point)) {
-      // Headers remain targets even when every tab in the folder is collapsed.
-      for (auto* header : HeadersOf(container)) {
-        if (header->IsDrawn() && header->GetBoundsInScreen().Contains(point)) {
-          folder = header->id();
-          header_hit = true;
-          break;
-        }
-      }
-      if (!header_hit) {
-        // Gaps and dragged-row placeholders belong to the preceding visible
-        // folder section, until the Add Tab divider starts ordinary tabs.
-        int previous_y = viewport.y() - 1;
-        for (const auto& row : GetFolderRows(container, container->collection_node())) {
-          if (row.hidden || !row.view->IsDrawn()) {
-            continue;
-          }
-          const auto tabs = TabsOfRow(row.view);
-          if (!tabs.empty() && is_dragged(tabs.front())) {
-            continue;
-          }
-          const int y = row.view->GetBoundsInScreen().y();
-          if (y > point.y() || y < previous_y) {
-            continue;
-          }
-          if (auto* header = views::AsViewClass<FolderHeader>(row.view)) {
-            folder = header->id();
-          } else if (!tabs.empty()) {
-            folder = FolderOfRow(row.view);
-          } else if (std::string_view(row.view->GetClassName()) == "MoriTabListHeader") {
-            folder.reset();
-          } else {
-            continue;
-          }
-          previous_y = y;
-        }
-        for (const auto& row : GetFolderRows(container, container->collection_node())) {
-          const auto tabs = TabsOfRow(row.view);
-          if (row.hidden || tabs.empty() || is_dragged(tabs.front()) ||
-              !row.view->IsDrawn()) {
-            continue;
-          }
-          auto bounds = row.view->GetBoundsInScreen();
-          bounds.set_x(viewport.x());
-          bounds.set_width(viewport.width());
-          if (bounds.Contains(point)) {
-            folder = FolderOfRow(row.view);
-            anchor = tabs.front()->GetHandle();
-            after_anchor = point.y() >= bounds.CenterPoint().y();
-            break;
-          }
-        }
+    return drop;
+  }
+  if (!container || !container->collection_node()) {
+    return drop;
+  }
+  const auto viewport = strip->unpinned_tabs_scroll_view()->GetBoundsInScreen();
+  if (!viewport.Contains(point)) {
+    return drop;
+  }
+  // The Space's name: the top of the Space.
+  for (views::View* child : container->children()) {
+    if (child->GetClassName() == std::string_view("MoriSpaceHeader") &&
+        child->IsDrawn() && child->GetBoundsInScreen().Contains(point)) {
+      drop.space_header_hit = true;
+      drop.target = SidebarDrop::Target::kSpace;
+      drop.target_bounds = child->GetBoundsInScreen();
+      return drop;
+    }
+  }
+  // Headers remain targets even when every tab in the folder is collapsed.
+  for (auto* header : HeadersOf(container)) {
+    if (header->IsDrawn() && header->GetBoundsInScreen().Contains(point)) {
+      drop.folder = header->id();
+      drop.header_hit = true;
+      drop.target = SidebarDrop::Target::kFolder;
+      drop.target_bounds = header->GetBoundsInScreen();
+      return drop;
+    }
+  }
+  const auto rows = GetFolderRows(container, container->collection_node());
+  // Gaps and dragged-row placeholders belong to the preceding visible
+  // folder section, until the Add Tab divider starts ordinary tabs.
+  int previous_y = viewport.y() - 1;
+  for (const auto& row : rows) {
+    if (row.hidden || !row.view->IsDrawn()) {
+      continue;
+    }
+    const auto tabs = TabsOfRow(row.view);
+    if (!tabs.empty() && is_dragged(tabs.front())) {
+      continue;
+    }
+    const int y = row.view->GetBoundsInScreen().y();
+    if (y > point.y() || y < previous_y) {
+      continue;
+    }
+    if (auto* header = views::AsViewClass<FolderHeader>(row.view)) {
+      drop.folder = header->id();
+      drop.indent = row.indent + kFolderIndent;
+    } else if (!tabs.empty()) {
+      drop.folder = FolderOfRow(row.view);
+      drop.indent = row.indent;
+    } else if (std::string_view(row.view->GetClassName()) ==
+               "MoriTabListHeader") {
+      drop.folder.reset();
+      drop.indent = 0;
+    } else {
+      continue;
+    }
+    previous_y = y;
+  }
+  for (const auto& row : rows) {
+    const auto tabs = TabsOfRow(row.view);
+    if (row.hidden || tabs.empty() || is_dragged(tabs.front()) ||
+        !row.view->IsDrawn()) {
+      continue;
+    }
+    auto bounds = row.view->GetBoundsInScreen();
+    bounds.set_x(viewport.x());
+    bounds.set_width(viewport.width());
+    if (bounds.Contains(point)) {
+      drop.folder = FolderOfRow(row.view);
+      drop.anchor = tabs.front()->GetHandle();
+      drop.anchor_bounds = row.view->GetBoundsInScreen();
+      drop.indent = row.indent;
+      drop.after_anchor = point.y() >= bounds.CenterPoint().y();
+      break;
+    }
+  }
+  if (drop.folder) {
+    // The folder the tabs go into lights up (softly) at its header.
+    for (auto* header : HeadersOf(container)) {
+      if (header->id() == *drop.folder && header->IsDrawn()) {
+        drop.target = SidebarDrop::Target::kFolder;
+        drop.target_bounds = header->GetBoundsInScreen();
+        break;
       }
     }
   }
+  return drop;
+}
+
+void QueueSidebarTabDrop(BrowserWindowInterface* browser,
+                         std::vector<tabs::TabHandle> dragged,
+                         const gfx::Point& point) {
+  if (dragged.empty()) {
+    return;
+  }
+  // On a half of the page: beside the page you were on.
+  if (QueueSplitDrop(browser, dragged, point)) {
+    return;
+  }
+  const std::optional<SidebarDrop> resolved =
+      ResolveSidebarDrop(browser, dragged, point);
+  if (!resolved) {
+    return;
+  }
+  const SidebarDrop& drop = *resolved;
 
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(
@@ -1332,7 +1399,7 @@ void QueueSidebarTabDrop(BrowserWindowInterface* browser,
              std::vector<tabs::TabHandle> dragged, bool favorite,
              std::optional<std::string> folder,
              std::optional<tabs::TabHandle> anchor, bool after_anchor,
-             bool header_hit) {
+             bool header_hit, bool space_header_hit) {
             if (!browser || (folder && !Folders().contains(*folder))) {
               return;
             }
@@ -1361,12 +1428,17 @@ void QueueSidebarTabDrop(BrowserWindowInterface* browser,
                 insertion = range->second + 1;
               }
             }
+            if (space_header_hit) {
+              // The top of the Space: the first ordinary tab's place.
+              insertion = IndexAfterFolders(browser.get());
+            }
             if (anchor && anchor->Get() &&
                 model->GetIndexOfTab(anchor->Get()) != TabStripModel::kNoTab) {
               insertion = model->GetIndexOfTab(anchor->Get()) + (after_anchor ? 1 : 0);
             }
             for (const auto& handle : dragged) {
-              if (same_destination && !anchor && !header_hit) {
+              if (same_destination && !anchor && !header_hit &&
+                  !space_header_hit) {
                 break;  // Keep native reordering within the same section.
               }
               auto* tab = handle.Get();
@@ -1386,8 +1458,9 @@ void QueueSidebarTabDrop(BrowserWindowInterface* browser,
               EnsureEmptyFolder(browser.get(), old);
             }
             NotifyFoldersChanged();
-          }, browser->GetWeakPtr(), std::move(dragged), favorite, folder,
-          anchor, after_anchor, header_hit));
+          }, browser->GetWeakPtr(), std::move(dragged), drop.favorite,
+          drop.space_header_hit ? std::nullopt : drop.folder, drop.anchor,
+          drop.after_anchor, drop.header_hit, drop.space_header_hit));
 }
 
 void NewTabInFolder(BrowserWindowInterface* browser,

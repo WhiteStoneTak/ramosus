@@ -29,7 +29,8 @@ enum CommandId {
   kCommandPeekClipboard,
   // Ctrl+Shift+B: the boost editor for the site on screen.
   kCommandBoostSite,
-  // Ctrl+Shift+K: the assistant panel.
+  // Retired: Ramosus has no assistant. Still named by patch 0025's macOS key
+  // table, where Shift+Cmd+K now does nothing.
   kCommandToggleAssistant,
   kCommandNewFolder,
   kCommandPictureInPicture,

@@ -1,7 +1,7 @@
 # Mori Browser
 
 Mori is a Chromium-based desktop browser with a compact sidebar, persistent
-favorites and folders, a command bar, themes, and an assistant beside the page.
+favorites and folders, a command bar and themes.
 The desktop interface is built with Chromium's Views toolkit in `linux/mori/`.
 Windows, Linux, and macOS share that source and the patches in `linux/patches/`.
 
@@ -49,7 +49,6 @@ source tree contains the Chromium Views desktop browser and the iOS app.
   and DevTools, with Mori's interface and ungoogled-chromium patches.
 - Configurable video Picture in Picture, including a hover control and optional
   automatic entry when switching tabs. H.264/AAC is enabled in the Windows build.
-- Assistant integration through a local `codex app-server` process.
 - Optional sync of bookmarks, boosts, the theme and Mori settings through your
   own server on Tailscale, end-to-end encrypted ([Mori Sync](docs/SYNC.md)).
 

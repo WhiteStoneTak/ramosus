@@ -5,9 +5,13 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_SIDEBAR_H_
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_SIDEBAR_H_
 
+#include <memory>
+
 class BrowserWindowInterface;
 
 namespace views {
+class ResizeArea;
+class ResizeAreaDelegate;
 class View;
 }
 
@@ -27,6 +31,13 @@ bool IsSidebarPeeking(const views::View* browser_view);
 
 // The floating sidebar's distance from the window edges.
 inline constexpr int kSidebarPeekInset = 4;
+
+// The sidebar's resize handle, which shows a line of light along the edge
+// while the pointer rests on it or drags it (Arc). Built by the vertical tab
+// strip in place of Chromium's plain ResizeArea.
+std::unique_ptr<views::ResizeArea> CreateSidebarResizeArea(
+    views::ResizeAreaDelegate* delegate,
+    BrowserWindowInterface* browser);
 
 }  // namespace mori
 
