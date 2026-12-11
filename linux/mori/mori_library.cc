@@ -18,6 +18,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/cancelable_task_tracker.h"
 #include "base/task/sequenced_task_runner.h"
@@ -38,6 +39,7 @@
 #include "chrome/browser/ui/views/mori/mori_glass.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
+#include "chrome/browser/ui/views/mori/mori_rewind.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
@@ -102,14 +104,15 @@ constexpr base::TimeDelta kSlide = base::Milliseconds(200);
 // Mori's destructive colour.
 constexpr SkColor kDestructive = SkColorSetRGB(0xE5, 0x48, 0x4D);
 
-// kLater is listed only while the workspace is on (NEXT_GEN_SPEC 5.3).
+// kLater and kRewind are listed only while the workspace is on (NEXT_GEN_SPEC 5.3).
 enum class Section {
   kSpaces,
   kDownloads,
   kHistory,
   kBookmarks,
   kLater,
-  kArchive
+  kArchive,
+  kRewind
 };
 
 struct SectionInfo {
@@ -133,6 +136,8 @@ constexpr SectionInfo kSections[] = {
      u"Pages you save for later come here"},
     {Section::kArchive, u"Archive", "archive", u"Search the archive",
      u"Closed and cleared tabs come here"},
+    {Section::kRewind, u"Rewind", "rotate-ccw", u"Search Rewind",
+     u"Rewind points appear as you browse"},
 };
 
 const SectionInfo& InfoOf(Section section) {
@@ -194,6 +199,7 @@ void PaintRowIcon(gfx::Canvas* canvas,
 struct Entry {
   std::u16string title;
   std::u16string meta;
+  std::u16string ax_name;  // Overrides "title, meta" for assistive tech.
   GURL url;                // A page (for its favicon), if any.
   std::string icon;        // A Lucide icon otherwise.
   int light = -2;          // A Space's light bead (-1 window, 0-7), -2 none.
@@ -264,9 +270,11 @@ class LibraryRow : public views::Button {
         light_(entry.light),
         current_(entry.current) {
     SetNotifyEnterExitOnChild(true);
-    GetViewAccessibility().SetName(entry.meta.empty()
-                                       ? entry.title
-                                       : entry.title + u", " + entry.meta);
+    GetViewAccessibility().SetName(
+        !entry.ax_name.empty()
+            ? entry.ax_name
+            : entry.meta.empty() ? entry.title
+                                 : entry.title + u", " + entry.meta);
     SetFocusBehavior(FocusBehavior::ALWAYS);
     views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
                                                   kRowRadius);
@@ -427,6 +435,54 @@ class ActionLink : public views::Button {
 BEGIN_METADATA(ActionLink)
 END_METADATA
 
+// A full-width button in a Rewind point's preview: the primary one is filled.
+class PreviewButton : public views::Button {
+  METADATA_HEADER(PreviewButton, views::Button)
+
+ public:
+  PreviewButton(PressedCallback callback, std::u16string text, bool primary)
+      : views::Button(std::move(callback)),
+        text_(std::move(text)),
+        primary_(primary) {
+    GetViewAccessibility().SetName(text_);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
+                                                  kRadiusControl);
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(0, 30);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const bool lit = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    const gfx::RectF bounds(GetLocalBounds());
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    if (primary_) {
+      flags.setColor(SkColorSetA(Primary(this), lit ? 0xFF : 0xEB));
+    } else {
+      flags.setColor(IsDark(this) ? SkColorSetA(SK_ColorWHITE, lit ? 0x1E : 0x12)
+                                  : SkColorSetA(SK_ColorBLACK, lit ? 0x12 : 0x0A));
+    }
+    canvas->DrawRoundRect(bounds, kRadiusControl, flags);
+    canvas->DrawStringRectWithFlags(
+        text_, UiCaptionFont(gfx::Font::Weight::MEDIUM),
+        primary_ ? SK_ColorWHITE : Foreground(this, 0xE6), GetLocalBounds(),
+        gfx::Canvas::TEXT_ALIGN_CENTER | gfx::Canvas::NO_SUBPIXEL_RENDERING);
+  }
+
+  void StateChanged(ButtonState) override { SchedulePaint(); }
+
+ private:
+  std::u16string text_;
+  bool primary_;
+};
+
+BEGIN_METADATA(PreviewButton)
+END_METADATA
+
 // A day's heading in Later and the Archive.
 class HeadingRow : public views::View {
   METADATA_HEADER(HeadingRow, views::View)
@@ -485,7 +541,7 @@ class SectionButton : public views::Button {
 
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
-    return gfx::Size(36, 30);
+    return gfx::Size(32, 30);
   }
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
@@ -653,6 +709,39 @@ base::Time PageTime(int64_t microseconds) {
       base::Microseconds(microseconds));
 }
 
+// "21:40".
+std::u16string ClockText(base::Time time) {
+  base::Time::Exploded parts;
+  time.LocalExplode(&parts);
+  return base::UTF8ToUTF16(base::StringPrintf("%02d:%02d", parts.hour,
+                                              parts.minute));
+}
+
+// "Today", "Yesterday", or "Mar 4" (with the year when it is not this one).
+std::u16string DayName(base::Time time) {
+  const base::Time today = base::Time::Now().LocalMidnight();
+  const base::Time day = time.LocalMidnight();
+  if (day == today) {
+    return u"Today";
+  }
+  if (day == (today - base::Hours(12)).LocalMidnight()) {
+    return u"Yesterday";
+  }
+  static constexpr const char* kMonths[] = {"Jan", "Feb", "Mar", "Apr",
+                                            "May", "Jun", "Jul", "Aug",
+                                            "Sep", "Oct", "Nov", "Dec"};
+  base::Time::Exploded parts;
+  day.LocalExplode(&parts);
+  base::Time::Exploded now;
+  today.LocalExplode(&now);
+  std::string text = base::StringPrintf(
+      "%s %d", kMonths[std::clamp(parts.month, 1, 12) - 1], parts.day_of_month);
+  if (parts.year != now.year) {
+    text += base::StringPrintf(", %d", parts.year);
+  }
+  return base::UTF8ToUTF16(text);
+}
+
 class LibraryPanel : public views::View,
                      public views::TextfieldController,
                      public ui::ImplicitAnimationObserver {
@@ -708,6 +797,14 @@ class LibraryPanel : public views::View,
     list_->SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kVertical, gfx::Insets(), 2));
     layout->SetFlexForView(scroll_, 1);
+
+    // Rewind's promise (NG-RWD-04): under the list, always.
+    promise_ = AddChildView(std::make_unique<views::Label>(kRewindPromise));
+    promise_->SetFontList(UiCaptionFont());
+    promise_->SetMultiLine(true);
+    promise_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    promise_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(4, 10)));
+    promise_->SetVisible(false);
 
     clear_ = AddChildView(std::make_unique<TextLink>(
         base::BindRepeating(&LibraryPanel::ClearHistory,
@@ -805,6 +902,7 @@ class LibraryPanel : public views::View,
   void OnThemeChanged() override {
     views::View::OnThemeChanged();
     title_->SetEnabledColor(Foreground(this));
+    promise_->SetEnabledColor(Muted(this));
   }
 
   // views::TextfieldController:
@@ -836,10 +934,13 @@ class LibraryPanel : public views::View,
  private:
   Profile* profile() { return browser_->GetProfile(); }
 
-  // Later is there only while the workspace is.
+  // Later and Rewind are there only while the workspace is.
   void UpdateSectionButtons() {
+    const bool workspace = LoadedWorkspace(profile()) != nullptr;
     section_buttons_[static_cast<size_t>(Section::kLater)]->SetVisible(
-        LoadedWorkspace(profile()) != nullptr);
+        workspace);
+    section_buttons_[static_cast<size_t>(Section::kRewind)]->SetVisible(
+        workspace);
   }
 
   void OnWorkspaceChanged(const workspace::ChangeSet& changes) {
@@ -863,16 +964,22 @@ class LibraryPanel : public views::View,
 
   void Show(Section section) {
     UpdateSectionButtons();
-    if (section == Section::kLater && !LoadedWorkspace(profile())) {
+    if ((section == Section::kLater || section == Section::kRewind) &&
+        !LoadedWorkspace(profile())) {
       section = Section::kHistory;
     }
     section_ = section;
+    // Choosing Rewind again returns from a point's preview to the list.
+    selected_point_.reset();
+    preview_.reset();
     for (size_t i = 0; i < section_buttons_.size(); ++i) {
       section_buttons_[i]->SetSelected(i == static_cast<size_t>(section));
     }
     title_->SetText(std::u16string(u"Library · ") + InfoOf(section).name);
     search_->SetPlaceholderText(InfoOf(section).search);
     clear_->SetVisible(section == Section::kHistory);
+    search_->SetVisible(section != Section::kRewind);
+    promise_->SetVisible(section == Section::kRewind);
     Reload();
   }
 
@@ -917,6 +1024,219 @@ class LibraryPanel : public views::View,
                      ? SavedPages(workspace::Container::kArchive, query)
                      : Archive(query));
         return;
+      case Section::kRewind:
+        ReloadRewind();
+        return;
+    }
+  }
+
+  // Rewind (NEXT_GEN_SPEC 8.3-8.5): the window's points by day, then one
+  // point's preview in place of the list.
+  void ReloadRewind() {
+    ++rewind_generation_;
+    if (!LoadedWorkspace(profile())) {
+      Populate({});
+      return;
+    }
+    if (selected_point_ && preview_) {
+      ShowRewindPreview();
+      return;
+    }
+    ListRewindPoints(browser_,
+                     base::BindOnce(&LibraryPanel::OnRewindPoints,
+                                    weak_factory_.GetWeakPtr(),
+                                    rewind_generation_));
+  }
+
+  void OnRewindPoints(uint64_t generation, std::vector<RewindPoint> points) {
+    if (generation != rewind_generation_ || section_ != Section::kRewind ||
+        selected_point_) {
+      return;
+    }
+    std::vector<Entry> entries;
+    std::u16string day;
+    for (const RewindPoint& point : points) {
+      const base::Time time = PageTime(point.at);
+      const std::u16string name = DayName(time);
+      if (name != day) {
+        day = name;
+        Entry heading;
+        heading.heading = name;
+        entries.push_back(std::move(heading));
+      }
+      const std::u16string clock = ClockText(time);
+      const std::u16string label =
+          point.label.empty() ? u"Checkpoint" : base::UTF8ToUTF16(point.label);
+      Entry entry;
+      entry.title = clock + u"  " + label;
+      entry.ax_name = clock + u", " + label + (point.keep ? u", kept" : u"");
+      entry.icon = "rotate-ccw";
+      entry.meta = point.keep ? u"Kept" : u"";
+      entry.open = base::BindRepeating(&LibraryPanel::SelectRewindPoint,
+                                       weak_factory_.GetWeakPtr(), point);
+      entries.push_back(std::move(entry));
+    }
+    Populate(std::move(entries));
+  }
+
+  // Reads the point's preview, then shows it.
+  void SelectRewindPoint(const RewindPoint& point) {
+    const uint64_t generation = ++rewind_generation_;
+    PreviewRewindPoint(
+        browser_, point,
+        base::BindOnce(&LibraryPanel::OnRewindPreview,
+                       weak_factory_.GetWeakPtr(), generation, point));
+  }
+
+  void OnRewindPreview(uint64_t generation,
+                       RewindPoint point,
+                       std::optional<RewindPreview> preview) {
+    if (generation != rewind_generation_ || section_ != Section::kRewind) {
+      return;
+    }
+    if (!preview) {
+      ShowToast(browser_, u"Couldn't read that Rewind point", "rotate-ccw");
+      return;
+    }
+    selected_point_ = std::move(point);
+    preview_ = std::move(*preview);
+    ShowRewindPreview();
+  }
+
+  void ShowRewindPreview() {
+    const RewindPoint& point = *selected_point_;
+    const RewindPreview& preview = *preview_;
+    const base::Time time = PageTime(point.at);
+    const std::u16string label =
+        point.label.empty() ? u"Checkpoint" : base::UTF8ToUTF16(point.label);
+
+    auto header = std::make_unique<views::View>();
+    auto* layout = header->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets::TLBR(0, 0, 4, 0),
+        6));
+    layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kStretch);
+
+    auto* back_row = header->AddChildView(std::make_unique<views::View>());
+    back_row->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal, gfx::Insets()));
+    back_row->AddChildView(std::make_unique<ActionLink>(
+        base::BindRepeating(&LibraryPanel::BackToRewindPoints,
+                            base::Unretained(this)),
+        u"All Points"));
+
+    auto* name = header->AddChildView(std::make_unique<views::Label>(
+        DayName(time) + u", " + ClockText(time) + u" · " + label));
+    name->SetFontList(UiFont(gfx::Font::Weight::MEDIUM));
+    name->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    name->SetMultiLine(true);
+    name->SetEnabledColor(Foreground(this));
+    name->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 10)));
+
+    header->AddChildView(std::make_unique<PreviewButton>(
+        base::BindRepeating(&LibraryPanel::OpenPointAsActivity,
+                            base::Unretained(this)),
+        u"Open as New Activity", /*primary=*/true));
+    header->AddChildView(std::make_unique<PreviewButton>(
+        base::BindRepeating(&LibraryPanel::RestorePointHere,
+                            base::Unretained(this)),
+        u"Restore Here…", /*primary=*/false));
+    if (!preview.gone.empty()) {
+      header->AddChildView(std::make_unique<PreviewButton>(
+          base::BindRepeating(&LibraryPanel::BringBackGonePages,
+                              base::Unretained(this)),
+          u"Bring Back Gone Pages", /*primary=*/false));
+    }
+    header->AddChildView(std::make_unique<PreviewButton>(
+        base::BindRepeating(&LibraryPanel::ToggleKeepPoint,
+                            base::Unretained(this)),
+        point.keep ? u"Don't Keep" : u"Keep This Point", /*primary=*/false));
+
+    std::vector<Entry> entries;
+    auto add_group = [&](const char16_t* heading,
+                         const std::vector<RewindPage>& pages) {
+      if (pages.empty()) {
+        return;
+      }
+      Entry group;
+      group.heading = std::u16string(heading) + u" (" +
+                      base::NumberToString16(pages.size()) + u")";
+      entries.push_back(std::move(group));
+      for (const RewindPage& page : pages) {
+        const std::u16string url_text = base::UTF8ToUTF16(page.url);
+        Entry entry;
+        entry.title =
+            page.title.empty() ? url_text : base::UTF8ToUTF16(page.title);
+        entry.url = GURL(page.url);
+        entry.meta = base::UTF8ToUTF16(page.where);
+        entries.push_back(std::move(entry));
+      }
+    };
+    add_group(u"Gone since", preview.gone);
+    add_group(u"Added since", preview.added);
+    add_group(u"Moved since", preview.moved);
+    if (entries.empty()) {
+      Entry none;
+      none.heading = u"No changes since then";
+      entries.push_back(std::move(none));
+    }
+    Populate(std::move(entries), std::move(header));
+  }
+
+  void BackToRewindPoints() {
+    selected_point_.reset();
+    preview_.reset();
+    Reload();
+  }
+
+  void OpenPointAsActivity() {
+    if (!selected_point_) {
+      return;
+    }
+    BrowserWindowInterface* browser = browser_;
+    const RewindPoint point = *selected_point_;
+    OpenRewindPointAsActivity(browser, point);
+    close_.Run();
+  }
+
+  void RestorePointHere() {
+    if (selected_point_) {
+      PromptRestoreRewindPointHere(browser_, *selected_point_);
+    }
+  }
+
+  void BringBackGonePages() {
+    if (!selected_point_ || !preview_) {
+      return;
+    }
+    std::vector<std::string> ids;
+    for (const RewindPage& page : preview_->gone) {
+      ids.push_back(page.id);
+    }
+    const RewindPoint point = *selected_point_;
+    RestoreRewindPages(browser_, point, ids);
+    // What came back is no longer gone: read the preview again.
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&LibraryPanel::SelectRewindPoint,
+                                  weak_factory_.GetWeakPtr(), point));
+  }
+
+  void ToggleKeepPoint() {
+    if (!selected_point_) {
+      return;
+    }
+    const bool keep = !selected_point_->keep;
+    KeepRewindPoint(browser_, *selected_point_, keep);
+    selected_point_->keep = keep;
+    // Rebuilding the preview destroys the button that was pressed.
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&LibraryPanel::RefreshRewindPreview,
+                                  weak_factory_.GetWeakPtr()));
+  }
+
+  void RefreshRewindPreview() {
+    if (selected_point_ && preview_ && section_ == Section::kRewind) {
+      ShowRewindPreview();
     }
   }
 
@@ -1214,12 +1534,17 @@ class LibraryPanel : public views::View,
     return entries;
   }
 
-  void Populate(std::vector<Entry> entries) {
+  void Populate(std::vector<Entry> entries,
+                std::unique_ptr<views::View> header = nullptr) {
     entries_ = std::move(entries);
     list_->RemoveAllChildViews();
     rows_.clear();
     favicon_tracker_.TryCancelAll();
-    if (entries_.empty()) {
+    const bool has_header = header != nullptr;
+    if (header) {
+      list_->AddChildView(std::move(header));
+    }
+    if (entries_.empty() && !has_header) {
       auto* empty = list_->AddChildView(
           std::make_unique<views::Label>(InfoOf(section_).empty));
       empty->SetFontList(UiCaptionFont());
@@ -1379,6 +1704,10 @@ class LibraryPanel : public views::View,
   raw_ptr<SearchField> search_ = nullptr;
   raw_ptr<views::ScrollView> scroll_ = nullptr;
   raw_ptr<views::View> list_ = nullptr;
+  raw_ptr<views::Label> promise_ = nullptr;
+  uint64_t rewind_generation_ = 0;
+  std::optional<RewindPoint> selected_point_;
+  std::optional<RewindPreview> preview_;
   raw_ptr<TextLink> clear_ = nullptr;
   std::vector<Entry> entries_;
   std::vector<raw_ptr<LibraryRow>> rows_;
@@ -1419,7 +1748,8 @@ void ShowLibrarySection(BrowserWindowInterface* browser,
   static constexpr std::pair<std::string_view, Section> kNamed[] = {
       {"spaces", Section::kSpaces},       {"downloads", Section::kDownloads},
       {"history", Section::kHistory},     {"bookmarks", Section::kBookmarks},
-      {"later", Section::kLater},         {"archive", Section::kArchive}};
+      {"later", Section::kLater},         {"archive", Section::kArchive},
+      {"rewind", Section::kRewind}};
   const auto named = std::ranges::find(kNamed, section, &std::pair<std::string_view, Section>::first);
   if (named == std::end(kNamed)) {
     return;

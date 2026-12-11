@@ -259,6 +259,26 @@ class WindowTracker : public TabStripModelObserver {
     ScheduleReconcile();
   }
 
+  // A split made, changed or undone: the Activity's Scene follows, once the
+  // change settles (an intermediate ratio is not recorded).
+  void OnSplitTabChanged(const SplitTabChange& change) override {
+    if (!bound_ || scene_posted_) {
+      return;
+    }
+    scene_posted_ = true;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+        FROM_HERE,
+        base::BindOnce(
+            [](base::WeakPtr<WindowTracker> self) {
+              if (self) {
+                self->scene_posted_ = false;
+                RecordActivityScenes(self->browser_);
+              }
+            },
+            weak_factory_.GetWeakPtr()),
+        base::Milliseconds(300));
+  }
+
  private:
   std::string SpaceId() const { return WorkspaceSpaceOf(browser_); }
 
@@ -569,6 +589,7 @@ class WindowTracker : public TabStripModelObserver {
   bool flush_posted_ = false;
   bool bound_ = false;
   bool reconcile_posted_ = false;
+  bool scene_posted_ = false;
   base::OneShotTimer dwell_;
   base::WeakPtrFactory<WindowTracker> weak_factory_{this};
 };

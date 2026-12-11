@@ -1,6 +1,6 @@
 // The Library, as in Arc but inside the sidebar: the footer's library button
 // (or Cmd+Y) turns the sidebar's favorites and tabs into the Library, with
-// Spaces, Downloads, History, Bookmarks and the Archive (tabs closed by hand,
+// Spaces, Downloads, History, Bookmarks, Later, Rewind and the Archive (tabs closed by hand,
 // by Clear or by auto-archive) and one search. Back, Esc or the button again
 // return to the tabs.
 
@@ -24,7 +24,7 @@ namespace mori {
 void ToggleLibrary(BrowserWindowInterface* browser);
 
 // Opens the Library at `section` ("spaces", "downloads", "history",
-// "bookmarks", "later" or "archive"; anything else is ignored). The Library
+// "bookmarks", "later", "archive" or "rewind"; anything else is ignored). The Library
 // opens in the window's sidebar, or switches section if already open. "later"
 // falls back to History while the workspace is off. For the sidebar's Later
 // entry and the command bar's "Open Later".

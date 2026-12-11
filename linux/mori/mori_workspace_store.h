@@ -94,6 +94,8 @@ class WorkspaceStore {
 
   std::optional<std::string> GetBlob(const std::string& hash);
   std::vector<CheckpointRow> ListCheckpoints(const std::string& space_id);
+  // "Keep This Point": never thinned.
+  bool SetCheckpointKeep(const std::string& id, bool keep);
 
   // Daily cleanup: archived pages older than `archive_cutoff` (unless 0),
   // the given checkpoints, then blobs nothing references. Returns rows

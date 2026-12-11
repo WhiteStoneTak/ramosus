@@ -206,3 +206,9 @@
 - Bugs found and fixed by those runs: discard swaps WebContents (page tag carried over on kReplaced); Pause overwrote was_live; Resume row deleted inside its own click (shelf rebuild now posted); dangling raw_ptr in a posted cleanup (address-only key); Clear's blank tab inherited the Activity through the opener (NTP excluded).
 - Environment: this Mac's proxy auto-detection stalls page loads >20 s; test runs pass `--no-proxy-server`. Debug switch `--ramosus-workspace-log` logs every model change (ids/places only).
 - Next: patch 0009 (⌘⇧S), Library Later/Archive by AX, MTF check, split restore, Kept ⌘W, Done/Delete; then S9 checkpoint thinning check, S10–S14 (Scenes/Gecko Docking, Rewind UI, Focus/Signals); contract test `mac/tests/test_workspace_contract.py`; performance baseline.
+
+## Checkpoint 15 — 2026-12-11 (Phase 2: Scenes, Gecko Docking, Rewind logic + UI)
+
+- New: after-mori **0010** (Ctrl+Cmd+←/→/↓ dock, ↑ float); `mori_peek` Dock Left/Right/Bottom (buttons, grip drag with 22% edge zones, Esc cancels), `FloatTabIntoPeek` (DetachWebContentsAtForInsertion → Peek::Adopt, no reload); Scene recording on `OnSplitTabChanged` + same-container join (`RecordActivityScenes`); tab menu: Float into Peek, Keep in Activity / Let Loose, Move to Activity; `mori_rewind.{h,cc}` (list, preview diff, Open as New Activity, Restore Here with before_restore checkpoint, bring back gone pages, Keep) + Library Rewind section (Sonnet, compiled; not yet driven).
+- Verified in the real app: `check_phase2_docking.py` run p2a — no-reload docking/floating, scene record, split restored by Resume.
+- Next: drive Rewind via AX (Library → Rewind); S14 Focus + Peripheral Signals; contract test; MTF check; performance baseline; then decide default-on for flags whose rows pass.

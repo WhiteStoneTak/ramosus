@@ -1,0 +1,18 @@
+Ramosus: Ctrl+Cmd+Left/Right/Down dock Peek to that edge (or move the
+focused split pane there); Ctrl+Cmd+Up floats the pane back into Peek
+(docs/ramosus/NEXT_GEN_SPEC.md 7.4).
+
+--- a/chrome/browser/global_keyboard_shortcuts_mac.mm
++++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
+@@ -129,6 +129,11 @@
+       {true,  false, false, true,  kVK_ANSI_S,            mori::kCommandSleepBackgroundTabs},
+       // Ramosus: Save for Later (docs/ramosus/NEXT_GEN_SPEC.md 5.3).
+       {true,  true,  false, false, kVK_ANSI_S,            mori::kCommandSaveForLater},
++      // Ramosus: Gecko Docking (docs/ramosus/NEXT_GEN_SPEC.md 7.4).
++      {true,  false, true,  false, kVK_LeftArrow,         mori::kCommandDockLeft},
++      {true,  false, true,  false, kVK_RightArrow,        mori::kCommandDockRight},
++      {true,  false, true,  false, kVK_DownArrow,         mori::kCommandDockBottom},
++      {true,  false, true,  false, kVK_UpArrow,           mori::kCommandFloatPane},
+       {false, false, true,  false, kVK_Tab,               mori::kCommandSwitchRecentTab},
+       {false, true,  true,  false, kVK_Tab,               mori::kCommandSwitchRecentTabBack},
+       {true,  false, false, false, kVK_ANSI_Slash,        mori::kCommandShowShortcuts},

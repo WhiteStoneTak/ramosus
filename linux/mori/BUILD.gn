@@ -69,6 +69,8 @@ source_set("mori") {
     "mori_recent_order.h",
     "mori_session.cc",
     "mori_session.h",
+    "mori_rewind.cc",
+    "mori_rewind.h",
     "mori_settings.cc",
     "mori_settings.h",
     "mori_sidebar.cc",

@@ -25,6 +25,12 @@
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
+#include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "chrome/browser/ui/views/mori/mori_typography.h"
+#include "components/split_tabs/split_tab_visual_data.h"
+#include "components/tabs/public/split_tab_data.h"
+#include "components/tabs/public/tab_interface.h"
+#include "ui/gfx/animation/animation.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "content/public/browser/navigation_controller.h"
@@ -81,6 +87,10 @@ constexpr int kControlSize = 32;
 constexpr int kControlShadowRoom = 6;
 constexpr int kControlGap = 12;
 constexpr float kCardRadius = 10;
+// Gecko Docking: the grip above the card, and the edge zones a dragged card
+// sticks to (a fraction of the page's width or height).
+constexpr int kHandleHeight = 18;
+constexpr float kDockZone = 0.22f;
 
 // Quiet floating controls, with a circular keyboard focus ring.
 class ControlButton : public views::Button {
@@ -155,9 +165,17 @@ class PeekView : public views::View,
                             WindowOpenDisposition::NEW_FOREGROUND_TAB),
         "maximize-2", u"Open as Tab"));
     split_ = AddChildView(std::make_unique<ControlButton>(
-        base::BindRepeating(&PeekView::Promote, base::Unretained(this),
-                            WindowOpenDisposition::NEW_SPLIT_VIEW),
+        base::BindRepeating(&PeekView::Dock, base::Unretained(this),
+                            DockSide::kRight),
         "columns-2", u"Open in Split View"));
+    dock_left_ = AddChildView(std::make_unique<ControlButton>(
+        base::BindRepeating(&PeekView::Dock, base::Unretained(this),
+                            DockSide::kLeft),
+        "panel-left", u"Dock Left"));
+    dock_bottom_ = AddChildView(std::make_unique<ControlButton>(
+        base::BindRepeating(&PeekView::Dock, base::Unretained(this),
+                            DockSide::kBottom),
+        "arrow-down", u"Dock Bottom"));
     AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
     // TabStripModelObserver tracks its observed models natively; the generic
     // ScopedObservation specialization is deliberately unavailable.
@@ -172,6 +190,66 @@ class PeekView : public views::View,
   }
 
   bool is_open() const { return !!contents_; }
+
+  // A page that was a tab (a floated split pane): same contents, no reload.
+  void Adopt(std::unique_ptr<content::WebContents> contents) {
+    DropContents();
+    contents_ = std::move(contents);
+    contents_->SetDelegate(this);
+    web_view_->SetWebContents(contents_.get());
+    if (GetWidget()) {
+      escape_monitor_ =
+          MonitorWindow(this, GetWidget(), {ui::EventType::kKeyPressed});
+    }
+    InvalidateLayout();
+  }
+
+  // Docks to `side` (7.2): the page becomes half of a split with the tab
+  // underneath, on that side.
+  void Dock(DockSide side) {
+    if (!contents_) {
+      return;
+    }
+    content::WebContents* page = contents_.get();
+    BrowserWindowInterface* browser = browser_view_->browser();
+    Promote(WindowOpenDisposition::NEW_SPLIT_VIEW);
+    TabStripModel* model = browser->GetTabStripModel();
+    const int index = model->GetIndexOfWebContents(page);
+    if (index == TabStripModel::kNoTab) {
+      return;
+    }
+    tabs::TabInterface* tab = model->GetTabAtIndex(index);
+    const std::optional<split_tabs::SplitTabId> split = tab->GetSplit();
+    if (!split) {
+      return;
+    }
+    split_tabs::SplitTabData* data = model->GetSplitData(*split);
+    if (!data) {
+      return;
+    }
+    if (side == DockSide::kBottom) {
+      model->UpdateSplitLayout(*split, split_tabs::SplitTabLayout::kStacked);
+    }
+    // Which side Chromium puts the new pane on is not promised: check.
+    const std::vector<tabs::TabInterface*> panes = data->ListTabs();
+    const bool page_first = !panes.empty() && panes.front() == tab;
+    const bool want_first = side == DockSide::kLeft;
+    if (page_first != want_first) {
+      model->ReverseTabsInSplit(*split);
+    }
+    ShowToastWithAction(
+        browser, u"Docked", "columns-2", u"Undo",
+        base::BindOnce(
+            [](base::WeakPtr<BrowserWindowInterface> weak,
+               tabs::TabHandle handle) {
+              BrowserWindowInterface* browser = weak.get();
+              tabs::TabInterface* tab = handle.Get();
+              if (browser && tab) {
+                FloatTabIntoPeek(browser, tab);
+              }
+            },
+            browser->GetWeakPtr(), tab->GetHandle()));
+  }
 
   void Open(const GURL& url) {
     DropContents();
@@ -228,7 +306,8 @@ class PeekView : public views::View,
     web_view_->holder()->SetNativeViewCornerRadii(
         gfx::RoundedCornersF(kCardRadius));
     int y = card.y() + 27 - kControlShadowRoom;
-    for (views::View* control : {close_.get(), open_.get(), split_.get()}) {
+    for (views::View* control : {close_.get(), open_.get(), split_.get(),
+                                 dock_left_.get(), dock_bottom_.get()}) {
       const gfx::Size size = control->GetPreferredSize();
       control->SetBounds(card.right() + 14 - kControlShadowRoom, y,
                          size.width(), size.height());
@@ -252,15 +331,83 @@ class PeekView : public views::View,
         {gfx::ShadowValue(gfx::Vector2d(0, 12), 48,
                           SkColorSetA(SK_ColorBLACK, dark ? 0x80 : 0x40))}));
     canvas->DrawRoundRect(gfx::RectF(CardBounds()), kCardRadius, card);
+    // The grip above the card: drag it to an edge to dock.
+    {
+      const gfx::Rect grip = HandleBounds();
+      cc::PaintFlags pill;
+      pill.setAntiAlias(true);
+      pill.setColor(SkColorSetA(SK_ColorWHITE, dragging_ ? 0xE0 : 0x90));
+      const float w = 44;
+      canvas->DrawRoundRect(
+          gfx::RectF(grip.CenterPoint().x() - w / 2, grip.CenterPoint().y() - 2.5f,
+                     w, 5),
+          2.5f, pill);
+    }
+    // While dragging over an edge: the half it would take, frosted.
+    if (dock_zone_) {
+      const gfx::Rect half = HalfFor(*dock_zone_);
+      gfx::RectF inset(half);
+      inset.Inset(8);
+      cc::PaintFlags frost;
+      frost.setAntiAlias(true);
+      frost.setColor(SkColorSetA(SK_ColorWHITE, dark ? 0x30 : 0x55));
+      canvas->DrawRoundRect(inset, kCardRadius, frost);
+      cc::PaintFlags edge;
+      edge.setAntiAlias(true);
+      edge.setStyle(cc::PaintFlags::kStroke_Style);
+      edge.setStrokeWidth(1.5f);
+      edge.setColor(SkColorSetA(SK_ColorWHITE, 0xB0));
+      canvas->DrawRoundRect(inset, kCardRadius, edge);
+      canvas->DrawStringRectWithFlags(
+          u"Opens here", UiFont(gfx::Font::Weight::SEMIBOLD), SK_ColorWHITE,
+          half, gfx::Canvas::TEXT_ALIGN_CENTER);
+    }
   }
 
-  // A click on the dimmed page closes Peek.
+  // A click on the dimmed page closes Peek; the grip starts a docking drag.
   bool OnMousePressed(const ui::MouseEvent& event) override {
+    if (event.IsOnlyLeftMouseButton() &&
+        HandleBounds().Contains(event.location())) {
+      dragging_ = true;
+      drag_start_ = event.location();
+      drag_offset_ = gfx::Vector2d();
+      SchedulePaint();
+      return true;
+    }
     Close();
     return true;
   }
 
+  bool OnMouseDragged(const ui::MouseEvent& event) override {
+    if (!dragging_) {
+      return false;
+    }
+    drag_offset_ = event.location() - drag_start_;
+    dock_zone_ = ZoneAt(event.location());
+    InvalidateLayout();
+    SchedulePaint();
+    return true;
+  }
+
+  void OnMouseReleased(const ui::MouseEvent& event) override {
+    if (!dragging_) {
+      return;
+    }
+    const std::optional<DockSide> zone = ZoneAt(event.location());
+    EndDrag();
+    if (zone) {
+      Dock(*zone);
+    }
+  }
+
+  void OnMouseCaptureLost() override { EndDrag(); }
+
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    // Escape during a docking drag cancels it (the card goes back).
+    if (dragging_) {
+      EndDrag();
+      return true;
+    }
     // Let fullscreen consume Escape first, just as the WebContents handler
     // and window event monitor do.
     if (!contents_ || contents_->IsFullscreen()) {
@@ -362,16 +509,69 @@ class PeekView : public views::View,
   }
 
  private:
+  void EndDrag() {
+    dragging_ = false;
+    dock_zone_.reset();
+    drag_offset_ = gfx::Vector2d();
+    InvalidateLayout();
+    SchedulePaint();
+  }
+
+  std::optional<DockSide> ZoneAt(const gfx::Point& point) const {
+    const gfx::Rect area = GetLocalBounds();
+    if (point.x() < area.x() + area.width() * kDockZone) {
+      return DockSide::kLeft;
+    }
+    if (point.x() > area.right() - area.width() * kDockZone) {
+      return DockSide::kRight;
+    }
+    if (point.y() > area.bottom() - area.height() * kDockZone) {
+      return DockSide::kBottom;
+    }
+    return std::nullopt;
+  }
+
+  gfx::Rect HalfFor(DockSide side) const {
+    gfx::Rect area = GetLocalBounds();
+    switch (side) {
+      case DockSide::kLeft:
+        area.set_width(area.width() / 2);
+        break;
+      case DockSide::kRight:
+        area.set_x(area.x() + area.width() / 2);
+        area.set_width(area.width() / 2);
+        break;
+      case DockSide::kBottom:
+        area.set_y(area.y() + area.height() / 2);
+        area.set_height(area.height() / 2);
+        break;
+    }
+    return area;
+  }
+
+  gfx::Rect HandleBounds() const {
+    const gfx::Rect card = CardBounds();
+    return gfx::Rect(card.x(), card.y() - kHandleHeight, card.width(),
+                     kHandleHeight);
+  }
+
   // Mori's card: 80% of the page's width (at most 1200), centered, as
-  // tall as the page.
+  // tall as the page (less the grip), following a docking drag.
   gfx::Rect CardBounds() const {
     const gfx::Rect area = GetLocalBounds();
     const int room = std::max(200, area.width() - 2 * kControlsGutter);
     const int width =
         std::min({static_cast<int>(area.width() * kCardWidthRatio),
                   kCardMaxWidth, room});
-    return gfx::Rect(area.x() + (area.width() - width) / 2, area.y(), width,
-                     area.height());
+    gfx::Rect card(area.x() + (area.width() - width) / 2,
+                   area.y() + kHandleHeight, width,
+                   area.height() - kHandleHeight);
+    // While dragged the card follows the pointer, a little smaller.
+    if (dragging_) {
+      card.Offset(drag_offset_);
+      card.Inset(gfx::Insets::VH(card.height() / 20, card.width() / 20));
+    }
+    return card;
   }
 
   // The page becomes a tab of its own, or half of a split with the tab
@@ -417,6 +617,12 @@ class PeekView : public views::View,
   raw_ptr<ControlButton> close_ = nullptr;
   raw_ptr<ControlButton> open_ = nullptr;
   raw_ptr<ControlButton> split_ = nullptr;
+  raw_ptr<ControlButton> dock_left_ = nullptr;
+  raw_ptr<ControlButton> dock_bottom_ = nullptr;
+  bool dragging_ = false;
+  gfx::Point drag_start_;
+  gfx::Vector2d drag_offset_;
+  std::optional<DockSide> dock_zone_;
   std::unique_ptr<content::WebContents> contents_;
   bool promoting_ = false;
   std::unique_ptr<views::EventMonitor> escape_monitor_;
@@ -453,6 +659,23 @@ class Peek : public views::ViewObserver {
     Reposition();
     view->FocusPage();
   }
+
+  // A page that was a tab, floated into Peek (7.3).
+  void ShowContents(std::unique_ptr<content::WebContents> contents) {
+    PeekView* view = this->view();
+    views::View* area = browser_view_->contents_container();
+    if (!view || !area) {
+      return;
+    }
+    view->Adopt(std::move(contents));
+    if (!observation_.IsObserving()) {
+      observation_.Observe(area);
+    }
+    Reposition();
+    view->FocusPage();
+  }
+
+  PeekView* view() { return static_cast<PeekView*>(overlay_->contents()); }
 
   void Hide() {
     observation_.Reset();
@@ -491,6 +714,79 @@ namespace mori {
 namespace {
 DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(Peek, kPeekKey)
 }  // namespace
+
+namespace {
+Peek* PeekFor(BrowserWindowInterface* browser, bool create) {
+  if (!browser || browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
+    return nullptr;
+  }
+  BrowserView* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
+  if (!browser_view || !browser_view->GetWidget()) {
+    return nullptr;
+  }
+  Peek* peek = browser_view->GetProperty(kPeekKey);
+  if (!peek && create) {
+    peek = browser_view->SetProperty(kPeekKey,
+                                     std::make_unique<Peek>(browser_view));
+  }
+  return peek;
+}
+}  // namespace
+
+bool IsPeekOpen(BrowserWindowInterface* browser) {
+  Peek* peek = PeekFor(browser, false);
+  return peek && peek->view() && peek->view()->is_open();
+}
+
+bool DockPeek(BrowserWindowInterface* browser, DockSide side) {
+  if (!IsPeekOpen(browser)) {
+    return false;
+  }
+  PeekFor(browser, false)->view()->Dock(side);
+  return true;
+}
+
+bool FloatTabIntoPeek(BrowserWindowInterface* browser,
+                      tabs::TabInterface* tab) {
+  Peek* peek = PeekFor(browser, true);
+  if (!peek || !tab) {
+    return false;
+  }
+  TabStripModel* model = browser->GetTabStripModel();
+  int index = model->GetIndexOfTab(tab);
+  if (index == TabStripModel::kNoTab || model->count() < 2 ||
+      tab->IsPinned()) {
+    return false;
+  }
+  // The other pane stays, alone, and is shown under Peek.
+  tabs::TabInterface* other = nullptr;
+  if (std::optional<split_tabs::SplitTabId> split = tab->GetSplit()) {
+    if (split_tabs::SplitTabData* data = model->GetSplitData(*split)) {
+      for (tabs::TabInterface* pane : data->ListTabs()) {
+        if (pane != tab) {
+          other = pane;
+        }
+      }
+    }
+    model->RemoveSplit(*split);
+  }
+  index = model->GetIndexOfTab(tab);
+  if (other) {
+    model->ActivateTabAt(model->GetIndexOfTab(other));
+  } else if (model->active_index() == index) {
+    model->ActivateTabAt(index + 1 < model->count() ? index + 1 : index - 1);
+  }
+  index = model->GetIndexOfTab(tab);
+  // Not deleted: moved, as between windows. Its page stays in its place
+  // (NEXT_GEN_SPEC 7.3) and comes back with it when docked again.
+  std::unique_ptr<content::WebContents> contents =
+      model->DetachWebContentsAtForInsertion(index);
+  if (!contents) {
+    return false;
+  }
+  peek->ShowContents(std::move(contents));
+  return true;
+}
 
 bool ShowPeek(BrowserWindowInterface* browser, const GURL& url) {
   if (!browser || browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {

@@ -46,7 +46,14 @@ enum CommandId {
   kCommandNewActivityWithTabs,
   kCommandPauseActivity,
   kCommandOpenLater,
-  kCommandLast = kCommandOpenLater,
+  // Gecko Docking (NEXT_GEN_SPEC 7.4): Ctrl+Cmd+Left/Right/Down dock Peek,
+  // or move the focused split pane; Ctrl+Cmd+Up floats it into Peek
+  // (after-mori patch 0010).
+  kCommandDockLeft,
+  kCommandDockRight,
+  kCommandDockBottom,
+  kCommandFloatPane,
+  kCommandLast = kCommandFloatPane,
 };
 
 bool IsMoriCommand(int command_id);

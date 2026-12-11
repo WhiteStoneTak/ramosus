@@ -129,6 +129,7 @@ class WorkspaceService : public ProfileObserver,
   void ListCheckpoints(
       const std::string& space_id,
       base::OnceCallback<void(std::vector<workspace::CheckpointRow>)> done);
+  void SetCheckpointKeep(const std::string& id, bool keep);
   void LoadCheckpointBody(const std::string& body_hash,
                           base::OnceCallback<void(std::optional<std::string>)>
                               done);

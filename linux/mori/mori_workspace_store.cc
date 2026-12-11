@@ -618,6 +618,17 @@ std::vector<CheckpointRow> WorkspaceStore::ListCheckpoints(
   return rows;
 }
 
+bool WorkspaceStore::SetCheckpointKeep(const std::string& id, bool keep) {
+  if (!is_open()) {
+    return false;
+  }
+  sql::Statement s(
+      db_->GetUniqueStatement("UPDATE checkpoint SET keep=? WHERE id=?"));
+  s.BindBool(0, keep);
+  s.BindString(1, id);
+  return s.Run();
+}
+
 int WorkspaceStore::CollectGarbage(
     int64_t archive_cutoff,
     const std::vector<std::string>& drop_checkpoints) {

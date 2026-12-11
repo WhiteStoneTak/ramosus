@@ -716,6 +716,11 @@ void WorkspaceService::ListCheckpoints(
       .Then(std::move(done));
 }
 
+void WorkspaceService::SetCheckpointKeep(const std::string& id, bool keep) {
+  Flush();
+  store_.AsyncCall(&WorkspaceStore::SetCheckpointKeep).WithArgs(id, keep);
+}
+
 void WorkspaceService::LoadCheckpointBody(
     const std::string& body_hash,
     base::OnceCallback<void(std::optional<std::string>)> done) {

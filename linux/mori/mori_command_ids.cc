@@ -1,5 +1,8 @@
 #include "chrome/browser/ui/views/mori/mori_command_ids.h"
 #include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/tabs/split_tab_metrics.h"
+#include "components/tabs/public/split_tab_data.h"
+#include "components/split_tabs/split_tab_visual_data.h"
 #include "chrome/browser/ui/views/mori/mori_library.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
@@ -154,6 +157,59 @@ bool IsMoriCommand(int command_id) {
   return command_id >= kCommandFirst && command_id <= kCommandLast;
 }
 
+// Ctrl+Cmd+arrow: dock Peek; in a split, move the focused pane to that
+// side; with neither, split with the tab seen before (NEXT_GEN_SPEC 7.4).
+void DockOrMovePane(BrowserWindowInterface* browser, DockSide side) {
+  if (DockPeek(browser, side)) {
+    return;
+  }
+  TabStripModel* model = browser->GetTabStripModel();
+  tabs::TabInterface* tab = model->GetActiveTab();
+  if (!tab) {
+    return;
+  }
+  if (std::optional<split_tabs::SplitTabId> split = tab->GetSplit()) {
+    split_tabs::SplitTabData* data = model->GetSplitData(*split);
+    if (!data) {
+      return;
+    }
+    if (side == DockSide::kBottom) {
+      model->UpdateSplitLayout(*split, split_tabs::SplitTabLayout::kStacked);
+    } else if (data->visual_data()->split_layout() ==
+               split_tabs::SplitTabLayout::kStacked) {
+      model->UpdateSplitLayout(*split,
+                               split_tabs::SplitTabLayout::kSideBySide);
+    }
+    const std::vector<tabs::TabInterface*> panes = data->ListTabs();
+    const bool first = !panes.empty() && panes.front() == tab;
+    if (first != (side == DockSide::kLeft)) {
+      model->ReverseTabsInSplit(*split);
+    }
+    return;
+  }
+  if (side == DockSide::kRight) {
+    // The tab seen before, beside this one.
+    tabs::TabInterface* previous = nullptr;
+    for (int i = 0; i < model->count(); ++i) {
+      tabs::TabInterface* other = model->GetTabAtIndex(i);
+      if (other == tab || other->IsSplit() || other->IsPinned()) {
+        continue;
+      }
+      if (!previous || other->GetContents()->GetLastActiveTimeTicks() >
+                           previous->GetContents()->GetLastActiveTimeTicks()) {
+        previous = other;
+      }
+    }
+    if (previous) {
+      model->AddToNewSplit(
+          {model->GetIndexOfTab(tab), model->GetIndexOfTab(previous)},
+          split_tabs::SplitTabVisualData(
+              split_tabs::SplitTabLayout::kSideBySide),
+          split_tabs::SplitTabCreatedSource::kTabContextMenu);
+    }
+  }
+}
+
 bool HandlePersistentTabClose(BrowserWindowInterface* browser) {
   if (browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
     return false;
@@ -272,6 +328,22 @@ void ExecuteMoriCommand(BrowserWindowInterface* browser, int command_id) {
       break;
     case kCommandOpenLater:
       ShowLibrarySection(browser, "later");
+      break;
+    case kCommandDockLeft:
+    case kCommandDockRight:
+    case kCommandDockBottom:
+      DockOrMovePane(browser, command_id == kCommandDockLeft
+                                  ? DockSide::kLeft
+                                  : command_id == kCommandDockRight
+                                        ? DockSide::kRight
+                                        : DockSide::kBottom);
+      break;
+    case kCommandFloatPane:
+      if (tabs::TabInterface* tab =
+              browser->GetTabStripModel()->GetActiveTab();
+          tab && tab->IsSplit()) {
+        FloatTabIntoPeek(browser, tab);
+      }
       break;
     case kCommandSleepBackgroundTabs:
       SleepBackgroundTabs(browser);

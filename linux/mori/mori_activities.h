@@ -73,6 +73,9 @@ void SetTabKept(BrowserWindowInterface* browser,
 void NewTabInActivity(BrowserWindowInterface* browser,
                       const std::string& activity_id);
 
+// Scene v1 (7.1): records each open Activity's split, after a split change.
+void RecordActivityScenes(BrowserWindowInterface* browser);
+
 // NG-ACT-04/05.
 void PauseActivity(BrowserWindowInterface* browser,
                    const std::string& activity_id);

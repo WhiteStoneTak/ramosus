@@ -1150,23 +1150,12 @@ void NewTabInActivity(BrowserWindowInterface* browser,
                    /*foreground=*/true);
 }
 
-void PauseActivity(BrowserWindowInterface* browser,
-                   const std::string& activity_id) {
-  WorkspaceService* service = ServiceFor(browser);
-  const Activity* activity = service ? FindActivity(service, activity_id)
-                                     : nullptr;
-  if (!activity) {
-    return;
-  }
-  const std::u16string title = TitleOf(*activity);
-  const std::string space = activity->space_id;
-  TabStripModel* model = browser->GetTabStripModel();
-  std::vector<tabs::TabInterface*> tabs = TabsOf(browser, activity_id);
-  // 1. A checkpoint of the Space as it was.
-  service->Checkpoint(space, WorkspaceService::kReasonPause,
-                      "Paused " + base::UTF16ToUTF8(title));
-  // 2. The scene: a split among its tabs, and which side had focus.
+namespace {
+// The split among `tabs` (an Activity's), as a Scene; single if none.
+workspace::Scene SceneOf(BrowserWindowInterface* browser,
+                         const std::vector<tabs::TabInterface*>& tabs) {
   workspace::Scene scene;
+  TabStripModel* model = browser->GetTabStripModel();
   for (tabs::TabInterface* tab : tabs) {
     std::optional<split_tabs::SplitTabId> split = tab->GetSplit();
     if (!split) {
@@ -1195,6 +1184,90 @@ void PauseActivity(BrowserWindowInterface* browser,
     scene.focused = pair[1]->IsActivated() ? 1 : 0;
     break;
   }
+  return scene;
+}
+}  // namespace
+
+void RecordActivityScenes(BrowserWindowInterface* browser) {
+  WorkspaceService* service = ServiceFor(browser);
+  if (!service) {
+    return;
+  }
+  TabStripModel* model = browser->GetTabStripModel();
+  // A split joins one container (7.1): a Today pane split with an
+  // Activity's page joins that Activity, Loose.
+  std::vector<workspace::Op> joins;
+  for (int i = 0; i < model->count(); ++i) {
+    tabs::TabInterface* tab = model->GetTabAtIndex(i);
+    std::optional<split_tabs::SplitTabId> split = tab->GetSplit();
+    std::optional<ActivitySlot> slot = ActivitySlotOf(browser, tab);
+    if (!split || !slot) {
+      continue;
+    }
+    split_tabs::SplitTabData* data = model->GetSplitData(*split);
+    if (!data) {
+      continue;
+    }
+    for (tabs::TabInterface* pane : data->ListTabs()) {
+      if (pane == tab || pane->IsPinned() || GetTabFolder(pane) ||
+          ActivitySlotOf(browser, pane)) {
+        continue;
+      }
+      if (std::optional<std::string> page = PageIdOf(pane->GetContents());
+          page && service->model().pages.contains(*page)) {
+        workspace::MovePage move;
+        move.page = *page;
+        move.container = Container::kActivity;
+        move.activity = slot->id;
+        joins.push_back(move);
+      }
+    }
+  }
+  if (!joins.empty()) {
+    service->ApplyAll(joins, browser, "Joined the Activity");
+  }
+  for (const std::string& id : OpenActivities(browser)) {
+    const Activity* activity = FindActivity(service, id);
+    if (!activity) {
+      continue;
+    }
+    const workspace::Scene scene = SceneOf(browser, TabsOf(browser, id));
+    auto it = service->model().scenes.find({id, activity->current_path_id});
+    if (it != service->model().scenes.end() && it->second == scene) {
+      continue;
+    }
+    if (it == service->model().scenes.end() &&
+        scene.layout == workspace::Layout::kSingle) {
+      continue;
+    }
+    workspace::SetScene set;
+    set.activity = id;
+    set.path = activity->current_path_id;
+    set.scene = scene;
+    service->Apply(set);
+  }
+  if (!joins.empty()) {
+    NotifyChanged();
+  }
+}
+
+void PauseActivity(BrowserWindowInterface* browser,
+                   const std::string& activity_id) {
+  WorkspaceService* service = ServiceFor(browser);
+  const Activity* activity = service ? FindActivity(service, activity_id)
+                                     : nullptr;
+  if (!activity) {
+    return;
+  }
+  const std::u16string title = TitleOf(*activity);
+  const std::string space = activity->space_id;
+  TabStripModel* model = browser->GetTabStripModel();
+  std::vector<tabs::TabInterface*> tabs = TabsOf(browser, activity_id);
+  // 1. A checkpoint of the Space as it was.
+  service->Checkpoint(space, WorkspaceService::kReasonPause,
+                      "Paused " + base::UTF16ToUTF8(title));
+  // 2. The scene: a split among its tabs, and which side had focus.
+  const workspace::Scene scene = SceneOf(browser, tabs);
   std::vector<workspace::Op> ops;
   {
     workspace::SetScene set;

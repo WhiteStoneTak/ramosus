@@ -33,6 +33,7 @@
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
+#include "chrome/browser/ui/views/mori/mori_activities.h"
 #include "chrome/browser/ui/views/mori/mori_peek.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
 #include "chrome/browser/ui/views/mori/mori_boosts.h"
@@ -595,6 +596,44 @@ void ShowTabMenu(BrowserWindowInterface* browser,
                                 }
                               },
                               browser)));
+  }
+  // Gecko Docking (NEXT_GEN_SPEC 7.3, 7.4): a split pane floats into Peek;
+  // a tab in an Activity can be kept or let loose.
+  if (WorkspaceService* workspace = WorkspaceService::For(browser->GetProfile());
+      workspace && workspace->loaded()) {
+    if (tab->IsSplit()) {
+      host->Item(u"Float into Peek", "eye",
+                 OnTab(tab, base::BindRepeating(
+                                [](BrowserWindowInterface* b,
+                                   tabs::TabInterface* t) {
+                                  FloatTabIntoPeek(b, t);
+                                },
+                                browser)));
+    }
+    if (std::optional<ActivitySlot> slot = ActivitySlotOf(browser, tab)) {
+      const bool kept = slot->kept;
+      host->Item(kept ? u"Let Loose" : u"Keep in Activity",
+                 kept ? "pin-off" : "pin",
+                 OnTab(tab, base::BindRepeating(
+                                [](bool kept, BrowserWindowInterface* b,
+                                   tabs::TabInterface* t) {
+                                  SetTabKept(b, t, !kept);
+                                },
+                                kept, browser)));
+    } else if (!favorite && !OpenActivities(browser).empty()) {
+      host->Item(u"Move to Activity", "layers",
+                 OnTab(tab, base::BindRepeating(
+                                [](BrowserWindowInterface* b,
+                                   tabs::TabInterface* t) {
+                                  const std::vector<std::string> open =
+                                      OpenActivities(b);
+                                  if (!open.empty()) {
+                                    MoveTabsToActivity(b, {t}, open.front(),
+                                                       /*kept=*/true);
+                                  }
+                                },
+                                browser)));
+    }
   }
   if (!selected && !favorite && !contents->WasDiscarded() &&
       !contents->IsCurrentlyAudible()) {
