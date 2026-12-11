@@ -39,7 +39,14 @@ enum CommandId {
   kCommandPreviousSpace,
   // Ctrl+Shift+Q: quits when pressed twice. The menus use IDC_EXIT directly.
   kCommandQuit,
-  kCommandLast = kCommandQuit,
+  // The next-gen workspace (docs/ramosus/NEXT_GEN_SPEC.md 14). Shift+Cmd+S
+  // saves the selected tabs for later (after-mori patch 0009).
+  kCommandSaveForLater,
+  kCommandNewActivity,
+  kCommandNewActivityWithTabs,
+  kCommandPauseActivity,
+  kCommandOpenLater,
+  kCommandLast = kCommandOpenLater,
 };
 
 bool IsMoriCommand(int command_id);

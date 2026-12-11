@@ -52,17 +52,17 @@
 
 ## P2 — Next-gen (Activities, Scenes, Continuity)
 
-Design and requirement IDs: [`NEXT_GEN_SPEC.md`](NEXT_GEN_SPEC.md) (§17.5 lists the evidence each row needs). Nothing below is implemented yet; every feature sits behind a `BASE_FEATURE` flag that stays disabled by default until its row passes.
+Design and requirement IDs: [`NEXT_GEN_SPEC.md`](NEXT_GEN_SPEC.md) (§17.5 lists the evidence each row needs). Implementation started 2026-12-11 (spec v1.0). Every feature sits behind `kRamosusWorkspace` / `kRamosusMoveToFront` (both default OFF) until its row passes. Scripted real-app checks: `mac/tests/workspace/check_phase1.py` (isolated profile, AX on the test PID + DevTools, DB read back; run with `--no-proxy-server` because this Mac's proxy auto-detection stalls page loads for >20 s). The native E2E suite remains paused by the owner.
 
 | ID | Requirement | Test evidence required | Status |
 | --- | --- | --- | --- |
-| C01 | Workspace store (`Ramosus Workspace.db`), durable page IDs across restart/crash, no store in incognito/guest, privacy contracts, baseline performance | Unit + store + contract tests; journeys J1, J2, J11; baseline vs. flag-on measurements | NOT RUN |
-| C02 | Own Archive (not capped at 25) and history deletion propagation | J3, J12 | NOT RUN |
-| C03 | Later (Save for Later ⌘⇧S, Library section, Undo) | J5 + window-only captures | NOT RUN |
+| C01 | Workspace store (`Ramosus Workspace.db`), durable page IDs across restart/crash, no store in incognito/guest, privacy contracts, baseline performance | Unit + store + contract tests; journeys J1, J2, J11; baseline vs. flag-on measurements | PARTIAL — `mori_workspace_tests` + `mori_workspace_store_tests` PASS (schema, round trip, dedup, GC, atomic batch, corrupt file kept, VACUUM INTO backup); 2026-12-11 real app: every tab bound to a page, IDs re-bound after quit/relaunch with no duplicates (check_phase1). Not yet: crash journey, incognito/guest check in the app, contract test, performance baseline |
+| C02 | Own Archive (not capped at 25) and history deletion propagation | J3, J12 | PARTIAL — closed tabs and Clear go to the store's Archive with navigation (real app, 2026-12-11; Clear of 4–5 tabs = one op + one checkpoint). Library Archive reads the store (compiled, not yet exercised by AX). History-deletion propagation coded, not run |
+| C03 | Later (Save for Later ⌘⇧S, Library section, Undo) | J5 + window-only captures | PARTIAL — “Save for Later” from the tab context menu → page in Later with navigation; sidebar “Later · N” row (real app + capture `evidence/next-gen/p1-activity_open.jpg`). Also in app menu and command bar (not run). ⌘⇧S (patch 0009), Library Later list by AX and Undo not yet run |
 | C04 | Move-to-Front in Today and loose Activity pages (stable head, never under the pointer) | J4, budget NG-PRF-03, H1 result | NOT RUN |
 | C05 | Spaces migrated to the store (back/forward history kept), per-window Space, dual-write rollback | Migration unit tests, J7, J8, old-build rollback check | NOT RUN |
-| C06 | Activities v1 core: create, kept/loose, ⌘W, pause, resume (split restored), done, delete | J6, budgets NG-PRF-04/05 | NOT RUN |
-| C07 | Activity rows, single tab-order normaliser, drag and drop targets, accessibility | Captures (light/dark, 3 widths), UI DevTools drags, VoiceOver/keyboard check | NOT RUN |
+| C06 | Activities v1 core: create, kept/loose, ⌘W, pause, resume (split restored), done, delete | J6, budgets NG-PRF-04/05 | PARTIAL — real app 2026-12-11: New Activity (New… menu), a link from an Activity page lands Loose in it, Pause (navigations saved, was_live kept, checkpoint, tabs closed, Resume shelf row), Resume restores both tabs, survives relaunch. Split restore, Done, Delete, Kept ⌘W, budgets not yet run |
+| C07 | Activity rows, single tab-order normaliser, drag and drop targets, accessibility | Captures (light/dark, 3 widths), UI DevTools drags, VoiceOver/keyboard check | PARTIAL — header (icon, name, live · saved, light line); rows ordered Folders → Activities → Clear → Today → Later by the one normaliser; AX names on header, shelf and Later (dark capture, one width). Drag targets, light mode, widths, VoiceOver not done |
 | C08 | Scenes and Gecko Docking (Peek ↔ split without reload), keyboard docking, reduced motion | J9, J13, H3 | NOT RUN |
 | C09 | Rewind (checkpoints, timeline, Open as New Activity, Restore Here) | J10, retention unit tests | NOT RUN |
 | C10 | Focus mode and Peripheral Signals | Captures | NOT RUN |

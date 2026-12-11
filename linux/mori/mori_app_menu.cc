@@ -9,6 +9,9 @@
 #include "chrome/browser/ui/views/mori/mori_command_ids.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_sidebar.h"
+#include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/views/mori/mori_workspace.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -43,6 +46,22 @@ void BuildAppMenu(ui::SimpleMenuModel* model, BrowserWindowInterface* browser) {
   model->AddItemWithIcon(kCommandArchiveUnpinnedTabs, u"Archive Unpinned Tabs",
                          Icon("archive"));
   model->AddItemWithIcon(kCommandPeekClipboard, u"Peek a Link", Icon("eye"));
+  // The next-gen workspace (NEXT_GEN_SPEC 14), while it is on.
+  if (WorkspaceService::IsEnabledFor(browser->GetProfile())) {
+    model->AddSeparator(ui::NORMAL_SEPARATOR);
+    model->AddItemWithIcon(kCommandSaveForLater, u"Save for Later",
+                           Icon("clock"));
+    model->AddItemWithIcon(kCommandOpenLater, u"Later", Icon("inbox"));
+    model->AddItemWithIcon(kCommandNewActivity, u"New Activity…",
+                           Icon("layers"));
+    model->AddItemWithIcon(kCommandNewActivityWithTabs,
+                           u"New Activity with Selected Tabs…",
+                           Icon("layers"));
+    if (ActivitySlotOf(browser, browser->GetTabStripModel()->GetActiveTab())) {
+      model->AddItemWithIcon(kCommandPauseActivity, u"Pause Activity",
+                             Icon("pause"));
+    }
+  }
   model->AddSeparator(ui::NORMAL_SEPARATOR);
   model->AddItemWithIcon(IDC_TOGGLE_VERTICAL_TABS,
                          IsSidebarHiddenIn(browser) ? u"Show Sidebar"

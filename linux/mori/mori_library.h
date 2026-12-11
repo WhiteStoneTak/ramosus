@@ -8,6 +8,7 @@
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_LIBRARY_H_
 
 #include <memory>
+#include <string_view>
 
 #include "base/functional/callback_forward.h"
 
@@ -21,6 +22,14 @@ namespace mori {
 
 // The library button and Cmd+Y.
 void ToggleLibrary(BrowserWindowInterface* browser);
+
+// Opens the Library at `section` ("spaces", "downloads", "history",
+// "bookmarks", "later" or "archive"; anything else is ignored). The Library
+// opens in the window's sidebar, or switches section if already open. "later"
+// falls back to History while the workspace is off. For the sidebar's Later
+// entry and the command bar's "Open Later".
+void ShowLibrarySection(BrowserWindowInterface* browser,
+                        std::string_view section);
 
 // The panel itself, for the sidebar's footer to place over the tabs.
 // `close` returns to the tabs.

@@ -55,6 +55,7 @@
 #include "chrome/browser/ui/views/mori/mori_sync.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
+#include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/common/pref_names.h"
 #include "components/content_settings/core/browser/cookie_settings.h"
@@ -1143,6 +1144,17 @@ class SettingsSheet : public views::View {
                                                profile(), value));
     }
     Field(idle, u"Archive idle tabs", Choice(std::move(options), selected));
+    if (base::FeatureList::IsEnabled(kRamosusMoveToFront)) {
+      const bool by_use = SortTodayByRecentUse(profile());
+      std::vector<std::pair<std::u16string, base::RepeatingClosure>> sort;
+      sort.emplace_back(u"Recently used",
+                        base::BindRepeating(&SetSortTodayByRecentUse,
+                                            profile(), true));
+      sort.emplace_back(u"Newest first",
+                        base::BindRepeating(&SetSortTodayByRecentUse,
+                                            profile(), false));
+      Field(idle, u"Sort Today by", Choice(std::move(sort), by_use ? 0 : 1));
+    }
     Hint(idle, u"Tabs you haven't looked at close, and stay in the "
                u"library's Archive. Favorites and playing tabs stay.");
   }

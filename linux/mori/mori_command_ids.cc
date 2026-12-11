@@ -1,4 +1,7 @@
 #include "chrome/browser/ui/views/mori/mori_command_ids.h"
+#include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/views/mori/mori_library.h"
+#include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 
 #include <algorithm>
@@ -161,8 +164,14 @@ bool HandlePersistentTabClose(BrowserWindowInterface* browser) {
     return false;
   }
 
-  const auto persistent = [](const tabs::TabInterface* tab) {
-    return tab->IsPinned() || GetTabFolder(tab).has_value();
+  // Favorites, folder tabs and an Activity's Kept tabs rest instead of
+  // closing (NEXT_GEN_SPEC 3.4).
+  const auto persistent = [browser](const tabs::TabInterface* tab) {
+    if (tab->IsPinned() || GetTabFolder(tab).has_value()) {
+      return true;
+    }
+    const std::optional<ActivitySlot> slot = ActivitySlotOf(browser, tab);
+    return slot.has_value() && slot->kept;
   };
   if (persistent(model->GetActiveTab())) {
     const tabs::TabHandle entry = model->GetTabAtIndex(index)->GetHandle();
@@ -239,6 +248,30 @@ void ExecuteMoriCommand(BrowserWindowInterface* browser, int command_id) {
       break;
     case kCommandNewFolder:
       NewFolder(browser);
+      break;
+    case kCommandSaveForLater:
+      SaveSelectionForLater(browser);
+      break;
+    case kCommandNewActivity:
+      PromptNewActivity(browser);
+      break;
+    case kCommandNewActivityWithTabs: {
+      std::vector<tabs::TabInterface*> selected;
+      for (tabs::TabInterface* tab :
+           browser->GetTabStripModel()->selection_model().selected_tabs()) {
+        selected.push_back(tab);
+      }
+      PromptNewActivity(browser, std::move(selected));
+      break;
+    }
+    case kCommandPauseActivity:
+      if (std::optional<ActivitySlot> slot = ActivitySlotOf(
+              browser, browser->GetTabStripModel()->GetActiveTab())) {
+        PauseActivity(browser, slot->id);
+      }
+      break;
+    case kCommandOpenLater:
+      ShowLibrarySection(browser, "later");
       break;
     case kCommandSleepBackgroundTabs:
       SleepBackgroundTabs(browser);

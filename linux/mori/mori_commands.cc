@@ -17,9 +17,12 @@
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_import.h"
 #include "chrome/browser/ui/views/mori/mori_onboarding.h"
+#include "chrome/browser/ui/views/mori/mori_library.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
+#include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
+#include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "components/tabs/public/tab_interface.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "url/gurl.h"
@@ -133,6 +136,19 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
   }
   command(u"Toggle Sidebar", u"hide show compact mode zen", "panel-left",
           IDC_TOGGLE_VERTICAL_TABS);
+  // Later (NEXT_GEN_SPEC 5.3), with the workspace on.
+  if (WorkspaceService* workspace =
+          WorkspaceService::For(browser->GetProfile());
+      workspace && workspace->loaded()) {
+    if (tab) {
+      action(u"Save for Later", u"later read save close tabs", "clock",
+             base::BindRepeating(
+                 [](BrowserWindowInterface* b) { SaveSelectionForLater(b); },
+                 browser));
+    }
+    action(u"Open Later", u"saved read library", "clock",
+           base::BindRepeating(&ShowLibrarySection, browser, "later"));
+  }
   // Mori's setting for links from other apps.
   if (LinksOpenInLittle(browser->GetProfile())) {
     action(u"Open Links from Other Apps in a New Tab",

@@ -1,0 +1,15 @@
+Ramosus: a database tag for the workspace store (docs/ramosus/NEXT_GEN_SPEC.md
+4.1, 13.4). sql::Database checks tags at compile time against this list,
+which is searched in order, so the entry sits in its sorted place.
+
+--- a/tools/metrics/histograms/metadata/sql/histograms.xml
++++ b/tools/metrics/histograms/metadata/sql/histograms.xml
+@@ -85,6 +85,8 @@
+   <variant name="PrivateVerificationTokens"
+       summary="PrivateVerificationTokens"/>
+   <variant name="Quota" summary="Quota"/>
++  <variant name="RamosusWorkspace"
++      summary="Ramosus Workspace (Activities, Scenes, Pages)"/>
+   <variant name="RazeNullDB" summary="RazeNullDB"/>
+   <variant name="Recovery" summary="Recovery"/>
+   <variant name="ReplayTasks" summary="ReplayTasks"/>

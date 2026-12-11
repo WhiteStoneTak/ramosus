@@ -1,7 +1,9 @@
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
+#include <map>
 #include <numbers>
 #include <set>
 #include <utility>
@@ -85,6 +87,8 @@
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
+#include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/views/mori/mori_workspace.h"
 
 namespace mori {
 namespace {
@@ -267,7 +271,7 @@ void MoveTabAfter(TabStripModel* model, int from, int after) {
 
 // Keep the model in the same depth-first order as the sidebar. Folder
 // membership is explicit: moving a sibling never dissolves its descendants.
-void NormalizeFolders(TabStripModel* model) {
+void NormalizeFolders(BrowserWindowInterface* browser, TabStripModel* model) {
   std::vector<tabs::TabHandle> tabs;
   std::vector<std::vector<std::string>> paths;
   for (int i = 0; i < model->count(); ++i) {
@@ -295,6 +299,39 @@ void NormalizeFolders(TabStripModel* model) {
       }
       ++index;
     }
+  }
+  // Ramosus: then the window's Activities, in order, each Kept before Loose,
+  // then Today (NEXT_GEN_SPEC 5.1, NG-WS-09). Stable, so Today and each
+  // section keep their own order; split pairs move as Chromium keeps them.
+  const int first_ordinary = IndexAfterFolders(browser);
+  std::vector<std::pair<std::pair<int, int>, tabs::TabHandle>> ordinary;
+  bool any_activity = false;
+  for (int i = first_ordinary; i < model->count(); ++i) {
+    tabs::TabInterface* tab = model->GetTabAtIndex(i);
+    std::pair<int, int> key{INT_MAX, 0};
+    if (std::optional<ActivitySlot> slot = ActivitySlotOf(browser, tab)) {
+      key = {slot->rank, slot->kept ? 0 : 1};
+      any_activity = true;
+    }
+    ordinary.push_back({key, tab->GetHandle()});
+  }
+  if (!any_activity) {
+    return;
+  }
+  std::ranges::stable_sort(ordinary, [](const auto& a, const auto& b) {
+    return a.first < b.first;
+  });
+  int target = first_ordinary;
+  for (const auto& [key, handle] : ordinary) {
+    tabs::TabInterface* tab = handle.Get();
+    if (!tab) {
+      continue;
+    }
+    const int from = model->GetIndexOfTab(tab);
+    if (from != TabStripModel::kNoTab && from != target) {
+      model->MoveWebContentsAt(from, target, /*select_after_move=*/false);
+    }
+    ++target;
   }
 }
 
@@ -904,7 +941,7 @@ class FolderHeaders : public views::View, public TabStripModelObserver {
       return;
     }
     reordering_ = true;
-    NormalizeFolders(model_);
+    NormalizeFolders(browser_, model_);
     reordering_ = false;
     bool has_divider = false;
     bool has_space_header = false;
@@ -918,6 +955,42 @@ class FolderHeaders : public views::View, public TabStripModelObserver {
     }
     if (!has_space_header) {
       container->AddChildView(CreateSpaceHeader(browser_));
+    }
+    // Ramosus: a header per Activity open in the window, the Resume shelf
+    // and the Later row (NEXT_GEN_SPEC 5.1, 6.3).
+    {
+      const std::vector<std::string> open = OpenActivities(browser_);
+      bool has_shelf = false;
+      bool has_later = false;
+      std::set<std::string> present;
+      std::vector<views::View*> stale;
+      for (views::View* child : container->children()) {
+        if (std::optional<std::string> id = ActivityIdOfHeader(child)) {
+          if (std::ranges::find(open, *id) == open.end()) {
+            stale.push_back(child);
+          } else {
+            present.insert(*id);
+          }
+        }
+        has_shelf |= child->GetClassName() == std::string_view("ResumeShelf");
+        has_later |= child->GetClassName() == std::string_view("LaterRow");
+      }
+      for (views::View* child : stale) {
+        container->RemoveChildViewT(child);
+      }
+      for (const std::string& id : open) {
+        if (!present.contains(id)) {
+          container->AddChildView(CreateActivityHeader(browser_, id));
+        }
+      }
+      if (WorkspaceService::IsEnabledFor(browser_->GetProfile())) {
+        if (!has_shelf) {
+          container->AddChildView(CreateResumeShelf(browser_));
+        }
+        if (!has_later) {
+          container->AddChildView(CreateLaterRow(browser_));
+        }
+      }
     }
 
     // Each folder among the list's rows, whether it holds the active tab.
@@ -1000,16 +1073,73 @@ std::vector<FolderRow> GetFolderRows(const views::View* container,
     paths.push_back(id ? FolderPath(*id) : std::vector<std::string>());
   }
   views::View* divider = nullptr;
+  views::View* shelf = nullptr;
+  views::View* later = nullptr;
+  std::map<std::string, views::View*> activity_headers;
   for (views::View* child : container->children()) {
     if (child->GetClassName() == std::string_view("MoriTabListHeader")) {
       divider = child;
+    }
+    if (child->GetClassName() == std::string_view("ResumeShelf")) {
+      shelf = child;
+    }
+    if (child->GetClassName() == std::string_view("LaterRow")) {
+      later = child;
+    }
+    if (std::optional<std::string> id = ActivityIdOfHeader(child)) {
+      activity_headers[*id] = child;
     }
     // The shown Space's name comes first, above its saved tabs.
     if (child->GetClassName() == std::string_view("MoriSpaceHeader")) {
       rows.push_back({child, false, 0});
     }
   }
+  // Ramosus: the window, for its Activities.
+  BrowserWindowInterface* browser = nullptr;
+  if (container->GetWidget()) {
+    if (BrowserView* view = BrowserView::GetBrowserViewForNativeWindow(
+            container->GetWidget()->GetNativeWindow())) {
+      browser = view->browser();
+    }
+  }
+  const std::vector<std::string> open =
+      browser ? OpenActivities(browser) : std::vector<std::string>();
+  // Tabs of each open Activity, in model order.
+  std::map<std::string, std::vector<views::View*>> activity_rows;
+  std::set<const views::View*> in_activity;
+  if (browser && !open.empty()) {
+    for (auto* child : children) {
+      for (const tabs::TabInterface* tab : TabsOfRow(child)) {
+        if (std::optional<ActivitySlot> slot = ActivitySlotOf(browser, tab)) {
+          activity_rows[slot->id].push_back(child);
+          in_activity.insert(child);
+          break;
+        }
+      }
+    }
+  }
+  bool activities_placed = false;
+  auto add_activities = [&] {
+    if (activities_placed) {
+      return;
+    }
+    activities_placed = true;
+    for (const std::string& id : open) {
+      auto header = activity_headers.find(id);
+      if (header == activity_headers.end()) {
+        continue;
+      }
+      rows.push_back({header->second, false, 0});
+      for (views::View* row : activity_rows[id]) {
+        rows.push_back({row, false, 0});
+      }
+    }
+    if (shelf) {
+      rows.push_back({shelf, shelf->GetPreferredSize().height() == 0, 0});
+    }
+  };
   auto add_divider = [&] {
+    add_activities();
     if (divider) {
       rows.push_back({divider, false, 0});
       divider = nullptr;
@@ -1023,6 +1153,9 @@ std::vector<FolderRow> GetFolderRows(const views::View* container,
       }
     } else {
       auto* child = children[*entry.tab];
+      if (in_activity.contains(child)) {
+        continue;  // placed under its Activity's header
+      }
       if (paths[*entry.tab].empty()) {
         add_divider();
       }
@@ -1032,6 +1165,18 @@ std::vector<FolderRow> GetFolderRows(const views::View* container,
     }
   }
   add_divider();
+  if (later) {
+    rows.push_back({later, later->GetPreferredSize().height() == 0, 0});
+  }
+  // Activity rows not reached above (an Activity's tabs with no Today tab
+  // after them are placed by add_divider; any left over keep their place).
+  for (const auto& [id, list] : activity_rows) {
+    if (std::ranges::find(open, id) == open.end()) {
+      for (views::View* row : list) {
+        rows.push_back({row, false, 0});
+      }
+    }
+  }
   return rows;
 }
 
@@ -1048,7 +1193,9 @@ std::vector<views::View*> GetUnplacedFolderHeaders(
   }
   for (views::View* child : container->children()) {
     const std::string_view name = child->GetClassName();
-    if ((name == "MoriTabListHeader" || name == "MoriSpaceHeader") &&
+    if ((name == "MoriTabListHeader" || name == "MoriSpaceHeader" ||
+         name == "ActivityHeader" || name == "ResumeShelf" ||
+         name == "LaterRow") &&
         std::ranges::none_of(rows, [child](const FolderRow& row) {
           return row.view == child;
         })) {
@@ -1224,6 +1371,10 @@ void AddTabToFolder(BrowserWindowInterface* browser,
   SetTabFolderId(tab->GetContents(), folder_id);
   MoveTabAfter(model, model->GetIndexOfTab(tab),
                FolderRange(model, folder_id, tab)->second);
+  NotifyFoldersChanged();
+}
+
+void RefreshSidebarRows() {
   NotifyFoldersChanged();
 }
 

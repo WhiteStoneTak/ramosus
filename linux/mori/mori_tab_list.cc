@@ -48,6 +48,9 @@
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "chrome/browser/ui/views/mori/mori_typography.h"
+#include "chrome/browser/ui/views/mori/mori_page_binding.h"
+#include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/tabs/public/tab_interface.h"
@@ -488,10 +491,11 @@ class NewTabRow : public views::Button {
 BEGIN_METADATA(NewTabRow)
 END_METADATA
 
-int ClearableTabs(TabStripModel* model) {
+int ClearableTabs(BrowserWindowInterface* browser, TabStripModel* model) {
   int count = 0;
   for (int i = model->IndexOfFirstNonPinnedTab(); i < model->count(); ++i) {
-    if (!GetTabFolder(model->GetTabAtIndex(i))) {
+    if (!GetTabFolder(model->GetTabAtIndex(i)) &&
+        !ActivitySlotOf(browser, model->GetTabAtIndex(i))) {
       ++count;
     }
   }
@@ -553,7 +557,8 @@ class MoriTabListHeader : public views::View, public TabStripModelObserver {
     bool only_new_tabs = true;
     for (int i = model_->IndexOfFirstNonPinnedTab(); i < model_->count();
          ++i) {
-      if (GetTabFolder(model_->GetTabAtIndex(i))) {
+      if (GetTabFolder(model_->GetTabAtIndex(i)) ||
+          ActivitySlotOf(browser_, model_->GetTabAtIndex(i))) {
         continue;
       }
       ++clearable;
@@ -568,7 +573,7 @@ class MoriTabListHeader : public views::View, public TabStripModelObserver {
     if (!model_) {
       return;
     }
-    const int count = ClearableTabs(model_);
+    const int count = ClearableTabs(browser_, model_);
     const std::optional<tabs::TabHandle> blank = ArchiveUnpinnedTabs(browser_);
     if (count > 0) {
       // They are in the Library's Archive; Undo brings them straight back
@@ -816,11 +821,14 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
       case kNewSpace:
         PromptNewSpace(browser_);
         break;
+      case kNewActivity:
+        PromptNewActivity(browser_);
+        break;
     }
   }
 
  private:
-  enum { kNewTab = 1, kNewFolder, kNewSpace };
+  enum { kNewTab = 1, kNewFolder, kNewSpace, kNewActivity };
 
   void PlaceLibrary() {
     if (library_ && parent()) {
@@ -838,6 +846,13 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
         kNewFolder, u"New Folder",
         ui::ImageModel::FromVectorIcon(LucideIcon("folder-plus"),
                                        ui::kColorMenuIcon));
+    // Activities (NEXT_GEN_SPEC 6.1), while the workspace is on.
+    if (WorkspaceService::IsEnabledFor(browser_->GetProfile())) {
+      new_menu_model_.AddItemWithIcon(
+          kNewActivity, u"New Activity…",
+          ui::ImageModel::FromVectorIcon(LucideIcon("briefcase"),
+                                         ui::kColorMenuIcon));
+    }
     new_menu_model_.AddItemWithIcon(
         kNewSpace, u"New Space…",
         ui::ImageModel::FromVectorIcon(LucideIcon("layers"),
@@ -896,6 +911,7 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
       tabs::TabInterface* tab = model->GetTabAtIndex(i);
       content::WebContents* contents = tab->GetContents();
       if (i == model->active_index() || tab->IsPinned() || GetTabFolder(tab) ||
+          ActivitySlotOf(browser_, tab) ||
           tab->IsSplit() || !contents || contents->IsCurrentlyAudible() ||
           !contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS() ||
           contents->GetLastActiveTime() > cutoff) {
@@ -933,7 +949,8 @@ END_METADATA
 }  // namespace
 
 int IndexForNewTab(BrowserWindowInterface* browser) {
-  return IndexAfterFolders(browser);
+  // Today starts after the folders and the window's Activities.
+  return IndexAfterActivities(browser);
 }
 
 std::optional<tabs::TabHandle> ArchiveUnpinnedTabs(
@@ -941,7 +958,9 @@ std::optional<tabs::TabHandle> ArchiveUnpinnedTabs(
   TabStripModel* model = browser->GetTabStripModel();
   std::vector<tabs::TabHandle> old_tabs;
   for (int i = model->IndexOfFirstNonPinnedTab(); i < model->count(); ++i) {
-    if (!GetTabFolder(model->GetTabAtIndex(i))) {
+    // Today only: folders and Activities keep their tabs (NEXT_GEN_SPEC 5.4).
+    if (!GetTabFolder(model->GetTabAtIndex(i)) &&
+        !ActivitySlotOf(browser, model->GetTabAtIndex(i))) {
       old_tabs.push_back(model->GetTabAtIndex(i)->GetHandle());
     }
   }
@@ -952,7 +971,8 @@ std::optional<tabs::TabHandle> ArchiveUnpinnedTabs(
   NavigateParams params(browser, GURL(chrome::kChromeUINewTabURL),
                         ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
   params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
-  params.tabstrip_index = model->IndexOfFirstNonPinnedTab();
+  // In Today, never inside a folder or an Activity.
+  params.tabstrip_index = IndexForNewTab(browser);
   Navigate(&params);
   std::optional<tabs::TabHandle> blank;
   if (content::WebContents* contents =
@@ -1004,6 +1024,8 @@ std::unique_ptr<views::View> CreateSidebarBar(BrowserWindowInterface* browser) {
   // Every normal window builds this bar, so a profile's first window starts
   // its sync (if set up).
   StartSync(browser->GetProfile());
+  // The next-gen workspace follows this window's tabs (if it is on).
+  AttachWorkspaceWindow(browser);
   return std::make_unique<SidebarBar>(browser);
 }
 

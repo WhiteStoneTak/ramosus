@@ -40,6 +40,11 @@ void SetLinksOpenInLittle(Profile* profile, bool little);
 int ArchiveAfterHours(Profile* profile);
 void SetArchiveAfterHours(Profile* profile, int hours);
 
+// Settings -> Tabs -> "Sort Today by" (NEXT_GEN_SPEC 5.2): recently used
+// (Move-to-Front, the default) or newest first.
+bool SortTodayByRecentUse(Profile* profile);
+void SetSortTodayByRecentUse(Profile* profile, bool by_use);
+
 // Runs `closure` once these settings of `profile` are read.
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure);
 // Runs `changed` whenever one of them changes (for Mori Sync).

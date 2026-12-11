@@ -1,0 +1,122 @@
+// Copyright 2026 The Ramosus Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_WORKSPACE_STORE_H_
+#define CHROME_BROWSER_UI_VIEWS_MORI_MORI_WORKSPACE_STORE_H_
+
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "base/files/file_path.h"
+#include "chrome/browser/ui/views/mori/mori_workspace_core.h"
+
+namespace sql {
+class Database;
+class MetaTable;
+class Statement;
+}  // namespace sql
+
+namespace mori::workspace {
+
+// Lowercase hex SHA-256: the key of content-addressed blobs.
+std::string Sha256Hex(std::string_view data);
+
+// One transaction's worth of changes (NEXT_GEN_SPEC 4.5): rows to upsert,
+// ids to delete, blobs and checkpoints. Built on the UI thread from
+// ApplyResult::changes and the model, written on the store's sequence.
+struct WriteBatch {
+  std::vector<Space> spaces;
+  std::vector<Activity> activities;
+  std::vector<Path> paths;
+  std::vector<Page> pages;
+  std::vector<std::pair<std::pair<std::string, std::string>, Scene>> scenes;
+  std::set<std::string> deleted_spaces, deleted_activities, deleted_paths,
+      deleted_pages;
+  std::set<std::pair<std::string, std::string>> deleted_scenes;
+  // Content-addressed: (sha256 hex, bytes). Existing hashes are skipped.
+  std::vector<std::pair<std::string, std::string>> blobs;
+  struct NewCheckpoint {
+    CheckpointMeta meta;
+    std::string space_id;
+    std::string label;
+    std::string body;  // JSON (CheckpointBody); stored as a blob.
+    std::vector<std::string> refs;  // navigation blob hashes it needs
+  };
+  std::vector<NewCheckpoint> checkpoints;
+  std::vector<std::string> deleted_checkpoints;
+  std::map<std::string, std::string> meta;  // meta table key/values
+
+  bool empty() const;
+};
+
+struct CheckpointRow {
+  CheckpointMeta meta;
+  std::string space_id;
+  std::string label;
+  std::string body_hash;
+};
+
+// The workspace database, `<profile>/Ramosus Workspace.db` (schema v1,
+// NEXT_GEN_SPEC 4.2). Synchronous and single-sequence: the service wraps it
+// in a base::SequenceBound on a MayBlock sequence.
+class WorkspaceStore {
+ public:
+  static constexpr int kVersion = 1;
+  static constexpr int kCompatibleVersion = 1;
+  static constexpr char kFileName[] = "Ramosus Workspace.db";
+
+  enum class OpenResult { kOk, kRecovered, kFailed };
+
+  WorkspaceStore();
+  WorkspaceStore(const WorkspaceStore&) = delete;
+  WorkspaceStore& operator=(const WorkspaceStore&) = delete;
+  ~WorkspaceStore();
+
+  // Opens (creating) the database. A file that cannot be read is kept as
+  // `<name>.corrupt-<time>` and a fresh one is started (kRecovered).
+  OpenResult Open(const base::FilePath& path);
+  bool OpenInMemory();
+  bool is_open() const;
+
+  // Every row except blob bodies.
+  std::optional<Model> Load();
+  std::optional<std::string> GetMeta(const std::string& key);
+
+  // All of `batch` or nothing.
+  bool Write(const WriteBatch& batch);
+
+  std::optional<std::string> GetBlob(const std::string& hash);
+  std::vector<CheckpointRow> ListCheckpoints(const std::string& space_id);
+
+  // Daily cleanup: archived pages older than `archive_cutoff` (unless 0),
+  // the given checkpoints, then blobs nothing references. Returns rows
+  // removed.
+  int CollectGarbage(int64_t archive_cutoff,
+                     const std::vector<std::string>& drop_checkpoints);
+
+  // Writes a consistent copy (VACUUM INTO) to `path`, replacing it.
+  bool Backup(const base::FilePath& path);
+
+  // For tests: the number of rows in `table`.
+  int CountRowsForTesting(const std::string& table);
+  bool ExecuteForTesting(const std::string& sql);
+
+ private:
+  bool InitSchema();
+  void OnError(int error, sql::Statement* statement);
+
+  std::unique_ptr<sql::Database> db_;
+  std::unique_ptr<sql::MetaTable> meta_;
+  bool catastrophic_ = false;
+};
+
+}  // namespace mori::workspace
+
+#endif  // CHROME_BROWSER_UI_VIEWS_MORI_MORI_WORKSPACE_STORE_H_

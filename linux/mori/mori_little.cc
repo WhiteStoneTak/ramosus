@@ -107,6 +107,12 @@ class Settings {
     Save();
   }
 
+  bool sort_today_by_use() const { return sort_today_by_use_; }
+  void set_sort_today_by_use(bool by_use) {
+    sort_today_by_use_ = by_use;
+    Save();
+  }
+
   bool spaces_ungrouped() const { return spaces_ungrouped_; }
   void set_spaces_ungrouped() {
     spaces_ungrouped_ = true;
@@ -138,6 +144,9 @@ class Settings {
               value->GetDict().FindInt("archive_after_hours")) {
         archive_after_hours_ = std::max(0, *hours);
       }
+      if (const std::string* sort = value->GetDict().FindString("sort_today")) {
+        sort_today_by_use_ = *sort != "newest";
+      }
     }
     loaded_ = true;
     std::vector<base::OnceClosure> closures;
@@ -153,13 +162,16 @@ class Settings {
             .Set("external_links",
                  links_in_little_ ? "little_window" : "current_space")
             .Set("archive_after_hours", archive_after_hours_)
-            .Set("spaces_ungrouped", spaces_ungrouped_)));
+            .Set("spaces_ungrouped", spaces_ungrouped_)
+            .Set("sort_today", sort_today_by_use_ ? "recent_use" : "newest")));
     observers_.Notify();
   }
 
   // Mori's defaults.
   bool links_in_little_ = true;
   int archive_after_hours_ = 24;
+  // Today ordered by last use (NEXT_GEN_SPEC 5.2) or newest first.
+  bool sort_today_by_use_ = true;
   // Mori's spaces were tab groups; their tabs came out of them.
   bool spaces_ungrouped_ = false;
   bool loaded_ = false;
@@ -485,6 +497,14 @@ int ArchiveAfterHours(Profile* profile) {
 
 void SetArchiveAfterHours(Profile* profile, int hours) {
   Settings::For(profile)->set_archive_after_hours(hours);
+}
+
+bool SortTodayByRecentUse(Profile* profile) {
+  return Settings::For(profile)->sort_today_by_use();
+}
+
+void SetSortTodayByRecentUse(Profile* profile, bool by_use) {
+  Settings::For(profile)->set_sort_today_by_use(by_use);
 }
 
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure) {

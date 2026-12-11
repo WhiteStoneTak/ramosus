@@ -61,6 +61,12 @@ void SwitchSpaceBy(BrowserWindowInterface* browser, int delta);
 
 // Ask for a name in a dialog, then make or rename. Cancel changes nothing.
 void PromptNewSpace(BrowserWindowInterface* browser);
+// The Spaces' name dialog, for other names (Activities).
+void PromptForName(BrowserWindowInterface* browser,
+                   std::u16string title,
+                   std::u16string accept_label,
+                   std::u16string initial,
+                   base::OnceCallback<void(std::u16string)> accepted);
 void PromptRenameSpace(BrowserWindowInterface* browser, const std::string& id);
 // Asks first; deleting closes the Space's tabs but can be undone while the
 // browser runs (UndoDeleteSpace). The last Space cannot be deleted.
@@ -113,6 +119,8 @@ void SetSpaceLight(BrowserWindowInterface* browser,
 
 // The shown Space's light as a theme gradient, if it has its own.
 std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(Profile* profile);
+// The id of the Space the profile's windows show; empty until loaded.
+std::string ShownSpaceId(Profile* profile);
 
 // The glass popover that edits a Space: its name, its Lucide icon and its
 // light. Changes apply as they are made; Esc or a click away closes it.

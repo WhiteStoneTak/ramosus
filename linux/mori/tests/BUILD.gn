@@ -7,6 +7,8 @@ group("all") {
     ":mori_import_tests",
     ":mori_passkey_tests",
     ":mori_spaces_tests",
+    ":mori_workspace_tests",
+    ":mori_workspace_store_tests",
     ":mori_sync_tests",
   ]
 }
@@ -46,6 +48,29 @@ executable("mori_spaces_tests") {
   sources = [ "mori_spaces_test.cc" ]
   deps = [
     "//base",
+    "//url",
+  ]
+}
+
+executable("mori_workspace_tests") {
+  testonly = true
+  sources = [ "mori_workspace_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("mori_workspace_store_tests") {
+  testonly = true
+  sources = [
+    "../mori_workspace_store.cc",
+    "mori_workspace_store_test.cc",
+  ]
+  deps = [
+    "//base",
+    "//crypto",
+    "//sql",
     "//url",
   ]
 }

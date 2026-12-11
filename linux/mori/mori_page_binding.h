@@ -1,0 +1,90 @@
+// Copyright 2026 The Ramosus Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_PAGE_BINDING_H_
+#define CHROME_BROWSER_UI_VIEWS_MORI_MORI_PAGE_BINDING_H_
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "chrome/browser/ui/views/mori/mori_workspace_core.h"
+
+class BrowserWindowInterface;
+class Profile;
+
+namespace content {
+class WebContents;
+}
+
+namespace tabs {
+class TabInterface;
+}
+
+// Tabs and pages (docs/ramosus/NEXT_GEN_SPEC.md 3.4, 3.5, 4.5): every tab of
+// a regular window is bound to a page with a durable id, kept in the
+// session as `ramosus_page`. A per-window tracker gives new tabs their place,
+// keeps URL, title and container current, and records closed tabs in the
+// Archive (or Later) with their navigation list.
+namespace mori {
+
+// The page a tab is bound to, if any.
+std::optional<std::string> PageIdOf(const content::WebContents* contents);
+void SetPageId(content::WebContents* contents, const std::string& page_id);
+
+// The tab bound to `page_id` in any window of `profile`.
+tabs::TabInterface* TabForPage(Profile* profile, const std::string& page_id);
+
+// Starts tracking `browser`'s tabs (called from CreateSidebarBar). Does
+// nothing while the workspace is off.
+void AttachWorkspaceWindow(BrowserWindowInterface* browser);
+
+// The Space a window shows (the existing Spaces' active id until
+// per-window Spaces land).
+std::string WorkspaceSpaceOf(BrowserWindowInterface* browser);
+
+// While alive, tabs that close in `browser` are not archived: their pages
+// stay where they are, marked not live (Space switches).
+class ScopedKeepPagesOnClose {
+ public:
+  explicit ScopedKeepPagesOnClose(BrowserWindowInterface* browser);
+  ScopedKeepPagesOnClose(const ScopedKeepPagesOnClose&) = delete;
+  ScopedKeepPagesOnClose& operator=(const ScopedKeepPagesOnClose&) = delete;
+  ~ScopedKeepPagesOnClose();
+
+ private:
+  BrowserWindowInterface* browser_;
+};
+
+// The next tab inserted into `browser` becomes a Loose page of `activity_id`
+// (New Tab in Activity).
+void PlaceNextNewTabInActivity(BrowserWindowInterface* browser,
+                               const std::string& activity_id);
+
+// Later (5.3): saves the given tabs' navigations, closes them and files
+// their pages under Later. Returns how many went. Shows the toast.
+int SaveTabsForLater(BrowserWindowInterface* browser,
+                     const std::vector<tabs::TabInterface*>& tabs);
+// The selected tabs of `browser`.
+int SaveSelectionForLater(BrowserWindowInterface* browser);
+
+// Opens a saved page (Later, Archive, an Activity's Saved list) as a tab at
+// the top of Today, with its navigation list, and moves the page to Recent.
+void OpenSavedPage(BrowserWindowInterface* browser,
+                   const std::string& page_id,
+                   bool foreground);
+
+// Pages of `container` in the window's Space, newest first (Later by when
+// they were saved, Archive by when they were archived).
+std::vector<workspace::Page> PagesIn(BrowserWindowInterface* browser,
+                                     workspace::Container container);
+
+// Removes a page from Later or Archive for good (Archive) / to the Archive
+// (Later), with Undo.
+void RemoveSavedPage(BrowserWindowInterface* browser,
+                     const std::string& page_id);
+
+}  // namespace mori
+
+#endif  // CHROME_BROWSER_UI_VIEWS_MORI_MORI_PAGE_BINDING_H_

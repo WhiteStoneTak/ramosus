@@ -1,0 +1,190 @@
+// Copyright 2026 The Ramosus Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_WORKSPACE_H_
+#define CHROME_BROWSER_UI_VIEWS_MORI_MORI_WORKSPACE_H_
+
+#include <deque>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "base/callback_list.h"
+#include "base/feature_list.h"
+#include "base/files/file_path.h"
+#include "base/functional/callback.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/scoped_observation.h"
+#include "base/threading/sequence_bound.h"
+#include "base/timer/timer.h"
+#include "chrome/browser/profiles/profile_observer.h"
+#include "chrome/browser/ui/views/mori/mori_workspace_core.h"
+#include "chrome/browser/ui/views/mori/mori_workspace_store.h"
+#include "components/history/core/browser/history_service_observer.h"
+#include "components/sessions/core/serialized_navigation_entry.h"
+
+class BrowserWindowInterface;
+class Profile;
+
+namespace content {
+class WebContents;
+}
+
+namespace history {
+class HistoryService;
+}
+
+namespace mori {
+
+using workspace::WorkspaceStore;
+
+// The next-gen workspace (docs/ramosus/NEXT_GEN_SPEC.md). Off by default
+// until its acceptance rows pass (D-08); every part checks this.
+BASE_DECLARE_FEATURE(kRamosusWorkspace);
+// Recent (Today) and Loose sections ordered by last use (5.2).
+BASE_DECLARE_FEATURE(kRamosusMoveToFront);
+
+// A saved navigation list (4.3): entries without page state or POST data,
+// and the selected one.
+struct NavigationList {
+  std::vector<sessions::SerializedNavigationEntry> entries;
+  int selected = 0;
+};
+
+// The workspace of one regular profile: the model, its database, Undo and
+// checkpoints (NEXT_GEN_SPEC 4, 13.3). UI thread only. Structure changes go
+// through Apply() alone (NG-WS-03).
+class WorkspaceService : public ProfileObserver,
+                         public history::HistoryServiceObserver {
+ public:
+  // Checkpoint reasons (8.1).
+  enum Reason : int {
+    kReasonPeriodic = 0,
+    kReasonClear = 1,
+    kReasonPause = 2,
+    kReasonDelete = 3,
+    kReasonSpaceSwitch = 4,
+    kReasonArchive = 5,
+    kReasonBeforeRewind = 6,
+    kReasonManual = 7,
+    kReasonQuit = 8,
+  };
+
+  // Null for incognito and guest profiles and while the feature is off
+  // (NG-WS-02).
+  static WorkspaceService* For(Profile* profile);
+  static bool IsEnabledFor(Profile* profile);
+
+  explicit WorkspaceService(Profile* profile);
+  WorkspaceService(const WorkspaceService&) = delete;
+  WorkspaceService& operator=(const WorkspaceService&) = delete;
+  ~WorkspaceService() override;
+
+  Profile* profile() const { return profile_; }
+  bool loaded() const { return loaded_; }
+  const workspace::Model& model() const { return model_; }
+
+  // Runs `callback` once loaded (now, if it is).
+  void WhenLoaded(base::OnceClosure callback);
+  base::CallbackListSubscription AddChangedCallback(
+      base::RepeatingCallback<void(const workspace::ChangeSet&)> callback);
+
+  // The only way to change structure. A destructive op takes a checkpoint of
+  // its Space first. `undo_key` (a window) gets the inverse on its stack.
+  workspace::ApplyResult Apply(const workspace::Op& op,
+                               const void* undo_key = nullptr,
+                               std::string undo_label = std::string());
+  // Several ops as one Undo step.
+  bool ApplyAll(const std::vector<workspace::Op>& ops,
+                const void* undo_key,
+                std::string undo_label);
+  bool CanUndo(const void* undo_key) const;
+  std::string UndoLabel(const void* undo_key) const;
+  bool Undo(const void* undo_key);
+  void ForgetUndo(const void* undo_key);
+
+  // Pages created outside Apply (a new tab bound to a new page, title and
+  // URL updates, last_active): not Undo-able, written in the next batch.
+  void PutPage(const workspace::Page& page);
+  void PutSpace(const workspace::Space& space);
+  // Removes pages created only to track a tab (closing at quit, ...).
+  void DropPage(const std::string& page_id);
+
+  // Navigation lists (4.3). Saving serializes now and queues the blob.
+  std::string SaveNavigation(content::WebContents* contents);
+  std::string SaveNavigation(const NavigationList& navigation);
+  static NavigationList SingleEntry(const std::string& url,
+                                     const std::u16string& title);
+  void LoadNavigation(const std::string& hash,
+                      base::OnceCallback<void(std::optional<NavigationList>)>
+                          done);
+
+  // Checkpoints (8). `label` is shown in Rewind.
+  void Checkpoint(const std::string& space_id, int reason, std::string label);
+  void ListCheckpoints(
+      const std::string& space_id,
+      base::OnceCallback<void(std::vector<workspace::CheckpointRow>)> done);
+  void LoadCheckpointBody(const std::string& body_hash,
+                          base::OnceCallback<void(std::optional<std::string>)>
+                              done);
+
+  // Writes everything pending now (pause, Clear, quit).
+  void FlushNow();
+
+  // ProfileObserver:
+  void OnProfileWillBeDestroyed(Profile* profile) override;
+  // history::HistoryServiceObserver:
+  void OnHistoryDeletions(history::HistoryService* history_service,
+                          const history::DeletionInfo& deletion_info) override;
+
+  // For tests and the store's daily cleanup.
+  static constexpr base::TimeDelta kFlushDelay = base::Milliseconds(200);
+
+ private:
+  struct UndoStep {
+    std::vector<workspace::Op> inverse;  // applied in order
+    std::string label;
+  };
+
+  void OnOpened(WorkspaceStore::OpenResult result,
+                std::optional<workspace::Model> model);
+  void Notify(const workspace::ChangeSet& changes);
+  void Renumber(const workspace::internal::GroupKey& group,
+                workspace::ChangeSet* changes);
+  void Stage(const workspace::ChangeSet& changes);
+  void ScheduleFlush(bool now);
+  void Flush();
+  void DailyCleanup();
+  std::optional<std::string> SpaceOf(const workspace::Op& op) const;
+
+  raw_ptr<Profile> profile_;
+  base::FilePath path_;
+  base::SequenceBound<WorkspaceStore> store_;
+  bool loaded_ = false;
+  workspace::Model model_;
+  std::vector<base::OnceClosure> when_loaded_;
+  base::RepeatingCallbackList<void(const workspace::ChangeSet&)> callbacks_;
+  std::map<const void*, std::deque<UndoStep>> undo_;
+
+  workspace::WriteBatch pending_;
+  // Blobs not yet written, so a load right after a save finds them.
+  std::map<std::string, std::string> unwritten_blobs_;
+  base::OneShotTimer flush_timer_;
+  base::RepeatingTimer cleanup_timer_;
+  base::RepeatingTimer periodic_checkpoint_timer_;
+
+  base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
+  base::ScopedObservation<history::HistoryService,
+                          history::HistoryServiceObserver>
+      history_observation_{this};
+  base::WeakPtrFactory<WorkspaceService> weak_factory_{this};
+};
+
+}  // namespace mori
+
+#endif  // CHROME_BROWSER_UI_VIEWS_MORI_MORI_WORKSPACE_H_

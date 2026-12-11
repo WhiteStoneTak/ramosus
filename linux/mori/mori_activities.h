@@ -1,0 +1,110 @@
+// Copyright 2026 The Ramosus Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_ACTIVITIES_H_
+#define CHROME_BROWSER_UI_VIEWS_MORI_MORI_ACTIVITIES_H_
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "base/callback_list.h"
+#include "base/functional/callback.h"
+#include "chrome/browser/ui/views/mori/mori_workspace_core.h"
+
+class BrowserWindowInterface;
+
+namespace tabs {
+class TabInterface;
+}
+
+namespace views {
+class View;
+}
+
+// Activities v1 (docs/ramosus/NEXT_GEN_SPEC.md 6): work units inside a Space
+// that keep their pages (Kept and Loose), pause into the Resume shelf and
+// come back with their split. A window shows the Activities open in it
+// between the Space's folders and Today.
+namespace mori {
+
+// The Activities open in `browser`, in sidebar order.
+std::vector<std::string> OpenActivities(BrowserWindowInterface* browser);
+// Runs `callback` when a window's open Activities or any Activity changes.
+base::CallbackListSubscription AddActivitiesChangedCallback(
+    base::RepeatingClosure callback);
+// Session data for the window (ramosus_activities) and its restore.
+std::string EncodeOpenActivities(BrowserWindowInterface* browser);
+void RestoreOpenActivities(BrowserWindowInterface* browser,
+                           const std::string& encoded);
+
+// Where a tab sits among the window's Activities: the Activity's rank in
+// the window and whether the tab is Kept. Nullopt for tabs outside them.
+struct ActivitySlot {
+  int rank = 0;
+  bool kept = false;
+  std::string id;
+};
+std::optional<ActivitySlot> ActivitySlotOf(BrowserWindowInterface* browser,
+                                           const tabs::TabInterface* tab);
+
+// A tab of `activity_id` is in `browser`: the Activity is open there.
+void NoteActivityOpenIn(BrowserWindowInterface* browser,
+                        const std::string& activity_id);
+
+// Index where Today starts: after favorites, folders and Activities.
+int IndexAfterActivities(BrowserWindowInterface* browser);
+
+// NG-ACT-01: a new Activity in the window's Space, opened here. With tabs,
+// they move into it as Kept; without, a blank tab opens in it. Asks for a
+// name first.
+void PromptNewActivity(BrowserWindowInterface* browser,
+                       std::vector<tabs::TabInterface*> tabs = {});
+void MoveTabsToActivity(BrowserWindowInterface* browser,
+                        const std::vector<tabs::TabInterface*>& tabs,
+                        const std::string& activity_id,
+                        bool kept);
+void SetTabKept(BrowserWindowInterface* browser,
+                tabs::TabInterface* tab,
+                bool kept);
+// Opens a blank tab as a Loose page of the Activity.
+void NewTabInActivity(BrowserWindowInterface* browser,
+                      const std::string& activity_id);
+
+// NG-ACT-04/05.
+void PauseActivity(BrowserWindowInterface* browser,
+                   const std::string& activity_id);
+void ResumeActivity(BrowserWindowInterface* browser,
+                    const std::string& activity_id);
+void MarkActivityDone(BrowserWindowInterface* browser,
+                      const std::string& activity_id);
+void PromptRenameActivity(BrowserWindowInterface* browser,
+                          const std::string& activity_id);
+void PromptDeleteActivity(BrowserWindowInterface* browser,
+                          const std::string& activity_id);
+void ToggleActivityCollapsed(BrowserWindowInterface* browser,
+                             const std::string& activity_id);
+
+// Paused Activities of the window's Space, most recently paused first.
+std::vector<workspace::Activity> PausedActivities(
+    BrowserWindowInterface* browser);
+// All Activities of the window's Space (for the Library), newest work first.
+std::vector<workspace::Activity> SpaceActivities(
+    BrowserWindowInterface* browser,
+    bool done);
+
+// The sidebar's views (NEXT_GEN_SPEC 6.3), placed by GetFolderRows.
+std::unique_ptr<views::View> CreateActivityHeader(
+    BrowserWindowInterface* browser,
+    const std::string& activity_id);
+std::optional<std::string> ActivityIdOfHeader(const views::View* view);
+// The Resume shelf: up to three paused Activities.
+std::unique_ptr<views::View> CreateResumeShelf(BrowserWindowInterface* browser);
+// "Later · N", shown while Later holds pages.
+std::unique_ptr<views::View> CreateLaterRow(BrowserWindowInterface* browser);
+
+}  // namespace mori
+
+#endif  // CHROME_BROWSER_UI_VIEWS_MORI_MORI_ACTIVITIES_H_

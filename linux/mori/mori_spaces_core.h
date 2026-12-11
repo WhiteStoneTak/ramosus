@@ -38,6 +38,9 @@ struct SavedTab {
   std::string folder;
   // The user's own name for the tab (Rename Tab); empty for none.
   std::string custom_name;
+  // The workspace page the tab was bound to (NEXT_GEN_SPEC 3.2); empty
+  // before the workspace or while it is off. Older builds ignore it.
+  std::string page_id;
 
   bool operator==(const SavedTab&) const = default;
 };
@@ -277,6 +280,9 @@ inline base::DictValue ToValue(const Store& store) {
       if (!tab.custom_name.empty()) {
         entry.Set("name", tab.custom_name);
       }
+      if (!tab.page_id.empty()) {
+        entry.Set("page", tab.page_id);
+      }
       tabs.Append(std::move(entry));
     }
     base::DictValue dict;
@@ -356,6 +362,9 @@ inline std::optional<Store> FromValue(const base::Value& value) {
         }
         if (const std::string* custom = tab->FindString("name")) {
           saved.custom_name = *custom;
+        }
+        if (const std::string* page = tab->FindString("page")) {
+          saved.page_id = *page;
         }
         space.tabs.push_back(std::move(saved));
       }

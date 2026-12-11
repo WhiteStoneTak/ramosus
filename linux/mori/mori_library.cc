@@ -1,17 +1,22 @@
 #include "chrome/browser/ui/views/mori/mori_library.h"
 
 #include <algorithm>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "base/byte_size.h"
 #include "base/functional/bind.h"
 #include "base/i18n/case_conversion.h"
+#include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/cancelable_task_tracker.h"
@@ -32,12 +37,14 @@
 #include "chrome/browser/ui/views/mori/mori_film.h"
 #include "chrome/browser/ui/views/mori/mori_glass.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
+#include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "chrome/browser/ui/views/mori/mori_typography.h"
+#include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/bookmarks/browser/bookmark_node.h"
 #include "components/bookmarks/browser/bookmark_utils.h"
@@ -95,7 +102,15 @@ constexpr base::TimeDelta kSlide = base::Milliseconds(200);
 // Mori's destructive colour.
 constexpr SkColor kDestructive = SkColorSetRGB(0xE5, 0x48, 0x4D);
 
-enum class Section { kSpaces, kDownloads, kHistory, kBookmarks, kArchive };
+// kLater is listed only while the workspace is on (NEXT_GEN_SPEC 5.3).
+enum class Section {
+  kSpaces,
+  kDownloads,
+  kHistory,
+  kBookmarks,
+  kLater,
+  kArchive
+};
 
 struct SectionInfo {
   Section section;
@@ -114,6 +129,8 @@ constexpr SectionInfo kSections[] = {
      u"No history yet"},
     {Section::kBookmarks, u"Bookmarks", "bookmark", u"Search bookmarks",
      u"No bookmarks yet"},
+    {Section::kLater, u"Later", "clock", u"Search Later",
+     u"Pages you save for later come here"},
     {Section::kArchive, u"Archive", "archive", u"Search the archive",
      u"Closed and cleared tabs come here"},
 };
@@ -185,6 +202,10 @@ struct Entry {
   base::RepeatingClosure trailing;  // Remove, or show in Finder.
   std::string trailing_icon;
   std::u16string trailing_name;
+  // A heading row instead of a page ("Today"), with an optional button.
+  std::u16string heading;
+  std::u16string action;
+  base::RepeatingClosure action_run;
 };
 
 // The small button at a row's end, shown while the row is hovered.
@@ -369,6 +390,78 @@ class LibraryRow : public views::Button {
 BEGIN_METADATA(LibraryRow)
 END_METADATA
 
+// The small text button at a heading's end ("Archive All").
+class ActionLink : public views::Button {
+  METADATA_HEADER(ActionLink, views::Button)
+
+ public:
+  ActionLink(PressedCallback callback, std::u16string text)
+      : views::Button(std::move(callback)), text_(std::move(text)) {
+    GetViewAccessibility().SetName(text_);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 6);
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(
+        gfx::GetStringWidth(text_, UiCaptionFont(gfx::Font::Weight::MEDIUM)) +
+            12,
+        22);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const bool lit = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    canvas->DrawStringRectWithFlags(
+        text_, UiCaptionFont(gfx::Font::Weight::MEDIUM),
+        Foreground(this, lit ? 0xF0 : 0xA0), GetLocalBounds(),
+        gfx::Canvas::TEXT_ALIGN_CENTER | gfx::Canvas::NO_SUBPIXEL_RENDERING);
+  }
+
+  void StateChanged(ButtonState) override { SchedulePaint(); }
+
+ private:
+  std::u16string text_;
+};
+
+BEGIN_METADATA(ActionLink)
+END_METADATA
+
+// A day's heading in Later and the Archive.
+class HeadingRow : public views::View {
+  METADATA_HEADER(HeadingRow, views::View)
+
+ public:
+  HeadingRow(std::u16string text,
+             std::u16string action,
+             base::RepeatingClosure run) {
+    auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal,
+        gfx::Insets::TLBR(8, 10, 2, 4), 6));
+    layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    label_ = AddChildView(std::make_unique<views::Label>(std::move(text)));
+    label_->SetFontList(UiCaptionFont(gfx::Font::Weight::MEDIUM));
+    label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    layout->SetFlexForView(label_, 1);
+    if (!action.empty()) {
+      AddChildView(std::make_unique<ActionLink>(std::move(run),
+                                                std::move(action)));
+    }
+  }
+
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    label_->SetEnabledColor(Muted(this));
+  }
+
+ private:
+  raw_ptr<views::Label> label_ = nullptr;
+};
+
+BEGIN_METADATA(HeadingRow)
+END_METADATA
+
 // A section's icon in the row under the title; the open one is a lens.
 class SectionButton : public views::Button {
   METADATA_HEADER(SectionButton, views::Button)
@@ -535,6 +628,31 @@ class SearchField : public views::Textfield {
 BEGIN_METADATA(SearchField)
 END_METADATA
 
+class LibraryPanel;
+
+// Each window's Library, and the section ShowLibrarySection wants it to open
+// at (the panel is made lazily, by the sidebar's toggle).
+std::map<BrowserWindowInterface*, LibraryPanel*>& Panels() {
+  static base::NoDestructor<std::map<BrowserWindowInterface*, LibraryPanel*>>
+      panels;
+  return *panels;
+}
+std::map<BrowserWindowInterface*, Section>& PendingSections() {
+  static base::NoDestructor<std::map<BrowserWindowInterface*, Section>> pending;
+  return *pending;
+}
+
+// The workspace, once it has loaded; null (the Library as before) otherwise.
+WorkspaceService* LoadedWorkspace(Profile* profile) {
+  WorkspaceService* service = WorkspaceService::For(profile);
+  return service && service->loaded() ? service : nullptr;
+}
+
+base::Time PageTime(int64_t microseconds) {
+  return base::Time::FromDeltaSinceWindowsEpoch(
+      base::Microseconds(microseconds));
+}
+
 class LibraryPanel : public views::View,
                      public views::TextfieldController,
                      public ui::ImplicitAnimationObserver {
@@ -596,10 +714,36 @@ class LibraryPanel : public views::View,
                             base::Unretained(this)),
         u"Clear browsing history"));
     SetVisible(false);
+
+    Panels()[browser_] = this;
+    if (WorkspaceService* workspace = WorkspaceService::For(profile())) {
+      workspace_subscription_ = workspace->AddChangedCallback(
+          base::BindRepeating(&LibraryPanel::OnWorkspaceChanged,
+                              base::Unretained(this)));
+    }
+    UpdateSectionButtons();
   }
+
+  ~LibraryPanel() override {
+    auto it = Panels().find(browser_);
+    if (it != Panels().end() && it->second == this) {
+      Panels().erase(it);
+    }
+  }
+
+  bool is_open() const { return open_; }
+
+  // Shows `section` in the open Library.
+  void Reveal(Section section) { Show(section); }
 
   // Shows the Library, sliding up into place.
   void Open() {
+    open_ = true;
+    if (auto it = PendingSections().find(browser_);
+        it != PendingSections().end()) {
+      section_ = it->second;
+      PendingSections().erase(it);
+    }
     search_->SetText(u"");
     Show(section_);
     SetVisible(true);
@@ -622,6 +766,7 @@ class LibraryPanel : public views::View,
   }
 
   void Close() {
+    open_ = false;
     if (!GetVisible()) {
       return;
     }
@@ -677,10 +822,13 @@ class LibraryPanel : public views::View,
       close_.Run();
       return true;
     }
-    if (event.key_code() == ui::VKEY_RETURN && !entries_.empty() &&
-        entries_.front().open) {
-      entries_.front().open.Run();
-      return true;
+    if (event.key_code() == ui::VKEY_RETURN) {
+      for (const Entry& entry : entries_) {
+        if (entry.open) {
+          entry.open.Run();
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -688,7 +836,36 @@ class LibraryPanel : public views::View,
  private:
   Profile* profile() { return browser_->GetProfile(); }
 
+  // Later is there only while the workspace is.
+  void UpdateSectionButtons() {
+    section_buttons_[static_cast<size_t>(Section::kLater)]->SetVisible(
+        LoadedWorkspace(profile()) != nullptr);
+  }
+
+  void OnWorkspaceChanged(const workspace::ChangeSet& changes) {
+    UpdateSectionButtons();
+    if (!open_ || changes.pages.empty() ||
+        (section_ != Section::kLater && section_ != Section::kArchive)) {
+      return;
+    }
+    // Tabs retitle all the time; only a change to this list redraws it.
+    std::vector<std::string> now;
+    for (const workspace::Page& page : PagesIn(
+             browser_, section_ == Section::kLater
+                           ? workspace::Container::kLater
+                           : workspace::Container::kArchive)) {
+      now.push_back(page.id);
+    }
+    if (now != shown_page_ids_) {
+      PostReload();
+    }
+  }
+
   void Show(Section section) {
+    UpdateSectionButtons();
+    if (section == Section::kLater && !LoadedWorkspace(profile())) {
+      section = Section::kHistory;
+    }
     section_ = section;
     for (size_t i = 0; i < section_buttons_.size(); ++i) {
       section_buttons_[i]->SetSelected(i == static_cast<size_t>(section));
@@ -730,8 +907,15 @@ class LibraryPanel : public views::View,
       case Section::kBookmarks:
         Populate(Bookmarks(query));
         return;
+      case Section::kLater:
+        Populate(SavedPages(workspace::Container::kLater, query));
+        return;
       case Section::kArchive:
-        Populate(Archive(query));
+        // The workspace's Archive when it is on, Chromium's closed tabs
+        // otherwise.
+        Populate(LoadedWorkspace(profile())
+                     ? SavedPages(workspace::Container::kArchive, query)
+                     : Archive(query));
         return;
     }
   }
@@ -909,6 +1093,85 @@ class LibraryPanel : public views::View,
     return entries;
   }
 
+  // Later and the workspace's Archive (5.3, 5.4): pages grouped by the day
+  // they were saved or archived, newest first.
+  std::vector<Entry> SavedPages(workspace::Container container,
+                                const std::u16string& query) {
+    const bool later = container == workspace::Container::kLater;
+    shown_page_ids_.clear();
+    const base::Time now = base::Time::Now();
+    const base::Time today = now.LocalMidnight();
+    const base::Time yesterday = (today - base::Hours(12)).LocalMidnight();
+    const base::Time week =
+        (today - base::Days(6) - base::Hours(12)).LocalMidnight();
+    const base::Time month = now - base::Days(30);
+
+    enum Bucket { kToday, kYesterday, kThisWeek, kEarlier, kOlder, kBuckets };
+    static constexpr const char16_t* kNames[kBuckets] = {
+        u"Today", u"Yesterday", u"This Week", u"Earlier", u"Older than 30 days"};
+    std::vector<Entry> groups[kBuckets];
+    std::vector<std::string> older_ids;
+    int shown = 0;
+    for (const workspace::Page& page : PagesIn(browser_, container)) {
+      shown_page_ids_.push_back(page.id);
+      const GURL url(page.url);
+      const std::u16string url_text = base::UTF8ToUTF16(page.url);
+      const std::u16string title_text = base::UTF8ToUTF16(page.title);
+      if (!Matches(query, title_text, url_text)) {
+        continue;
+      }
+      const base::Time time = PageTime(
+          later ? page.updated : page.archived.value_or(page.updated));
+      Bucket bucket = time >= today       ? kToday
+                      : time >= yesterday ? kYesterday
+                      : time >= week      ? kThisWeek
+                                          : kEarlier;
+      if (later && time < month) {
+        bucket = kOlder;
+        older_ids.push_back(page.id);
+      }
+      if (++shown > kMaxRows) {
+        continue;
+      }
+      Entry entry;
+      entry.title = title_text.empty() ? url_text : title_text;
+      entry.url = url;
+      std::string domain(url.host());
+      if (domain.starts_with("www.")) {
+        domain.erase(0, 4);
+      }
+      entry.meta = (domain.empty() ? std::u16string()
+                                   : base::UTF8ToUTF16(domain) + u" · ") +
+                   RelativeTime(time);
+      entry.open = base::BindRepeating(&LibraryPanel::OpenSaved,
+                                       weak_factory_.GetWeakPtr(), page.id);
+      entry.trailing = base::BindRepeating(&LibraryPanel::RemoveSaved,
+                                           weak_factory_.GetWeakPtr(), page.id);
+      entry.trailing_icon = later ? "x" : "trash";
+      entry.trailing_name = later ? u"Remove" : u"Delete";
+      groups[bucket].push_back(std::move(entry));
+    }
+
+    std::vector<Entry> entries;
+    for (int bucket = 0; bucket < kBuckets; ++bucket) {
+      if (groups[bucket].empty() && !(bucket == kOlder && !older_ids.empty())) {
+        continue;
+      }
+      Entry heading;
+      heading.heading = kNames[bucket];
+      if (bucket == kOlder) {
+        heading.heading += u" (" + base::NumberToString16(older_ids.size()) +
+                           u")";
+        heading.action = u"Archive All";
+        heading.action_run = base::BindRepeating(
+            &LibraryPanel::ArchiveAll, weak_factory_.GetWeakPtr(), older_ids);
+      }
+      entries.push_back(std::move(heading));
+      std::ranges::move(groups[bucket], std::back_inserter(entries));
+    }
+    return entries;
+  }
+
   // Arc's archive: the tabs closed lately (by hand, Clear or auto-archive).
   std::vector<Entry> Archive(const std::u16string& query) {
     std::vector<Entry> entries;
@@ -968,6 +1231,11 @@ class LibraryPanel : public views::View,
     favicon::FaviconService* favicons = FaviconServiceFactory::GetForProfile(
         profile(), ServiceAccessType::EXPLICIT_ACCESS);
     for (const Entry& entry : entries_) {
+      if (!entry.heading.empty()) {
+        list_->AddChildView(std::make_unique<HeadingRow>(
+            entry.heading, entry.action, entry.action_run));
+        continue;
+      }
       LibraryRow* row = list_->AddChildView(std::make_unique<LibraryRow>(entry));
       rows_.push_back(row);
       if (favicons && entry.url.is_valid()) {
@@ -997,6 +1265,26 @@ class LibraryPanel : public views::View,
       chrome::AddTabAt(browser, url, IndexForNewTab(browser),
                        /*foreground=*/true);
     }
+  }
+
+  // A saved page opens as a tab, back in Recent.
+  void OpenSaved(const std::string& page_id) {
+    BrowserWindowInterface* browser = browser_;
+    close_.Run();
+    OpenSavedPage(browser, page_id, /*foreground=*/true);
+  }
+
+  // Later: to the Archive. Archive: for good.
+  void RemoveSaved(const std::string& page_id) {
+    RemoveSavedPage(browser_, page_id);
+    PostReload();
+  }
+
+  void ArchiveAll(const std::vector<std::string>& page_ids) {
+    for (const std::string& id : page_ids) {
+      RemoveSavedPage(browser_, id);
+    }
+    PostReload();
   }
 
   void Unarchive(SessionID id, const GURL& url) {
@@ -1083,6 +1371,9 @@ class LibraryPanel : public views::View,
   raw_ptr<BrowserWindowInterface> browser_;
   base::RepeatingClosure close_;
   Section section_ = Section::kHistory;
+  bool open_ = false;
+  std::vector<std::string> shown_page_ids_;  // Later or Archive, as listed.
+  base::CallbackListSubscription workspace_subscription_;
   raw_ptr<views::Label> title_ = nullptr;
   std::vector<raw_ptr<SectionButton>> section_buttons_;
   raw_ptr<SearchField> search_ = nullptr;
@@ -1121,6 +1412,28 @@ void CloseLibraryPanel(views::View* panel) {
 
 void ToggleLibrary(BrowserWindowInterface* browser) {
   ToggleSidebarLibrary(browser);
+}
+
+void ShowLibrarySection(BrowserWindowInterface* browser,
+                        std::string_view section) {
+  static constexpr std::pair<std::string_view, Section> kNamed[] = {
+      {"spaces", Section::kSpaces},       {"downloads", Section::kDownloads},
+      {"history", Section::kHistory},     {"bookmarks", Section::kBookmarks},
+      {"later", Section::kLater},         {"archive", Section::kArchive}};
+  const auto named = std::ranges::find(kNamed, section, &std::pair<std::string_view, Section>::first);
+  if (named == std::end(kNamed)) {
+    return;
+  }
+  // Open already: switch it. Otherwise the panel takes the section when the
+  // sidebar's toggle opens it.
+  auto panel = Panels().find(browser);
+  if (panel != Panels().end() && panel->second->is_open()) {
+    panel->second->Reveal(named->second);
+    return;
+  }
+  PendingSections()[browser] = named->second;
+  ToggleSidebarLibrary(browser);
+  PendingSections().erase(browser);
 }
 
 }  // namespace mori

@@ -32,10 +32,12 @@
 #include "chrome/browser/ui/views/mori/mori_command_ids.h"
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
+#include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_peek.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
 #include "chrome/browser/ui/views/mori/mori_boosts.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/bookmarks/browser/bookmark_utils.h"
 #include "components/tabs/public/tab_interface.h"
@@ -577,6 +579,23 @@ void ShowTabMenu(BrowserWindowInterface* browser,
   }
 
   host->Separator();
+  // Later (NEXT_GEN_SPEC 5.3): only with the workspace on. A tab inside the
+  // selection takes the whole selection along; any other saves just itself.
+  if (WorkspaceService* workspace = WorkspaceService::For(browser->GetProfile());
+      workspace && workspace->loaded() && !favorite && is_web) {
+    host->Item(u"Save for Later", "clock",
+               OnTab(tab, base::BindRepeating(
+                              [](BrowserWindowInterface* b,
+                                 tabs::TabInterface* t) {
+                                TabStripModel* m = b->GetTabStripModel();
+                                if (m->IsTabSelected(m->GetIndexOfTab(t))) {
+                                  SaveSelectionForLater(b);
+                                } else {
+                                  SaveTabsForLater(b, {t});
+                                }
+                              },
+                              browser)));
+  }
   if (!selected && !favorite && !contents->WasDiscarded() &&
       !contents->IsCurrentlyAudible()) {
     host->Item(u"Sleep Tab", "moon",

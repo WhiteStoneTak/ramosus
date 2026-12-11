@@ -97,6 +97,10 @@ base::CallbackListSubscription AddFoldersChangedCallback(
 
 std::vector<FolderInfo> ListFolders(BrowserWindowInterface* browser);
 
+// Re-sorts every window's tabs into sidebar order and rebuilds its rows
+// (after Activities change).
+void RefreshSidebarRows();
+
 // Creates a folder with a blank tab and starts renaming its header.
 void NewFolder(BrowserWindowInterface* browser);
 void NewSubfolder(BrowserWindowInterface* browser, const std::string& parent);

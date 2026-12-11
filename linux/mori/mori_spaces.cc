@@ -35,10 +35,12 @@
 #include "chrome/browser/ui/views/mori/mori_glass.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_json_file.h"
+#include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_spaces_core.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "chrome/browser/ui/views/mori/mori_workspace_hooks.h"
 #include "components/constrained_window/constrained_window_views.h"
 #include "components/sessions/core/serialized_navigation_entry.h"
 #include "components/sessions/core/serialized_user_agent_override.h"
@@ -167,6 +169,7 @@ std::vector<spaces::SavedTab> Snapshot(TabStripModel* model, int* selected) {
     if (std::optional<std::u16string> name = GetTabName(contents)) {
       saved.custom_name = base::UTF16ToUTF8(*name);
     }
+    saved.page_id = PageIdOf(contents).value_or(std::string());
     if (i == model->active_index()) {
       *selected = static_cast<int>(out.size());
     }
@@ -190,6 +193,9 @@ content::WebContents* RestoreSavedTab(BrowserWindowInterface* browser,
   }
   if (!tab.custom_name.empty()) {
     extra_data[kTabNameKey] = tab.custom_name;
+  }
+  if (!tab.page_id.empty()) {
+    extra_data[kTabPageKey] = tab.page_id;
   }
   const sessions::SerializedNavigationEntry entries[] = {entry};
   content::WebContents* contents = chrome::AddRestoredTab(
@@ -263,11 +269,16 @@ void Show(BrowserWindowInterface* browser,
       model->ActivateTabAt(index);
     }
   }
-  for (const tabs::TabHandle& handle : old_tabs) {
-    tabs::TabInterface* tab = handle.Get();
-    const int index = tab ? model->GetIndexOfTab(tab) : TabStripModel::kNoTab;
-    if (index != TabStripModel::kNoTab) {
-      model->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
+  {
+    // The pages of the Space being left stay where they are (saved).
+    ScopedKeepPagesOnClose keep(browser);
+    for (const tabs::TabHandle& handle : old_tabs) {
+      tabs::TabInterface* tab = handle.Get();
+      const int index =
+          tab ? model->GetIndexOfTab(tab) : TabStripModel::kNoTab;
+      if (index != TabStripModel::kNoTab) {
+        model->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
+      }
     }
   }
   store.active = id;
@@ -812,6 +823,11 @@ void SetSpaceLight(BrowserWindowInterface* browser,
   }
 }
 
+std::string ShownSpaceId(Profile* profile) {
+  SpaceStore* store = SpaceStore::For(profile);
+  return store->loaded() ? store->store().active : std::string();
+}
+
 std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(Profile* profile) {
   SpaceStore* store = SpaceStore::For(profile);
   if (!store->loaded()) {
@@ -866,6 +882,16 @@ void SwitchSpaceBy(BrowserWindowInterface* browser, int delta) {
           spaces::Neighbour(spaces_store->store(), delta)) {
     Show(browser, spaces_store, *id);
   }
+}
+
+void PromptForName(BrowserWindowInterface* browser,
+                   std::u16string title,
+                   std::u16string accept_label,
+                   std::u16string initial,
+                   base::OnceCallback<void(std::u16string)> accepted) {
+  ShowDialog(browser, std::make_unique<NameDialog>(
+                          std::move(title), std::move(accept_label),
+                          std::move(initial), std::move(accepted)));
 }
 
 void PromptNewSpace(BrowserWindowInterface* browser) {
