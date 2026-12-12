@@ -265,3 +265,9 @@
 - Built: Peripheral Signals download dot (C10); per-window Space D-17 behind new flag `RamosusWorkspaceSpaces` (ChooseWindowSpace/FirstUnshown/NeighbourOf in `mori_spaces_core.h` with tests; Show refuses a Space shown elsewhere and offers Move Here; MoveSpaceHere moves live tabs without reload; EnsureWindowSpace in BindAll; SaveWindowSpaceOnClose on WillCloseAllTabs; ListSpaces/ShownSpaceLight per window).
 - Verified: unit tests (spaces, auto rules, workspace, store), Python tests (83), `mac/build.sh`. Not run in the real app.
 - Next: Phase 3 S15 Path (§9.1) — revise §9.1 numbering/requirements first, then core + tests.
+
+## Checkpoint 24 — 2026-12-12 (Phase 3 S15: Path)
+
+- Built Path (§9.1, NG-PTH-01–06): core ops CreatePath/SwitchPath/ClosePath + MainPathOf/OpenPathsOf/CopyIntoPath/KeepInMainCopy with unit tests; Activities: ExplorePath/ExplorePathOf/SwitchActivityPath/KeepTabInMain/CloseCurrentPath (reuse Pause/Resume), header "Activity · Path" title, ⋯ menu (Explore, Paths submenu, Close This Path), tab menu (Explore from Here, Keep in Main).
+- Verified: unit tests, Python tests (87), `mac/build.sh`. Not run in the real app.
+- Next: S16 Evidence (§9.2) — revise §9.2 numbering first; then Trail (experimental flag).

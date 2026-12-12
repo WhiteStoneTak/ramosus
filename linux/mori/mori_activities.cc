@@ -689,6 +689,13 @@ class ActivityHeader : public views::View,
     if (!browser_) {
       return;
     }
+    if (command_id >= kPathBase) {
+      const size_t index = static_cast<size_t>(command_id - kPathBase);
+      if (index < paths_.size()) {
+        SwitchActivityPath(browser_, id_, paths_[index]);
+      }
+      return;
+    }
     if (command_id >= kSavedBase) {
       const size_t index = static_cast<size_t>(command_id - kSavedBase);
       if (index < saved_.size()) {
@@ -718,6 +725,12 @@ class ActivityHeader : public views::View,
       case kDelete:
         PromptDeleteActivity(browser_, id_);
         break;
+      case kExplore:
+        ExplorePathOf(browser_, id_);
+        break;
+      case kClosePath:
+        CloseCurrentPath(browser_, id_);
+        break;
     }
   }
 
@@ -729,7 +742,10 @@ class ActivityHeader : public views::View,
     kDone,
     kDelete,
     kFocus,
+    kExplore,
+    kClosePath,
     kSavedBase = 1000,
+    kPathBase = 2000,
   };
 
   void Update() {
@@ -742,6 +758,11 @@ class ActivityHeader : public views::View,
       return;
     }
     title_ = TitleOf(*activity);
+    // On another path than Main: "Mac · Mac mini" (9.1).
+    if (auto path = service->model().paths.find(activity->current_path_id);
+        path != service->model().paths.end() && !path->second.parent_id.empty()) {
+      title_ += u" · " + base::UTF8ToUTF16(path->second.title);
+    }
     icon_ = activity->icon.empty() ? kDefaultIcon : activity->icon;
     const int live = static_cast<int>(TabsOf(browser_, id_).size());
     const int saved = SavedCount(service, browser_, id_);
@@ -821,9 +842,14 @@ class ActivityHeader : public views::View,
     };
     menu_model_.AddItemWithIcon(kNewTab, u"New Tab in Activity", icon("plus"));
     // Saved pages (no tab): reopen one.
+    const Activity* activity = FindActivity(service, id_);
+    if (!activity) {
+      return;
+    }
     std::vector<const Page*> saved;
     for (const auto& [page_id, page] : service->model().pages) {
       if (page.container == Container::kActivity && page.activity_id == id_ &&
+          page.path_id == activity->current_path_id &&
           !TabForPage(browser_->GetProfile(), page_id)) {
         saved.push_back(&page);
       }
@@ -852,6 +878,34 @@ class ActivityHeader : public views::View,
     menu_model_.AddItemWithIcon(
         kFocus, focused ? u"End Focus" : u"Focus on This Activity",
         icon(focused ? "minus" : "maximize-2"));
+    // Paths (9.1): explore, switch among the open ones, close this one.
+    menu_model_.AddItemWithIcon(kExplore, u"Explore Another Path",
+                                icon("route"));
+    paths_.clear();
+    paths_menu_.reset();
+    const std::vector<workspace::Path> open =
+        workspace::OpenPathsOf(service->model(), id_);
+    if (open.size() > 1) {
+      paths_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+      for (size_t i = 0; i < open.size(); ++i) {
+        paths_.push_back(open[i].id);
+        const std::u16string name = base::UTF8ToUTF16(open[i].title);
+        if (open[i].id == activity->current_path_id) {
+          paths_menu_->AddCheckItem(kPathBase + static_cast<int>(i), name);
+        } else {
+          paths_menu_->AddItem(kPathBase + static_cast<int>(i), name);
+        }
+      }
+      menu_model_.AddSubMenuWithIcon(0, u"Paths", paths_menu_.get(),
+                                     icon("route"));
+    }
+    if (open.size() > 1 &&
+        activity->current_path_id !=
+            workspace::MainPathOf(service->model(), id_)) {
+      menu_model_.AddItemWithIcon(kClosePath, u"Close This Path",
+                                  icon("x"));
+    }
+    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
     menu_model_.AddItemWithIcon(kRename, u"Rename…", icon("pencil"));
     menu_model_.AddItemWithIcon(kPause, u"Pause", icon("pause"));
     menu_model_.AddItemWithIcon(kDone, u"Mark as Done", icon("check"));
@@ -879,6 +933,8 @@ class ActivityHeader : public views::View,
   ui::SimpleMenuModel menu_model_;
   std::unique_ptr<ui::SimpleMenuModel> saved_menu_;
   std::vector<std::string> saved_;
+  std::unique_ptr<ui::SimpleMenuModel> paths_menu_;
+  std::vector<std::string> paths_;
   std::unique_ptr<views::MenuRunner> runner_;
   base::CallbackListSubscription workspace_subscription_;
   base::WeakPtrFactory<ActivityHeader> weak_factory_{this};
@@ -1636,6 +1692,202 @@ void RecordActivityScenes(BrowserWindowInterface* browser) {
   if (!joins.empty()) {
     NotifyChanged();
   }
+}
+
+// ---- Paths (9.1) -------------------------------------------------------------
+
+void SwitchActivityPath(BrowserWindowInterface* browser,
+                        const std::string& activity_id,
+                        const std::string& path_id) {
+  WorkspaceService* service = ServiceFor(browser);
+  const Activity* activity = service ? FindActivity(service, activity_id)
+                                     : nullptr;
+  if (!activity || activity->current_path_id == path_id) {
+    return;
+  }
+  // The path being left: saved like a pause; the other comes back like a
+  // resume (its own pages and scene).
+  PauseActivity(browser, activity_id, /*show_toast=*/false);
+  workspace::SwitchPath op;
+  op.activity = activity_id;
+  op.path = path_id;
+  if (service->Apply(op).ok) {
+    ResumeActivity(browser, activity_id);
+  }
+}
+
+void ExplorePath(BrowserWindowInterface* browser, tabs::TabInterface* from) {
+  WorkspaceService* service = ServiceFor(browser);
+  std::optional<ActivitySlot> slot =
+      from ? ActivitySlotOf(browser, from) : std::nullopt;
+  std::optional<std::string> page_id =
+      slot ? PageIdOf(from->GetContents()) : std::nullopt;
+  if (!service || !page_id) {
+    return;
+  }
+  const std::string activity_id = slot->id;
+  const Activity* activity = FindActivity(service, activity_id);
+  auto page = service->model().pages.find(*page_id);
+  if (!activity || page == service->model().pages.end()) {
+    return;
+  }
+  const std::string old_path = activity->current_path_id;
+  Page source = page->second;
+  source.nav_hash = service->SaveNavigation(from->GetContents());
+  const std::string path_id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  std::u16string title = workspace::autorules::ShortName(from->GetContents()->GetTitle());
+  if (title.empty()) {
+    title = u"Another path";
+  }
+  PauseActivity(browser, activity_id, /*show_toast=*/false);
+  workspace::CreatePath create;
+  create.id = path_id;
+  create.activity = activity_id;
+  create.parent = old_path;
+  create.title = base::UTF16ToUTF8(title);
+  create.forked_from_page = source.id;
+  workspace::RestoreRecords start;
+  // Created after the path exists (CopyIntoPath only counts pages).
+  Page copy = workspace::CopyIntoPath(
+      service->model(), source,
+      base::Uuid::GenerateRandomV4().AsLowercaseString(), path_id,
+      /*kept=*/true, Now());
+  copy.was_live = true;  // Opens as the path's first tab.
+  start.pages.push_back(copy);
+  workspace::SwitchPath to;
+  to.activity = activity_id;
+  to.path = path_id;
+  if (!service->ApplyAll({create, start, to}, browser, "Explore Another Path")) {
+    ShowToast(browser, u"Couldn't start another path");
+    ResumeActivity(browser, activity_id);
+    return;
+  }
+  ResumeActivity(browser, activity_id);
+  ShowToastWithAction(
+      browser, u"Exploring “" + title + u"”", "route", u"Back",
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak, std::string activity,
+             std::string path) {
+            if (BrowserWindowInterface* browser = weak.get()) {
+              SwitchActivityPath(browser, activity, path);
+            }
+          },
+          browser->GetWeakPtr(), activity_id, old_path));
+}
+
+void ExplorePathOf(BrowserWindowInterface* browser,
+                   const std::string& activity_id) {
+  // From the selected tab when it is in the Activity, else its last used.
+  TabStripModel* model = browser->GetTabStripModel();
+  tabs::TabInterface* from = nullptr;
+  if (tabs::TabInterface* active = model->GetActiveTab()) {
+    if (std::optional<ActivitySlot> slot = ActivitySlotOf(browser, active);
+        slot && slot->id == activity_id) {
+      from = active;
+    }
+  }
+  if (!from) {
+    for (tabs::TabInterface* tab : TabsOf(browser, activity_id)) {
+      if (!from || tab->GetContents()->GetLastActiveTimeTicks() >
+                       from->GetContents()->GetLastActiveTimeTicks()) {
+        from = tab;
+      }
+    }
+  }
+  if (from) {
+    ExplorePath(browser, from);
+  }
+}
+
+bool TabIsOffMain(BrowserWindowInterface* browser,
+                  const tabs::TabInterface* tab) {
+  WorkspaceService* service = ServiceFor(browser);
+  std::optional<std::string> page_id =
+      service && tab ? PageIdOf(tab->GetContents()) : std::nullopt;
+  if (!page_id) {
+    return false;
+  }
+  auto page = service->model().pages.find(*page_id);
+  return page != service->model().pages.end() &&
+         page->second.container == Container::kActivity &&
+         page->second.path_id !=
+             workspace::MainPathOf(service->model(), page->second.activity_id);
+}
+
+void KeepTabInMain(BrowserWindowInterface* browser, tabs::TabInterface* tab) {
+  WorkspaceService* service = ServiceFor(browser);
+  std::optional<std::string> page_id =
+      service && tab ? PageIdOf(tab->GetContents()) : std::nullopt;
+  if (!page_id) {
+    return;
+  }
+  std::optional<Page> copy = workspace::KeepInMainCopy(
+      service->model(), *page_id,
+      base::Uuid::GenerateRandomV4().AsLowercaseString(), Now());
+  if (!copy) {
+    ShowToast(browser, u"Already in Main", "check");
+    return;
+  }
+  copy->nav_hash = service->SaveNavigation(tab->GetContents());
+  workspace::RestoreRecords keep;
+  keep.pages.push_back(*copy);
+  if (!service->Apply(keep, browser, "Keep in Main").ok) {
+    return;
+  }
+  NotifyChanged();
+  ShowToastWithAction(
+      browser, u"Kept in Main", "check", u"Undo",
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak) {
+            BrowserWindowInterface* browser = weak.get();
+            WorkspaceService* service = ServiceFor(browser);
+            if (service && service->UndoLabel(browser) == "Keep in Main") {
+              service->Undo(browser);
+              NotifyChanged();
+            }
+          },
+          browser->GetWeakPtr()));
+}
+
+void CloseCurrentPath(BrowserWindowInterface* browser,
+                      const std::string& activity_id) {
+  WorkspaceService* service = ServiceFor(browser);
+  const Activity* activity = service ? FindActivity(service, activity_id)
+                                     : nullptr;
+  if (!activity) {
+    return;
+  }
+  const std::string path_id = activity->current_path_id;
+  auto path = service->model().paths.find(path_id);
+  if (path == service->model().paths.end() || path->second.parent_id.empty()) {
+    return;  // Main stays.
+  }
+  const std::u16string title = base::UTF8ToUTF16(path->second.title);
+  // Its tabs are saved first, so every page has its navigation for the
+  // Archive.
+  PauseActivity(browser, activity_id, /*show_toast=*/false);
+  workspace::ClosePath close;
+  close.path = path_id;
+  if (!service->Apply(close, browser, "Close Path").ok) {
+    ShowToast(browser, u"Couldn't close the path");
+    ResumeActivity(browser, activity_id);
+    return;
+  }
+  ResumeActivity(browser, activity_id);
+  ShowToastWithAction(
+      browser, u"Closed “" + title + u"”", "route", u"Undo",
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak, std::string activity) {
+            BrowserWindowInterface* browser = weak.get();
+            WorkspaceService* service = ServiceFor(browser);
+            if (!service || service->UndoLabel(browser) != "Close Path") {
+              return;
+            }
+            PauseActivity(browser, activity, /*show_toast=*/false);
+            service->Undo(browser);
+            ResumeActivity(browser, activity);
+          },
+          browser->GetWeakPtr(), activity_id));
 }
 
 void WatchDownloadSignals(Profile* profile) {

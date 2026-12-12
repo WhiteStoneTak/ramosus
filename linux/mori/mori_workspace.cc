@@ -278,6 +278,14 @@ std::optional<std::string> WorkspaceService::SpaceOf(const Op& op) const {
           }
         } else if constexpr (std::is_same_v<T, workspace::MovePage>) {
           return page_space(o.page);
+        } else if constexpr (std::is_same_v<T, workspace::ClosePath>) {
+          auto path = model_.paths.find(o.path);
+          if (path != model_.paths.end()) {
+            auto activity = model_.activities.find(path->second.activity_id);
+            if (activity != model_.activities.end()) {
+              return activity->second.space_id;
+            }
+          }
         }
         return std::nullopt;
       },

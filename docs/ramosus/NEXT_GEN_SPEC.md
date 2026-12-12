@@ -937,7 +937,7 @@ Rewind のパネルの下に、常にこの一文を出す:
 
 対応する構想: 7.1（Fork & Merge）, 7.5（Research Evidence）, 8.1・8.6（Adaptive Trails）, 13.5, 20 章 H4。
 
-### 9.1 Path — 別の道を探す（NG-PTH-*）
+### 9.1 Path — 別の道を探す（NG-PTH-01〜NG-PTH-07）
 
 **体験**（構想 7.1 の Mac 購入調査の例）: Main で公式サイトとレビューを読んでいる途中で “Explore another path” を選ぶと、「Mac mini」という道が分かれ、そこで開いたタブは Main と混ざらない。終わったら、残したいページだけを “Keep in Main” で Main に取り込み、道を閉じる。
 
@@ -953,6 +953,21 @@ Rewind のパネルの下に、常にこの一文を出す:
 - 開いている Path は 1 つの Activity につき 8 本まで【初期値】。
 - UI に branch / merge / fork の語は出さない（D-05）。チップのアイコンは Lucide `route`（生成済み）。
 - 理解度の検証は H4（§18）。理解できない人が多ければ、Path を「Activity の中の別タブ群」として見せる単純な表現に戻す。
+
+**要件番号と実装（S15、2026-12-12）**
+
+| ID | 内容 | 状態 |
+| --- | --- | --- |
+| NG-PTH-01 | Op `CreatePath` / `SwitchPath` / `ClosePath`（`mori_workspace_core.h`）。Main は閉じられない。開いている Path は 8 本まで。閉じると、その Path のページは Archive（`prior_activity_id` を残す）、Activity は一番近い開いている祖先へ。逆操作は `RestoreRecords`（Undo・Rewind） | 実装・ユニットテスト済み |
+| NG-PTH-02 | Explore Another Path: 現在のページのコピー（新しい ID、同じナビゲーション、Kept）で始まる。Main のページは動かさない | 実装済み（見出しの ⋯、タブの右クリック）。⌘⇧E は未割り当て（after-mori パッチが要るので後回し） |
+| NG-PTH-03 | Path の切り替え: 離れる Path は一時停止と同じ手順で保存、来る Path は再開と同じ手順（Path ごとのページと Scene） | 実装済み。**チップではなく見出しの ⋯ → “Paths” のサブメニュー**（v1。行の並びの改修が要るチップは後で）。見出しの名前は Main 以外の Path では “Activity · Path” と出す |
+| NG-PTH-04 | Keep in Main: Kept のコピーとして Main へ。同じ URL があれば “Already in Main” | 実装済み（タブの右クリック、トーストの Undo）。Evidence の結び付けは S16 で |
+| NG-PTH-05 | Close Path: 先に保存（一時停止と同じ）してから `ClosePath`。トーストの Undo（`Close Path` の Undo を当てて開き直す）と Rewind で戻る | 実装済み。チェックポイントは破壊的な Op としてサービスが取る（理由は既存の値。専用の “merge” 理由は未追加） |
+| NG-PTH-06 | Path の中で開いたリンクはその Path の Loose（§3.5 規則 3） | 既存の割り当て（`current_path_id`）でそうなる |
+| NG-PTH-07 | Compare Paths… | 未実装 |
+
+- 見出しの ⋯ の “Saved” には、今の Path の保存済みページだけを出す（他の Path のページが混ざらないように直した）。
+- Path の切り替えは一時停止の仕組みを使うので、切り替えのたびに Rewind に “Paused …” のチェックポイントが 1 つ増える。
 
 ### 9.2 Evidence — 根拠を残す（NG-EVD-*）
 

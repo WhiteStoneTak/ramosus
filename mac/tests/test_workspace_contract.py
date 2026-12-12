@@ -280,6 +280,32 @@ class WindowSpacesTest(unittest.TestCase):
         self.assertIn("return store.active;", body)
 
 
+class PathTest(unittest.TestCase):
+    """NEXT_GEN_SPEC 9.1."""
+
+    def test_no_git_words_in_the_ui(self):
+        """D-05: branch / merge / fork never show."""
+        for name in ("mori_activities.cc", "mori_menu.cc"):
+            for text in re.findall(r'u"([^"]*)"', read(name)):
+                for word in ("branch", "merge", "fork", "commit"):
+                    self.assertNotIn(word, text.lower(), f"{name}: {text}")
+
+    def test_closing_a_path_saves_first_and_can_be_undone(self):
+        body = function(read("mori_activities.cc"), "void CloseCurrentPath(")
+        self.assertLess(body.index("PauseActivity"), body.index("ClosePath close"))
+        self.assertIn('"Close Path"', body)
+        self.assertIn("Undo", body)
+
+    def test_main_is_never_closed(self):
+        body = function(read("mori_workspace_core.h"), "bool Do(const ClosePath& op)")
+        self.assertIn("the Main path cannot be closed", body)
+
+    def test_explore_copies_and_leaves_main_alone(self):
+        body = function(read("mori_activities.cc"), "void ExplorePath(")
+        self.assertIn("CopyIntoPath", body)
+        self.assertNotIn("MovePage", body)
+
+
 class OrderTest(unittest.TestCase):
     def test_one_normaliser(self):
         """D-11: the strip is reordered by the folder normaliser (and the

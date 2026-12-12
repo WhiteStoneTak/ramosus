@@ -88,6 +88,24 @@ void NewTabInActivity(BrowserWindowInterface* browser,
 void WatchDownloadSignals(Profile* profile);
 void ClearPeripheralSignal(const content::WebContents* contents);
 
+// Paths (NEXT_GEN_SPEC 9.1). Explore Another Path: a new path of the tab's
+// Activity, starting with a copy of the tab's page; the current path's tabs
+// are saved and the new path is shown. Keep in Main: the tab's page copied
+// into Main as Kept. Switching and closing work on the Activity's current
+// path (closing archives its pages, with Undo).
+void ExplorePath(BrowserWindowInterface* browser, tabs::TabInterface* from);
+void ExplorePathOf(BrowserWindowInterface* browser,
+                   const std::string& activity_id);
+void SwitchActivityPath(BrowserWindowInterface* browser,
+                        const std::string& activity_id,
+                        const std::string& path_id);
+void KeepTabInMain(BrowserWindowInterface* browser, tabs::TabInterface* tab);
+// The tab is on a path other than its Activity's Main.
+bool TabIsOffMain(BrowserWindowInterface* browser,
+                  const tabs::TabInterface* tab);
+void CloseCurrentPath(BrowserWindowInterface* browser,
+                      const std::string& activity_id);
+
 // Scene v1 (7.1): records each open Activity's split, after a split change.
 void RecordActivityScenes(BrowserWindowInterface* browser);
 

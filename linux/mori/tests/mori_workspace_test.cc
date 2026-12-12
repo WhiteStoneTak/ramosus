@@ -4,6 +4,7 @@
 #include <string>
 
 #include "base/check.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 
@@ -968,6 +969,105 @@ void ApplyReportsChangesOnly() {
   CHECK(result.changes.pages.contains("b"));
   CHECK(!result.changes.pages.contains("c"));
 }
+void PathOps() {
+  Model model = BaseModel();
+  CreateActivity create;
+  create.id = "a";
+  create.space = "s1";
+  create.title = "Mac";
+  MustApply(model, create);
+  Page site;
+  site.id = "site";
+  site.space_id = "s1";
+  site.container = Container::kActivity;
+  site.activity_id = "a";
+  site.path_id = "a.main";
+  site.url = "https://apple.test/mac";
+  site.title = "Mac";
+  site.nav_hash = "n1";
+  RestoreRecords add;
+  add.pages.push_back(site);
+  MustApply(model, add);
+
+  // Explore Another Path: a child of Main, starting with a Kept copy.
+  CreatePath path;
+  path.id = "a.p1";
+  path.activity = "a";
+  path.parent = "a.main";
+  path.title = " Mac mini ";
+  path.forked_from_page = "site";
+  ApplyResult made = RoundTrip(model, path);
+  CHECK(!made.destructive);
+  CHECK_EQ(model.paths["a.p1"].title, "Mac mini");
+  CHECK_EQ(model.paths["a.p1"].parent_id, "a.main");
+  RestoreRecords copy;
+  copy.pages.push_back(
+      CopyIntoPath(model, model.pages["site"], "site2", "a.p1", true, kNow));
+  MustApply(model, copy);
+  CHECK(model.pages["site2"].kept);
+  CHECK_EQ(model.pages["site2"].pos, 0);
+  CHECK_EQ(model.pages["site"].path_id, "a.main");  // Main is untouched.
+  SwitchPath to;
+  to.activity = "a";
+  to.path = "a.p1";
+  RoundTrip(model, to);
+  CHECK_EQ(model.activities["a"].current_path_id, "a.p1");
+  CHECK(OpenPathsOf(model, "a").front().id == "a.main");
+
+  // A page found on the path, kept in Main as a Kept copy; not twice.
+  Page found = model.pages["site2"];
+  found.id = "mini";
+  found.url = "https://apple.test/mac-mini";
+  found.kept = false;
+  found.pos = 1;
+  RestoreRecords add2;
+  add2.pages.push_back(found);
+  MustApply(model, add2);
+  std::optional<Page> kept = KeepInMainCopy(model, "mini", "mini2", kNow);
+  CHECK(kept && kept->path_id == "a.main" && kept->kept && kept->pos == 1);
+  RestoreRecords keep;
+  keep.pages.push_back(*kept);
+  MustApply(model, keep);
+  CHECK(!KeepInMainCopy(model, "mini", "mini3", kNow));  // Already in Main.
+  CHECK(!KeepInMainCopy(model, "site", "x", kNow));      // Main itself.
+
+  // Close the path: its pages go to the Archive, the Activity back to Main.
+  ClosePath close;
+  close.path = "a.p1";
+  ApplyResult closed = MustApply(model, close);
+  CHECK(closed.destructive);
+  CHECK(model.paths["a.p1"].closed);
+  CHECK_EQ(model.activities["a"].current_path_id, "a.main");
+  CHECK(model.pages["mini"].container == Container::kArchive);
+  CHECK_EQ(model.pages["mini"].prior_activity_id, "a");
+  CHECK(model.pages["mini2"].container == Container::kActivity);
+  // Undo brings the path and its pages back.
+  for (const Op& inverse : closed.inverse) {
+    MustApply(model, inverse);
+  }
+  CHECK(!model.paths["a.p1"].closed);
+  CHECK(model.pages["mini"].container == Container::kActivity);
+  CHECK_EQ(model.activities["a"].current_path_id, "a.p1");
+
+  // Refused: Main, a closed path, a page without saved navigation, the
+  // ninth open path.
+  ClosePath main;
+  main.path = "a.main";
+  CHECK(!Apply(model, main, kNow).ok);
+  model.pages["mini"].nav_hash.clear();
+  CHECK(!Apply(model, close, kNow).ok);
+  model.pages["mini"].nav_hash = "n2";
+  for (int i = 2; i <= 7; ++i) {
+    path.id = "a.p" + base::NumberToString(i);
+    MustApply(model, path);
+  }
+  path.id = "a.p8";
+  CHECK(!Apply(model, path, kNow).ok);  // Main + 7 open = 8.
+  SwitchPath closed_one;
+  closed_one.activity = "a";
+  closed_one.path = "nope";
+  CHECK(!Apply(model, closed_one, kNow).ok);
+}
 }  // namespace
 
 int main() {
@@ -989,5 +1089,6 @@ int main() {
   CheckpointBodyAndDiff();
   Migration_();
   ApplyReportsChangesOnly();
+  PathOps();
   std::cout << "Workspace regressions passed\n";
 }

@@ -612,6 +612,21 @@ void ShowTabMenu(BrowserWindowInterface* browser,
                                 browser)));
     }
     if (std::optional<ActivitySlot> slot = ActivitySlotOf(browser, tab)) {
+      // Paths (9.1).
+      host->Item(u"Explore Another Path from Here", "route",
+                 OnTab(tab, base::BindRepeating(
+                                [](BrowserWindowInterface* b,
+                                   tabs::TabInterface* t) { ExplorePath(b, t); },
+                                browser)));
+      if (TabIsOffMain(browser, tab)) {
+        host->Item(u"Keep in Main", "check",
+                   OnTab(tab, base::BindRepeating(
+                                  [](BrowserWindowInterface* b,
+                                     tabs::TabInterface* t) {
+                                    KeepTabInMain(b, t);
+                                  },
+                                  browser)));
+      }
       const bool kept = slot->kept;
       host->Item(kept ? u"Let Loose" : u"Keep in Activity",
                  kept ? "pin-off" : "pin",

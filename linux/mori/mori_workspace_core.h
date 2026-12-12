@@ -44,6 +44,7 @@ enum class Container : int {
 enum class Layout : int { kSingle = 0, kSideBySide, kStacked };
 
 inline constexpr size_t kMaxNoteBytes = 4096;
+inline constexpr int kMaxOpenPaths = 8;  // Per Activity (9.1).
 
 inline bool IsValidContainer(Container container) {
   const int value = static_cast<int>(container);
@@ -182,6 +183,20 @@ struct SetScene {
   std::string activity, path;
   Scene scene;
 };
+// Paths (NEXT_GEN_SPEC 9.1): another way through an Activity's work.
+struct CreatePath {
+  std::string id, activity, parent, title, forked_from_page;
+};
+// The Activity works on `path` from now on.
+struct SwitchPath {
+  std::string activity, path;
+};
+// Closes a path that is not the Main one: its pages go to the Archive
+// (keeping their Activity as prior_activity_id), and the Activity goes back
+// to the nearest open parent if it was on this path.
+struct ClosePath {
+  std::string path;
+};
 // The inverse of every other Op: put exact records back / remove records.
 struct RestoreRecords {
   std::vector<Page> pages;
@@ -205,6 +220,9 @@ using Op = std::variant<CreateActivity,
                         RestorePage,
                         PurgePages,
                         SetScene,
+                        CreatePath,
+                        SwitchPath,
+                        ClosePath,
                         RestoreRecords>;
 
 struct ChangeSet {
@@ -693,6 +711,108 @@ class Applier {
     page.kept = false;
     page.archived = now_;
     page.updated = now_;
+  }
+
+  bool Do(const CreatePath& op) {
+    auto activity = model_.activities.find(op.activity);
+    if (activity == model_.activities.end()) {
+      return Fail("no such Activity: " + op.activity);
+    }
+    auto parent = model_.paths.find(op.parent);
+    if (parent == model_.paths.end() ||
+        parent->second.activity_id != op.activity || parent->second.closed) {
+      return Fail("bad parent path: " + op.parent);
+    }
+    if (op.id.empty() || model_.paths.contains(op.id)) {
+      return Fail("bad or duplicate path id: " + op.id);
+    }
+    if (IsBlank(op.title)) {
+      return Fail("empty title");
+    }
+    int open = 0;
+    int count = 0;
+    for (const auto& [id, path] : model_.paths) {
+      if (path.activity_id == op.activity) {
+        ++count;
+        open += !path.closed;
+      }
+    }
+    if (open >= kMaxOpenPaths) {
+      return Fail("too many open paths");
+    }
+    Path& path = Edit(model_.paths, journal_.paths, op.id);
+    path.id = op.id;
+    path.activity_id = op.activity;
+    path.parent_id = op.parent;
+    path.title = std::string(base::TrimWhitespaceASCII(op.title, base::TRIM_ALL));
+    path.forked_from_page_id = op.forked_from_page;
+    path.pos = count;
+    return true;
+  }
+
+  bool Do(const SwitchPath& op) {
+    auto activity = model_.activities.find(op.activity);
+    auto path = model_.paths.find(op.path);
+    if (activity == model_.activities.end() || path == model_.paths.end() ||
+        path->second.activity_id != op.activity || path->second.closed) {
+      return Fail("bad path to switch to: " + op.path);
+    }
+    if (activity->second.current_path_id == op.path) {
+      return true;
+    }
+    Activity& edited = Edit(model_.activities, journal_.activities, op.activity);
+    edited.current_path_id = op.path;
+    edited.updated = now_;
+    return true;
+  }
+
+  bool Do(const ClosePath& op) {
+    auto it = model_.paths.find(op.path);
+    if (it == model_.paths.end() || it->second.closed) {
+      return Fail("no open path: " + op.path);
+    }
+    if (it->second.parent_id.empty()) {
+      return Fail("the Main path cannot be closed");
+    }
+    const std::string activity_id = it->second.activity_id;
+    std::vector<std::string> members;
+    for (const auto& [id, page] : model_.pages) {
+      if (page.container == Container::kActivity && page.path_id == op.path) {
+        if (page.nav_hash.empty()) {
+          return Fail("page " + id + " has no nav_hash (SavePage first)");
+        }
+        members.push_back(id);
+      }
+    }
+    destructive_ = true;
+    std::set<GroupKey> archives;
+    for (const std::string& id : members) {
+      ArchiveFields(id);
+      Page& page = EditPage(id);
+      page.pos = static_cast<int>(Members(GroupKeyOf(page), {id}).size());
+      archives.insert(GroupKeyOf(page));
+    }
+    for (const GroupKey& key : archives) {
+      Renumber(key);
+    }
+    Path& path = Edit(model_.paths, journal_.paths, op.path);
+    path.closed = true;
+    // Back to the nearest open ancestor (Main at the latest).
+    Activity& activity = Edit(model_.activities, journal_.activities, activity_id);
+    if (activity.current_path_id == op.path) {
+      std::string next = path.parent_id;
+      while (true) {
+        auto parent = model_.paths.find(next);
+        if (parent == model_.paths.end() || !parent->second.closed ||
+            parent->second.parent_id.empty()) {
+          break;
+        }
+        next = parent->second.parent_id;
+      }
+      activity.current_path_id = next;
+    }
+    activity.updated = now_;
+    return true;
   }
 
   bool Do(const CreateActivity& op) {
@@ -1548,6 +1668,90 @@ inline Migration MigrateSpaces(const spaces::Store& store,
     out.model.spaces[space.id] = std::move(space);
   }
   return out;
+}
+
+// ---- Paths (9.1) ---------------------------------------------------------
+
+// The Activity's Main path (the one without a parent).
+inline std::string MainPathOf(const Model& model, const std::string& activity) {
+  for (const auto& [id, path] : model.paths) {
+    if (path.activity_id == activity && path.parent_id.empty()) {
+      return id;
+    }
+  }
+  return std::string();
+}
+
+// Open paths of an Activity, Main first, then in the order they were made.
+inline std::vector<Path> OpenPathsOf(const Model& model,
+                                     const std::string& activity) {
+  std::vector<Path> open;
+  for (const auto& [id, path] : model.paths) {
+    if (path.activity_id == activity && !path.closed) {
+      open.push_back(path);
+    }
+  }
+  std::ranges::sort(open, [](const Path& a, const Path& b) {
+    if (a.parent_id.empty() != b.parent_id.empty()) {
+      return a.parent_id.empty();
+    }
+    return a.pos < b.pos;
+  });
+  return open;
+}
+
+// A copy of `page` (new id, same navigation) as the last page of `path`,
+// as a record for RestoreRecords. Explore starts a path with one; Keep in
+// Main brings one back.
+inline Page CopyIntoPath(const Model& model,
+                         const Page& page,
+                         const std::string& new_id,
+                         const std::string& path_id,
+                         bool kept,
+                         int64_t now) {
+  Page copy = page;
+  copy.id = new_id;
+  copy.container = Container::kActivity;
+  copy.path_id = path_id;
+  copy.kept = kept;
+  copy.opener_id = page.id;
+  copy.was_live = false;
+  copy.prior_container.reset();
+  copy.prior_activity_id.clear();
+  copy.archived.reset();
+  copy.use_days = 0;
+  copy.last_use_day = 0;
+  copy.created = copy.updated = copy.last_active = now;
+  int pos = 0;
+  for (const auto& [id, other] : model.pages) {
+    pos += other.container == Container::kActivity &&
+           other.activity_id == page.activity_id && other.path_id == path_id;
+  }
+  copy.pos = pos;
+  return copy;
+}
+
+// Keep in Main (9.1): the page copied into Main as Kept, unless Main already
+// has a page at that URL (then nullopt).
+inline std::optional<Page> KeepInMainCopy(const Model& model,
+                                          const std::string& page_id,
+                                          const std::string& new_id,
+                                          int64_t now) {
+  auto it = model.pages.find(page_id);
+  if (it == model.pages.end() || it->second.container != Container::kActivity) {
+    return std::nullopt;
+  }
+  const std::string main = MainPathOf(model, it->second.activity_id);
+  if (main.empty() || it->second.path_id == main) {
+    return std::nullopt;
+  }
+  for (const auto& [id, other] : model.pages) {
+    if (other.container == Container::kActivity && other.path_id == main &&
+        other.url == it->second.url) {
+      return std::nullopt;
+    }
+  }
+  return CopyIntoPath(model, it->second, new_id, main, /*kept=*/true, now);
 }
 
 }  // namespace mori::workspace
