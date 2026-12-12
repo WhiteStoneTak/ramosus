@@ -137,20 +137,47 @@ def spaces_file(app):
     return json.loads(path.read_text()) if path.exists() else {}
 
 
+def onscreen(app):
+    """Whether the test window is on screen (the current Space): AX and
+    window capture see nothing of a window on another Space."""
+    rows = subprocess.run([str(app._winid()), "Ramosus"], capture_output=True,
+                          text=True).stdout.split("\n")
+    return any(r.split()[1:2] == [str(app.proc.pid)] for r in rows if r.strip())
+
+
 R = {}
 
 
 def step(name, body):
+    if not onscreen(app):
+        print(f"{name}: waiting — the test window is off screen (another "
+              "Space). Switch to it and stay there until RESULTS.", flush=True)
+        deadline = time.time() + 90
+        while not onscreen(app) and time.time() < deadline:
+            time.sleep(2)
+        if not onscreen(app):
+            R[name] = "offscreen"
+            print(f"{name}: offscreen (not run)", flush=True)
+            return
     try:
         R[name] = bool(body())
     except Exception:  # noqa: BLE001 — keep going; the next steps still tell.
         R[name] = False
-        (ROOT / f"{name}.err.txt").write_text(traceback.format_exc())
+        (ROOT / f"{name}.err.txt").write_text(
+            traceback.format_exc() + f"\nwindow on screen: {onscreen(app)}\n")
         try:
             (ROOT / f"{name}.ax.txt").write_text("\n".join(ax_names(app)))
         except Exception:  # noqa: BLE001
             pass
     print(f"{name}: {R[name]}", flush=True)
+
+
+def activity_tab():
+    """The Activity's page, whichever of its pages it shows now."""
+    for name in ("source", "elsewhere", "alternative"):
+        if any(t["title"] == name for t in app.tabs()):
+            return name
+    raise driver.DriverError("no Activity tab")
 
 
 fx = driver.Fixture()
@@ -159,6 +186,8 @@ try:
     start(app, fx.url("today"), extra=FEAT)
     app.wait(lambda: "today" in {t["title"] for t in app.tabs()}, 60,
              "loaded (127.0.0.1 page)")
+    print("Keep the test window's Space in front until RESULTS (AX and "
+          "capture cannot see another Space).", flush=True)
     deadline = time.time() + 15
     while not ax_names(app) and time.time() < deadline:
         time.sleep(1)
@@ -196,8 +225,16 @@ try:
         time.sleep(1)
         thread = right_click_selection(app, "source")
         time.sleep(1.5)
-        act(app, "AXMenuItem", "Keep as Evidence in", tries=12)
-        thread.join(10)
+        try:
+            act(app, "AXMenuItem", "Keep as Evidence in", tries=12)
+        except driver.DriverError:
+            # Say what the menu had (if it showed), then close it.
+            (ROOT / "context-menu.txt").write_text(
+                driver.osa(str(HERE / "ax_menu_items.js"), str(app.proc.pid),
+                           "close", language="JavaScript") or "(no menu)")
+            raise
+        finally:
+            thread.join(10)
         time.sleep(1.5)
         rows = q(app.profile, "select quote, url, path_id from evidence")
         print("   evidence rows:", rows)
@@ -222,7 +259,7 @@ try:
 
     # ---- C11 Paths ----------------------------------------------------------
     def explore():
-        activate(app, "source")
+        activate(app, activity_tab())
         time.sleep(1)
         menu(app, "Explore Another Path")
         time.sleep(2)
@@ -235,7 +272,7 @@ try:
 
     def diverge_and_compare():
         # The new path's page goes somewhere else; then compare with Main.
-        here = next(t for t in app.tabs() if "source" in t["url"])
+        here = target(app, activity_tab())
         navigate(app, here, fx.url("alternative"))
         app.wait(lambda: "alternative" in {t["title"] for t in app.tabs()},
                  30, "alternative loaded")
@@ -249,7 +286,8 @@ try:
         return (main_title is not None and visible(app, "alternative") and
                 visible(app, main_title))
     step("compare_splits", diverge_and_compare)
-    app.screenshot(ROOT / "c11-compare.png")
+    if onscreen(app):
+        app.screenshot(ROOT / "c11-compare.png")
 
     def switch_to_main():
         menu(app, "Paths", "Main")
@@ -262,7 +300,8 @@ try:
         other = q(app.profile, "select id from path where parent_id is not "
                                f"null and activity_id = '{activity[0]}'")[0][0]
         # Back to the explored path, close it, then Undo.
-        menu(app, "Paths", "source")
+        title = q(app.profile, f"select title from path where id = '{other}'")[0][0]
+        menu(app, "Paths", title)
         time.sleep(3)
         if q(app.profile, "select current_path_id from activity")[0][0] \
                 != other:
@@ -356,7 +395,8 @@ try:
         R["_first"] = first
         return len(spaces) >= 2 and first != R["_second"]
     step("second_window_own_space", second_window)
-    app.screenshot(ROOT / "c05-second-window.png")
+    if onscreen(app):
+        app.screenshot(ROOT / "c05-second-window.png")
 
     def move_here():
         app.press_space("Home")
