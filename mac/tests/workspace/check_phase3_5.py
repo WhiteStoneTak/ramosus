@@ -148,7 +148,22 @@ def onscreen(app):
 R = {}
 
 
+def crashed():
+    """The test instance died: say so with its FATAL line, and stop."""
+    if app.proc.poll() is None:
+        return False
+    fatal = [line for line in app.log.read_text(errors="replace").splitlines()
+             if "FATAL" in line or "Check failed" in line]
+    print("BROWSER CRASHED:", fatal[:1] or "(no FATAL line in the log)",
+          flush=True)
+    return True
+
+
 def step(name, body):
+    if crashed():
+        R[name] = "crashed"
+        print(f"{name}: crashed (not run)", flush=True)
+        return
     if not onscreen(app):
         print(f"{name}: waiting — the test window is off screen (another "
               "Space). Switch to it and stay there until RESULTS.", flush=True)

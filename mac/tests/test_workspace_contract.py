@@ -584,3 +584,15 @@ class OrderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PageMenuTest(unittest.TestCase):
+    def test_own_items_skip_chromium_menu_metrics(self):
+        """Mori's page-menu items (Keep as Evidence, Open Link in Peek) have
+        no UMA enum: RecordUsedItem must return before UmaEnumForCommand,
+        which NOTREACHEDs on unknown ids (real-app crash 2026-12-12)."""
+        patch = (REPO / "linux/patches/0018-mori-context-menus.patch").read_text()
+        hunk = patch[patch.index("RenderViewContextMenu::RecordUsedItem"):]
+        hunk = hunk[:hunk.index("@@")]
+        self.assertIn("mori::IsMoriMenuItem(id)", hunk)
+        self.assertLess(hunk.index("IsMoriMenuItem"), hunk.index("enum_id"))
