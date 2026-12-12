@@ -107,7 +107,7 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
           IDC_SHARING_HUB_SCREENSHOT);
   // Spaces (Arc's workspaces).
   {
-    const std::vector<SpaceInfo> all_spaces = ListSpaces(browser->GetProfile());
+    const std::vector<SpaceInfo> all_spaces = ListSpaces(browser);
     action(u"New Space", u"create workspace", "plus",
            base::BindRepeating(&PromptNewSpace, browser));
     if (all_spaces.size() > 1) {

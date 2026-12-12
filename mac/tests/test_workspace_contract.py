@@ -91,7 +91,8 @@ class FlagsTest(unittest.TestCase):
             sorted(flags),
             [("kRamosusAutoRules", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusMoveToFront", "FEATURE_DISABLED_BY_DEFAULT"),
-             ("kRamosusWorkspace", "FEATURE_DISABLED_BY_DEFAULT")])
+             ("kRamosusWorkspace", "FEATURE_DISABLED_BY_DEFAULT"),
+             ("kRamosusWorkspaceSpaces", "FEATURE_DISABLED_BY_DEFAULT")])
 
 
 class PatchesTest(unittest.TestCase):
@@ -249,6 +250,34 @@ class AutoRulesTest(unittest.TestCase):
                         "bool Protected(content::WebContents* contents)")
         self.assertIn("PROACTIVE", body)
         self.assertIn("kProtected", body)
+
+
+class WindowSpacesTest(unittest.TestCase):
+    """NEXT_GEN_SPEC 3.6 / D-17: one Space per window."""
+
+    def test_a_space_shown_elsewhere_is_not_taken(self):
+        body = function(read("mori_spaces.cc"), "void Show(BrowserWindowInterface* browser,")
+        self.assertIn("WindowShowing(", body)
+        self.assertIn("Move Here", body)
+
+    def test_space_chosen_before_pages_are_filed(self):
+        body = function(read("mori_page_binding.cc"), "void BindAll()")
+        self.assertLess(body.index("EnsureWindowSpace"), body.index("bound_ = true"))
+
+    def test_closing_a_window_saves_its_space(self):
+        body = function(read("mori_page_binding.cc"),
+                        "void WillCloseAllTabs(TabStripModel* model) override")
+        self.assertIn("SaveWindowSpaceOnClose", body)
+
+    def test_move_here_does_not_reload(self):
+        body = function(read("mori_spaces.cc"), "void MoveSpaceHere(")
+        self.assertIn("DetachTabAtForInsertion", body)
+        self.assertIn("InsertDetachedTabAt", body)
+        self.assertNotIn("RestoreSavedTab", body)
+
+    def test_off_means_the_old_behaviour(self):
+        body = function(read("mori_spaces.cc"), "std::string CurrentOf(")
+        self.assertIn("return store.active;", body)
 
 
 class OrderTest(unittest.TestCase):

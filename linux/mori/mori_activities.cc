@@ -47,7 +47,11 @@
 #include "components/tabs/public/split_tab_data.h"
 #include "components/split_tabs/split_tab_id.h"
 #include "components/split_tabs/split_tab_visual_data.h"
+#include "components/download/content/public/all_download_item_notifier.h"
+#include "components/download/public/common/download_item.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/download_item_utils.h"
+#include "content/public/browser/download_manager.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -207,6 +211,69 @@ void TouchActivity(WorkspaceService* service,
   (opened ? updated.last_open : updated.last_pause) = Now();
   op.activities.push_back(std::move(updated));
   service->Apply(op);
+}
+
+// Peripheral Signals (7.8): pages whose download finished while nobody was
+// looking at them. Cleared when the tab is selected. This run only.
+std::set<std::string>& DownloadDots() {
+  static base::NoDestructor<std::set<std::string>> dots;
+  return *dots;
+}
+
+class DownloadSignals;
+std::map<Profile*, std::unique_ptr<DownloadSignals>>& Signals();
+
+class DownloadSignals : public download::AllDownloadItemNotifier::Observer {
+ public:
+  DownloadSignals(Profile* profile, content::DownloadManager* manager)
+      : profile_(profile), notifier_(manager, this) {}
+
+  // The profile is going away: forget it (after this notification).
+  void OnManagerGoingDown(content::DownloadManager* manager) override {
+    const uintptr_t key = reinterpret_cast<uintptr_t>(profile_.get());
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](uintptr_t key) {
+                         std::erase_if(Signals(), [key](const auto& entry) {
+                           return reinterpret_cast<uintptr_t>(entry.first) ==
+                                  key;
+                         });
+                       },
+                       key));
+  }
+
+  // download::AllDownloadItemNotifier::Observer:
+  void OnDownloadUpdated(content::DownloadManager* manager,
+                         download::DownloadItem* item) override {
+    if (item->GetState() != download::DownloadItem::COMPLETE ||
+        !finished_.insert(item->GetGuid()).second) {
+      return;
+    }
+    // Dangerous or blocked downloads keep Chromium's own UI; this only adds
+    // a quiet dot for the page that started it.
+    content::WebContents* contents =
+        content::DownloadItemUtils::GetWebContents(item);
+    tabs::TabInterface* tab =
+        contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
+    std::optional<std::string> page_id =
+        contents ? PageIdOf(contents) : std::nullopt;
+    if (!tab || tab->IsActivated() || !page_id) {
+      return;
+    }
+    DownloadDots().insert(*page_id);
+    NotifyChanged();
+  }
+
+ private:
+  raw_ptr<Profile> profile_;
+  std::set<std::string> finished_;
+  download::AllDownloadItemNotifier notifier_;
+};
+
+std::map<Profile*, std::unique_ptr<DownloadSignals>>& Signals() {
+  static base::NoDestructor<std::map<Profile*, std::unique_ptr<DownloadSignals>>>
+      signals;
+  return *signals;
 }
 
 // The live tabs of `id` in the window, in strip order.
@@ -682,10 +749,19 @@ class ActivityHeader : public views::View,
              base::NumberToString16(saved);
     // Peripheral Signals (7.8): a tab of the Activity playing sound where
     // nobody is looking leaves a quiet dot on the header (no toast).
+    // A finished download where nobody was looking does the same, until
+    // that tab is selected.
     signal_ = false;
     for (tabs::TabInterface* tab : TabsOf(browser_, id_)) {
-      if (!tab->IsActivated() && tab->GetContents() &&
-          tab->GetContents()->IsCurrentlyAudible()) {
+      content::WebContents* contents = tab->GetContents();
+      if (!contents) {
+        continue;
+      }
+      if (!tab->IsActivated() && contents->IsCurrentlyAudible()) {
+        signal_ = true;
+      }
+      if (std::optional<std::string> page = PageIdOf(contents);
+          page && DownloadDots().contains(*page)) {
         signal_ = true;
       }
     }
@@ -1327,6 +1403,15 @@ void NoteActivityOpenIn(BrowserWindowInterface* browser,
   }
 }
 
+void MoveOpenActivities(BrowserWindowInterface* from,
+                        BrowserWindowInterface* to) {
+  const std::vector<std::string> moving = OpenLists()[from];
+  for (const std::string& id : moving) {
+    AddOpen(to, id);
+  }
+  SetOpenList(from, {});
+}
+
 int IndexAfterActivities(BrowserWindowInterface* browser) {
   TabStripModel* model = browser->GetTabStripModel();
   int index = IndexAfterFolders(browser);
@@ -1549,6 +1634,22 @@ void RecordActivityScenes(BrowserWindowInterface* browser) {
     service->Apply(set);
   }
   if (!joins.empty()) {
+    NotifyChanged();
+  }
+}
+
+void WatchDownloadSignals(Profile* profile) {
+  if (!profile || profile->IsOffTheRecord() || Signals().contains(profile)) {
+    return;
+  }
+  if (content::DownloadManager* manager = profile->GetDownloadManager()) {
+    Signals()[profile] = std::make_unique<DownloadSignals>(profile, manager);
+  }
+}
+
+void ClearPeripheralSignal(const content::WebContents* contents) {
+  if (std::optional<std::string> page = PageIdOf(contents);
+      page && DownloadDots().erase(*page)) {
     NotifyChanged();
   }
 }

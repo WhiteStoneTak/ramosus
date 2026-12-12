@@ -122,6 +122,23 @@ std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(Profile* profile);
 // The id of the Space the profile's windows show; empty until loaded.
 std::string ShownSpaceId(Profile* profile);
 
+// One Space per window (NEXT_GEN_SPEC 3.6, D-17; RamosusWorkspaceSpaces):
+// the Space this window shows. Without the feature, the profile's.
+std::string ShownSpaceIdFor(BrowserWindowInterface* browser);
+// ListSpaces with `active` meaning "shown in this window".
+std::vector<SpaceInfo> ListSpaces(BrowserWindowInterface* browser);
+std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(
+    BrowserWindowInterface* browser);
+// A window without a Space yet gets one (3.6): the one session restore
+// remembered, or see spaces::ChooseWindowSpace.
+void EnsureWindowSpace(BrowserWindowInterface* browser,
+                       const std::string& remembered);
+// The window is closing: its tabs become its Space's saved tabs.
+void SaveWindowSpaceOnClose(BrowserWindowInterface* browser);
+// "Move Here": the Space `id` shown in another window moves into `target`
+// with its live tabs (no reload); the other window shows a free Space.
+void MoveSpaceHere(BrowserWindowInterface* target, const std::string& id);
+
 // The glass popover that edits a Space: its name, its Lucide icon and its
 // light. Changes apply as they are made; Esc or a click away closes it.
 void ShowEditSpace(BrowserWindowInterface* browser,

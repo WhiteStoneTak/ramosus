@@ -50,6 +50,8 @@ BASE_DECLARE_FEATURE(kRamosusWorkspace);
 BASE_DECLARE_FEATURE(kRamosusMoveToFront);
 // Automatic rules (6.8): features fire from normal use, with Undo.
 BASE_DECLARE_FEATURE(kRamosusAutoRules);
+// One Space per window (3.6, D-17), with the workspace on.
+BASE_DECLARE_FEATURE(kRamosusWorkspaceSpaces);
 
 // A saved navigation list (4.3): entries without page state or POST data,
 // and the selected one.

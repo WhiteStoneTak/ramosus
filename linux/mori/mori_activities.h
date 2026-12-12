@@ -15,6 +15,11 @@
 #include "chrome/browser/ui/views/mori/mori_workspace_core.h"
 
 class BrowserWindowInterface;
+class Profile;
+
+namespace content {
+class WebContents;
+}
 
 namespace tabs {
 class TabInterface;
@@ -54,6 +59,11 @@ std::optional<ActivitySlot> ActivitySlotOf(BrowserWindowInterface* browser,
 void NoteActivityOpenIn(BrowserWindowInterface* browser,
                         const std::string& activity_id);
 
+// The open Activities of `from` become open in `to` (their tabs moved
+// there with Move Here, NEXT_GEN_SPEC 3.6).
+void MoveOpenActivities(BrowserWindowInterface* from,
+                        BrowserWindowInterface* to);
+
 // Index where Today starts: after favorites, folders and Activities.
 int IndexAfterActivities(BrowserWindowInterface* browser);
 
@@ -72,6 +82,11 @@ void SetTabKept(BrowserWindowInterface* browser,
 // Opens a blank tab as a Loose page of the Activity.
 void NewTabInActivity(BrowserWindowInterface* browser,
                       const std::string& activity_id);
+
+// Peripheral Signals (7.8): starts noticing finished downloads for the
+// profile (once), and forgets a tab's signal when it is looked at.
+void WatchDownloadSignals(Profile* profile);
+void ClearPeripheralSignal(const content::WebContents* contents);
 
 // Scene v1 (7.1): records each open Activity's split, after a split change.
 void RecordActivityScenes(BrowserWindowInterface* browser);

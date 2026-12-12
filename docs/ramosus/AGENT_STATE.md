@@ -258,3 +258,10 @@
 - Built S14c: AU-08 (Alternation, SplitNow, same-section only), `SuggestionChip` after the Later row, Offer/Accept/Dismiss, Ask First mode for AU-01/AU-04/AU-08 (CheckGroup→GroupNow, ResumeOnRevisit→ResumeNow), promotion/demotion with stats in the DB meta table (`WorkspaceService::Meta/SetMeta`, key `auto_rule_stats`), Settings "Automatic / Ask First / Off".
 - Verified: unit tests, Python tests (78), `mac/build.sh`. Not run in the real app: owner is using this Mac and asked to skip real-app (e2e) runs. Ready: `python3 mac/tests/workspace/check_auto_stage3.py /tmp/ramosus-auto3` (and `check_auto_stage1.py` for stages 1–2, `check_phase2_more.py` for C05/C06/C10).
 - All §6.8 rules are now built behind `RamosusAutoRules` (default off). Next: real-app runs when the owner allows, then decide default-on per rule (D-08).
+
+## Checkpoint 23 — 2026-12-12 (download signal, one Space per window)
+
+- Owner: go on without waiting for the real-app checks (those run in the background once the Mac is idle 15 min; `run_when_idle.sh` in the session scratchpad).
+- Built: Peripheral Signals download dot (C10); per-window Space D-17 behind new flag `RamosusWorkspaceSpaces` (ChooseWindowSpace/FirstUnshown/NeighbourOf in `mori_spaces_core.h` with tests; Show refuses a Space shown elsewhere and offers Move Here; MoveSpaceHere moves live tabs without reload; EnsureWindowSpace in BindAll; SaveWindowSpaceOnClose on WillCloseAllTabs; ListSpaces/ShownSpaceLight per window).
+- Verified: unit tests (spaces, auto rules, workspace, store), Python tests (83), `mac/build.sh`. Not run in the real app.
+- Next: Phase 3 S15 Path (§9.1) — revise §9.1 numbering/requirements first, then core + tests.

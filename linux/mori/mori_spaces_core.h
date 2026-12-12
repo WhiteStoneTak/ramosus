@@ -251,19 +251,85 @@ inline bool Restore(Store& store, Space space, size_t index) {
 
 // The Space `delta` places from the active one, wrapping around (for the
 // next/previous Space shortcuts). Empty when there is only one.
-inline std::optional<std::string> Neighbour(const Store& store, int delta) {
+// The Space `delta` steps from `current` (wrapping).
+inline std::optional<std::string> NeighbourOf(const Store& store,
+                                              std::string_view current,
+                                              int delta) {
   const int count = static_cast<int>(store.spaces.size());
   if (count < 2) {
     return std::nullopt;
   }
   int index = 0;
   for (int i = 0; i < count; ++i) {
-    if (store.spaces[static_cast<size_t>(i)].id == store.active) {
+    if (store.spaces[static_cast<size_t>(i)].id == current) {
       index = i;
     }
   }
   index = ((index + delta) % count + count) % count;
   return store.spaces[static_cast<size_t>(index)].id;
+}
+
+inline std::optional<std::string> Neighbour(const Store& store, int delta) {
+  return NeighbourOf(store, store.active, delta);
+}
+
+// ---- One Space per window (NEXT_GEN_SPEC 3.6, D-17) --------------------------
+
+// The first Space, in sidebar order, that no other window shows and that is
+// not `except`.
+inline std::optional<std::string> FirstUnshown(
+    const Store& store,
+    const std::set<std::string>& shown_elsewhere,
+    std::string_view except = {}) {
+  for (const Space& space : store.spaces) {
+    if (!shown_elsewhere.contains(space.id) && space.id != except) {
+      return space.id;
+    }
+  }
+  return std::nullopt;
+}
+
+struct WindowSpaceChoice {
+  // The Space to show; empty: make a new one.
+  std::string id;
+  // Load the Space's saved tabs (the window holds only a new-tab page);
+  // otherwise the window's tabs are the Space's from now on.
+  bool load_tabs = false;
+  bool operator==(const WindowSpaceChoice&) const = default;
+};
+
+// Which Space a window that has none yet shows:
+// - the one session restore remembered for it, if no other window shows it;
+// - the profile's last shown Space, for the first window;
+// - a window with only a new-tab page (Cmd+N): the first Space no other
+//   window shows, with its tabs;
+// - a window that already has tabs (a tab pulled out, Move to New Window):
+//   a new Space, so no Space's saved tabs are replaced by them;
+// - every Space shown already: a new Space.
+inline WindowSpaceChoice ChooseWindowSpace(
+    const Store& store,
+    const std::set<std::string>& shown_elsewhere,
+    std::string_view remembered,
+    bool only_new_tab_page) {
+  if (!remembered.empty() && Find(store, remembered) &&
+      !shown_elsewhere.contains(std::string(remembered))) {
+    return {std::string(remembered), false};
+  }
+  if (shown_elsewhere.empty()) {
+    if (Find(store, store.active)) {
+      return {store.active, false};
+    }
+    if (!store.spaces.empty()) {
+      return {store.spaces.front().id, false};
+    }
+    return {};
+  }
+  if (only_new_tab_page) {
+    if (std::optional<std::string> id = FirstUnshown(store, shown_elsewhere)) {
+      return {*id, true};
+    }
+  }
+  return {};
 }
 
 inline base::DictValue ToValue(const Store& store) {

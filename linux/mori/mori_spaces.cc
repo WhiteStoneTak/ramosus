@@ -12,6 +12,7 @@
 
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/i18n/case_conversion.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -39,10 +40,19 @@
 #include "chrome/browser/ui/views/mori/mori_spaces_core.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
+#include "chrome/browser/ui/views/mori/mori_activities.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "chrome/browser/ui/views/mori/mori_workspace_hooks.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "components/constrained_window/constrained_window_views.h"
+#include "chrome/browser/sessions/session_service.h"
+#include "chrome/browser/sessions/session_service_factory.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/browser/ui/browser_tabstrip.h"
+#include "chrome/browser/ui/tabs/tab_enums.h"
+#include "chrome/browser/ui/tabs/tab_model.h"
+#include "chrome/common/webui_url_constants.h"
+#include "components/tabs/public/split_tab_data.h"
 #include "components/sessions/core/serialized_navigation_entry.h"
 #include "components/sessions/core/serialized_user_agent_override.h"
 #include "components/tabs/public/tab_interface.h"
@@ -150,6 +160,89 @@ std::string NewId() {
   return base::Uuid::GenerateRandomV4().AsLowercaseString();
 }
 
+// ---- One Space per window (3.6, D-17) ---------------------------------------
+
+bool PerWindow(Profile* profile) {
+  return base::FeatureList::IsEnabled(kRamosusWorkspaceSpaces) &&
+         WorkspaceService::IsEnabledFor(profile);
+}
+
+std::map<BrowserWindowInterface*, std::string>& WindowSpaces() {
+  static base::NoDestructor<std::map<BrowserWindowInterface*, std::string>>
+      spaces;
+  return *spaces;
+}
+
+std::map<BrowserWindowInterface*, base::CallbackListSubscription>&
+WindowSpaceSubscriptions() {
+  static base::NoDestructor<
+      std::map<BrowserWindowInterface*, base::CallbackListSubscription>>
+      subscriptions;
+  return *subscriptions;
+}
+
+// The Space the window shows; empty with the feature on and none chosen
+// yet. Without the feature, the profile's.
+std::string CurrentOf(BrowserWindowInterface* browser,
+                      const spaces::Store& store) {
+  if (!PerWindow(browser->GetProfile())) {
+    return store.active;
+  }
+  auto it = WindowSpaces().find(browser);
+  return it == WindowSpaces().end() ? std::string() : it->second;
+}
+
+std::set<std::string> ShownElsewhere(BrowserWindowInterface* browser) {
+  std::set<std::string> shown;
+  for (const auto& [other, id] : WindowSpaces()) {
+    if (other != browser && other->GetProfile() == browser->GetProfile()) {
+      shown.insert(id);
+    }
+  }
+  return shown;
+}
+
+BrowserWindowInterface* WindowShowing(Profile* profile,
+                                      const std::string& id,
+                                      BrowserWindowInterface* except) {
+  for (const auto& [window, shown] : WindowSpaces()) {
+    if (window != except && window->GetProfile() == profile && shown == id) {
+      return window;
+    }
+  }
+  return nullptr;
+}
+
+void SetWindowSpace(BrowserWindowInterface* browser,
+                    spaces::Store& store,
+                    const std::string& id) {
+  WindowSpaces()[browser] = id;
+  store.active = id;  // The last one shown: new windows and older builds.
+  if (!WindowSpaceSubscriptions().contains(browser)) {
+    WindowSpaceSubscriptions()[browser] =
+        browser->RegisterBrowserDidClose(base::BindRepeating(
+            [](BrowserWindowInterface* closed) {
+              WindowSpaces().erase(closed);
+              const uintptr_t key = reinterpret_cast<uintptr_t>(closed);
+              base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+                  FROM_HERE,
+                  base::BindOnce(
+                      [](uintptr_t key) {
+                        std::erase_if(WindowSpaceSubscriptions(),
+                                      [key](const auto& entry) {
+                                        return reinterpret_cast<uintptr_t>(
+                                                   entry.first) == key;
+                                      });
+                      },
+                      key));
+            }));
+  }
+  if (SessionService* session =
+          SessionServiceFactory::GetForProfile(browser->GetProfile())) {
+    session->AddWindowExtraData(browser->GetSessionID(), kWindowSpaceKey, id);
+  }
+}
+
 // The tabs that belong to a Space: everything but favorites.
 std::vector<spaces::SavedTab> Snapshot(TabStripModel* model, int* selected) {
   std::vector<spaces::SavedTab> out;
@@ -254,13 +347,31 @@ void Show(BrowserWindowInterface* browser,
           SpaceStore* spaces_store,
           const std::string& id) {
   spaces::Store& store = spaces_store->store();
-  if (id == store.active || !spaces::Find(store, id)) {
+  const std::string current = CurrentOf(browser, store);
+  if (id == current || !spaces::Find(store, id)) {
+    return;
+  }
+  // D-17: a Space is shown in one window at a time.
+  if (PerWindow(browser->GetProfile()) &&
+      WindowShowing(browser->GetProfile(), id, browser)) {
+    ShowToastWithAction(
+        browser,
+        u"“" + base::UTF8ToUTF16(spaces::Find(store, id)->name) +
+            u"” is open in another window",
+        "layers", u"Move Here",
+        base::BindOnce(
+            [](base::WeakPtr<BrowserWindowInterface> weak, std::string id) {
+              if (BrowserWindowInterface* browser = weak.get()) {
+                MoveSpaceHere(browser, id);
+              }
+            },
+            browser->GetWeakPtr(), id));
     return;
   }
   TabStripModel* model = browser->GetTabStripModel();
 
   // Leaving: remember what is on screen.
-  if (spaces::Space* leaving = spaces::Find(store, store.active)) {
+  if (spaces::Space* leaving = spaces::Find(store, current)) {
     int selected = -1;
     leaving->tabs = Snapshot(model, &selected);
     leaving->selected = selected;
@@ -318,7 +429,11 @@ void Show(BrowserWindowInterface* browser,
       }
     }
   }
-  store.active = id;
+  if (PerWindow(browser->GetProfile())) {
+    SetWindowSpace(browser, store, id);
+  } else {
+    store.active = id;
+  }
   spaces_store->Changed();
 }
 
@@ -618,7 +733,7 @@ class SpaceSwitcher : public views::View,
       return;
     }
     bead_light_ = -1;
-    for (const SpaceInfo& info : ListSpaces(browser_->GetProfile())) {
+    for (const SpaceInfo& info : ListSpaces(browser_)) {
       if (info.active) {
         bead_light_ = info.light;
       }
@@ -677,7 +792,7 @@ class SpaceSwitcher : public views::View,
     menu_model_.Clear();
     menu_model_.AddItem(kRename, u"Edit Space…");
     menu_model_.AddItem(kDelete, u"Delete Space…");
-    menu_model_.SetEnabledAt(1, ListSpaces(browser_->GetProfile()).size() > 1);
+    menu_model_.SetEnabledAt(1, ListSpaces(browser_).size() > 1);
     runner_ = std::make_unique<views::MenuRunner>(
         &menu_model_,
         views::MenuRunner::HAS_MNEMONICS | views::MenuRunner::CONTEXT_MENU);
@@ -693,7 +808,7 @@ class SpaceSwitcher : public views::View,
     } else if (command_id == kDelete) {
       PromptDeleteSpace(browser_, menu_target_);
     } else if (command_id >= kSwitchBase) {
-      const auto spaces = ListSpaces(browser_->GetProfile());
+      const auto spaces = ListSpaces(browser_);
       const size_t index = static_cast<size_t>(command_id - kSwitchBase);
       if (index < spaces.size()) {
         SwitchSpace(browser_, spaces[index].id);
@@ -710,7 +825,7 @@ class SpaceSwitcher : public views::View,
     menu_anchor_ = nullptr;
     RemoveAllChildViews();
     chip_ids_.clear();
-    const std::vector<SpaceInfo> all = ListSpaces(browser_->GetProfile());
+    const std::vector<SpaceInfo> all = ListSpaces(browser_);
     // Up to kMaxChips buttons; with more Spaces the active one stays in view
     // and "…" lists them all.
     std::vector<const SpaceInfo*> shown;
@@ -752,7 +867,7 @@ class SpaceSwitcher : public views::View,
 
   void ShowAll() {
     menu_model_.Clear();
-    const auto all = ListSpaces(browser_->GetProfile());
+    const auto all = ListSpaces(browser_);
     for (size_t i = 0; i < all.size(); ++i) {
       menu_model_.AddCheckItem(kSwitchBase + static_cast<int>(i), all[i].name);
     }
@@ -770,7 +885,7 @@ class SpaceSwitcher : public views::View,
     if (command_id < kSwitchBase) {
       return false;
     }
-    const auto all = ListSpaces(browser_->GetProfile());
+    const auto all = ListSpaces(browser_);
     const size_t index = static_cast<size_t>(command_id - kSwitchBase);
     return index < all.size() && all[index].active;
   }
@@ -865,6 +980,183 @@ std::string ShownSpaceId(Profile* profile) {
   return store->loaded() ? store->store().active : std::string();
 }
 
+std::string ShownSpaceIdFor(BrowserWindowInterface* browser) {
+  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  if (!store->loaded()) {
+    return std::string();
+  }
+  const std::string current = CurrentOf(browser, store->store());
+  return current.empty() ? store->store().active : current;
+}
+
+std::vector<SpaceInfo> ListSpaces(BrowserWindowInterface* browser) {
+  std::vector<SpaceInfo> spaces = ListSpaces(browser->GetProfile());
+  const std::string shown = ShownSpaceIdFor(browser);
+  for (SpaceInfo& info : spaces) {
+    info.active = info.id == shown;
+  }
+  return spaces;
+}
+
+std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(
+    BrowserWindowInterface* browser) {
+  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  if (!store->loaded()) {
+    return std::nullopt;
+  }
+  const spaces::Space* space =
+      spaces::Find(store->store(), ShownSpaceIdFor(browser));
+  if (!space || space->light < 0 || space->light >= spaces::kLightCount) {
+    return std::nullopt;
+  }
+  return kThemeGradients[space->light];
+}
+
+void EnsureWindowSpace(BrowserWindowInterface* browser,
+                       const std::string& remembered) {
+  if (!PerWindow(browser->GetProfile()) || WindowSpaces().contains(browser)) {
+    return;
+  }
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!spaces_store->loaded()) {
+    return;
+  }
+  spaces::Store& store = spaces_store->store();
+  TabStripModel* model = browser->GetTabStripModel();
+  bool only_new_tab_page = false;
+  if (model->count() - model->IndexOfFirstNonPinnedTab() == 1) {
+    content::WebContents* contents = model->GetWebContentsAt(model->count() - 1);
+    only_new_tab_page =
+        contents->GetVisibleURL() == GURL(chrome::kChromeUINewTabURL) ||
+        contents->GetVisibleURL().spec().starts_with("chrome://newtab");
+  }
+  const spaces::WindowSpaceChoice choice = spaces::ChooseWindowSpace(
+      store, ShownElsewhere(browser), remembered, only_new_tab_page);
+  if (choice.id.empty()) {
+    // Every Space is shown, or the window brought its own tabs: a new one.
+    std::optional<std::string> id = spaces::Create(
+        store, NewId(), spaces::UniqueName(store));
+    if (!id) {
+      ShowToast(browser, u"That's as many Spaces as Ramosus keeps");
+      return;  // Shares the last shown Space, as before D-17.
+    }
+    SetWindowSpace(browser, store, *id);
+    spaces_store->Changed();
+    ShowToastWithAction(
+        browser,
+        u"This window has its own Space, “" +
+            base::UTF8ToUTF16(spaces::Find(store, *id)->name) + u"”",
+        "layers", u"Rename",
+        base::BindOnce(
+            [](base::WeakPtr<BrowserWindowInterface> weak, std::string id) {
+              if (BrowserWindowInterface* browser = weak.get()) {
+                PromptRenameSpace(browser, id);
+              }
+            },
+            browser->GetWeakPtr(), *id));
+    return;
+  }
+  if (choice.load_tabs) {
+    Show(browser, spaces_store, choice.id);  // Replaces the new-tab page.
+    return;
+  }
+  SetWindowSpace(browser, store, choice.id);
+  spaces_store->Changed();
+}
+
+void SaveWindowSpaceOnClose(BrowserWindowInterface* browser) {
+  if (!PerWindow(browser->GetProfile())) {
+    return;
+  }
+  auto it = WindowSpaces().find(browser);
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (it == WindowSpaces().end() || !spaces_store->loaded()) {
+    return;
+  }
+  if (spaces::Space* space = spaces::Find(spaces_store->store(), it->second)) {
+    int selected = -1;
+    space->tabs = Snapshot(browser->GetTabStripModel(), &selected);
+    space->selected = selected;
+    spaces_store->Changed();
+  }
+}
+
+void MoveSpaceHere(BrowserWindowInterface* target, const std::string& id) {
+  Profile* profile = target->GetProfile();
+  SpaceStore* spaces_store = SpaceStore::For(profile);
+  BrowserWindowInterface* holder = WindowShowing(profile, id, target);
+  if (!PerWindow(profile) || !spaces_store->loaded() || !holder) {
+    return;
+  }
+  spaces::Store& store = spaces_store->store();
+  TabStripModel* to = target->GetTabStripModel();
+  TabStripModel* from = holder->GetTabStripModel();
+  // 1. The target leaves its Space (saved, as a switch would).
+  if (spaces::Space* leaving = spaces::Find(store, CurrentOf(target, store))) {
+    int selected = -1;
+    leaving->tabs = Snapshot(to, &selected);
+    leaving->selected = selected;
+  }
+  std::vector<tabs::TabHandle> old_tabs;
+  for (int i = to->IndexOfFirstNonPinnedTab(); i < to->count(); ++i) {
+    old_tabs.push_back(to->GetTabAtIndex(i)->GetHandle());
+  }
+  // 2. The Space's live tabs, in order, without reloading. Splits are
+  // undone first (a split moves as two tabs); the holder keeps a blank tab
+  // so it stays open.
+  std::vector<tabs::TabHandle> moving;
+  tabs::TabInterface* was_active = from->GetActiveTab();
+  for (int i = from->IndexOfFirstNonPinnedTab(); i < from->count(); ++i) {
+    moving.push_back(from->GetTabAtIndex(i)->GetHandle());
+  }
+  for (const tabs::TabHandle& handle : moving) {
+    if (tabs::TabInterface* tab = handle.Get()) {
+      if (std::optional<split_tabs::SplitTabId> split = tab->GetSplit()) {
+        from->RemoveSplit(*split);
+      }
+    }
+  }
+  chrome::AddTabAt(holder, GURL(), -1, /*foreground=*/true);
+  SetWindowSpace(target, store, id);
+  WindowSpaces().erase(holder);
+  tabs::TabHandle select;
+  for (const tabs::TabHandle& handle : moving) {
+    tabs::TabInterface* tab = handle.Get();
+    const int index = tab ? from->GetIndexOfTab(tab) : TabStripModel::kNoTab;
+    if (index == TabStripModel::kNoTab) {
+      continue;
+    }
+    const bool selected = tab == was_active;
+    std::unique_ptr<tabs::TabModel> detached =
+        from->DetachTabAtForInsertion(index);
+    const int at = to->InsertDetachedTabAt(to->count(), std::move(detached),
+                                           AddTabTypes::ADD_NONE);
+    if (selected && at != TabStripModel::kNoTab) {
+      select = to->GetTabAtIndex(at)->GetHandle();
+    }
+  }
+  MoveOpenActivities(holder, target);
+  if (tabs::TabInterface* tab = select.Get()) {
+    to->ActivateTabAt(to->GetIndexOfTab(tab));
+  } else if (to->count() > static_cast<int>(old_tabs.size())) {
+    to->ActivateTabAt(to->count() - 1);
+  }
+  {
+    // 3. The target's old tabs close; their pages stay in its old Space.
+    ScopedKeepPagesOnClose keep(target);
+    for (const tabs::TabHandle& handle : old_tabs) {
+      tabs::TabInterface* tab = handle.Get();
+      const int index = tab ? to->GetIndexOfTab(tab) : TabStripModel::kNoTab;
+      if (index != TabStripModel::kNoTab) {
+        to->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
+      }
+    }
+  }
+  spaces_store->Changed();
+  // 4. The other window shows a free Space (or a new one).
+  EnsureWindowSpace(holder, std::string());
+}
+
 std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(Profile* profile) {
   SpaceStore* store = SpaceStore::For(profile);
   if (!store->loaded()) {
@@ -916,7 +1208,9 @@ void SwitchSpaceBy(BrowserWindowInterface* browser, int delta) {
     return;
   }
   if (std::optional<std::string> id =
-          spaces::Neighbour(spaces_store->store(), delta)) {
+          spaces::NeighbourOf(spaces_store->store(),
+                              CurrentOf(browser, spaces_store->store()),
+                              delta)) {
     Show(browser, spaces_store, *id);
   }
 }
@@ -1004,7 +1298,14 @@ void PromptDeleteSpace(BrowserWindowInterface* browser, const std::string& id) {
                 SpaceStore* spaces_store =
                     SpaceStore::For(browser->GetProfile());
                 spaces::Store& store = spaces_store->store();
-                const bool was_active = store.active == id;
+                if (PerWindow(browser->GetProfile()) &&
+                    WindowShowing(browser->GetProfile(), id, browser)) {
+                  ShowToast(browser,
+                            u"That Space is open in another window. Close "
+                            u"it there first.");
+                  return;
+                }
+                const bool was_active = CurrentOf(browser, store) == id;
                 const auto position =
                     std::ranges::find(store.spaces, id, &spaces::Space::id);
                 const size_t index =
@@ -1014,7 +1315,10 @@ void PromptDeleteSpace(BrowserWindowInterface* browser, const std::string& id) {
                   // Show a neighbour first, so the Space's tabs are saved and
                   // then the Space goes with them.
                   const std::optional<std::string> next =
-                      spaces::Neighbour(store, -1);
+                      PerWindow(browser->GetProfile())
+                          ? spaces::FirstUnshown(store,
+                                                 ShownElsewhere(browser), id)
+                          : spaces::Neighbour(store, -1);
                   if (!next) {
                     return;
                   }
@@ -1078,9 +1382,15 @@ int AddTabsToNamedSpace(BrowserWindowInterface* browser,
     target = spaces::Find(store, *id);
   }
   std::set<std::string> have;
-  const bool live = target->id == store.active;
+  // The window showing the Space gets the tabs live (one Space per window:
+  // maybe another window).
+  BrowserWindowInterface* live_window =
+      PerWindow(browser->GetProfile())
+          ? WindowShowing(browser->GetProfile(), target->id, nullptr)
+          : (target->id == store.active ? browser : nullptr);
+  const bool live = live_window != nullptr;
   if (live) {
-    TabStripModel* model = browser->GetTabStripModel();
+    TabStripModel* model = live_window->GetTabStripModel();
     for (int i = 0; i < model->count(); ++i) {
       have.insert(model->GetWebContentsAt(i)->GetLastCommittedURL().spec());
       have.insert(model->GetWebContentsAt(i)->GetVisibleURL().spec());
@@ -1096,7 +1406,7 @@ int AddTabsToNamedSpace(BrowserWindowInterface* browser,
       continue;
     }
     if (live) {
-      RestoreSavedTab(browser, tab);
+      RestoreSavedTab(live_window, tab);
     } else if (target->tabs.size() < spaces::kMaxTabsPerSpace) {
       target->tabs.push_back(std::move(tab));
     } else {

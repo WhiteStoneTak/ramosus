@@ -283,7 +283,7 @@ class SpaceEditorView : public views::View, public views::TextfieldController {
 
  private:
   const SpaceInfo* Find() {
-    spaces_ = ListSpaces(browser_->GetProfile());
+    spaces_ = ListSpaces(browser_);
     for (const SpaceInfo& space : spaces_) {
       if (space.id == id_) {
         return &space;

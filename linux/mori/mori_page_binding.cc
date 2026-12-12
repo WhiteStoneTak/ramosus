@@ -170,6 +170,10 @@ class WindowTracker : public TabStripModelObserver {
           activities != it->second.end()) {
         RestoreOpenActivities(browser, activities->second);
       }
+      if (auto space = it->second.find(kWindowSpaceKey);
+          space != it->second.end()) {
+        remembered_space_ = space->second;
+      }
       RestoredWindowData().erase(it);
     }
     browser->GetTabStripModel()->AddObserver(this);
@@ -224,6 +228,9 @@ class WindowTracker : public TabStripModelObserver {
       return;
     }
     SyncSpaces();
+    // One Space per window (3.6): chosen before the tabs get pages, so
+    // they are filed under it.
+    EnsureWindowSpace(browser_, remembered_space_);
     bound_ = true;
     TabStripModel* model = browser_->GetTabStripModel();
     for (int i = 0; i < model->count(); ++i) {
@@ -261,6 +268,11 @@ class WindowTracker : public TabStripModelObserver {
     if (selection.active_tab_changed() && selection.new_tab) {
       OnActivated(selection.new_tab);
     }
+  }
+
+  // The window closes: its tabs are saved as its Space's (3.6).
+  void WillCloseAllTabs(TabStripModel* model) override {
+    SaveWindowSpaceOnClose(browser_);
   }
 
   void OnTabChangedAt(tabs::TabInterface* tab,
@@ -515,6 +527,7 @@ class WindowTracker : public TabStripModelObserver {
   void OnActivated(tabs::TabInterface* tab) {
     if (content::WebContents* contents = tab->GetContents()) {
       contents->RemoveUserData(UnseenTag::UserDataKey());
+      ClearPeripheralSignal(contents);
     }
     EndFocusIfOutside(tab);
     dwell_.Start(FROM_HERE, base::Milliseconds(1000),
@@ -633,6 +646,7 @@ class WindowTracker : public TabStripModelObserver {
   bool bound_ = false;
   bool reconcile_posted_ = false;
   bool scene_posted_ = false;
+  std::string remembered_space_;
   base::OneShotTimer dwell_;
   base::WeakPtrFactory<WindowTracker> weak_factory_{this};
 };
@@ -700,6 +714,7 @@ void AttachWorkspaceWindow(BrowserWindowInterface* browser) {
   }
   Trackers()[browser] = std::make_unique<WindowTracker>(browser, service);
   AttachAutoRules(browser);
+  WatchDownloadSignals(browser->GetProfile());
 }
 
 bool NeverShownThisRun(const content::WebContents* contents) {
@@ -712,7 +727,7 @@ void PlaceNextNewTabInActivity(BrowserWindowInterface* browser,
 }
 
 std::string WorkspaceSpaceOf(BrowserWindowInterface* browser) {
-  return ShownSpaceId(browser->GetProfile());
+  return ShownSpaceIdFor(browser);
 }
 
 ScopedKeepPagesOnClose::ScopedKeepPagesOnClose(BrowserWindowInterface* browser)

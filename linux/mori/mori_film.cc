@@ -484,7 +484,7 @@ ThemeColors LightFor(BrowserWindowInterface* browser) {
   if (!browser || !browser->GetProfile()) {
     return std::nullopt;
   }
-  if (ThemeColors space = ShownSpaceLight(browser->GetProfile())) {
+  if (ThemeColors space = ShownSpaceLight(browser)) {
     return space;
   }
   return GetTheme(browser);

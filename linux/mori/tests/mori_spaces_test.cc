@@ -171,6 +171,36 @@ void IconsAndLights() {
   CHECK_EQ(read->spaces[1].light, -1);
   CHECK_EQ(read->spaces[2].light, 2);
 }
+void OneSpacePerWindow() {
+  Store store = ThreeSpaces();
+  store.active = store.spaces[1].id;
+  const std::string first = store.spaces[0].id;
+  const std::string second = store.spaces[1].id;
+  const std::string third = store.spaces[2].id;
+  // First window: the last shown Space, tabs as they are.
+  CHECK(ChooseWindowSpace(store, {}, "", true) ==
+        (WindowSpaceChoice{second, false}));
+  // Remembered by session restore and free: that one.
+  CHECK(ChooseWindowSpace(store, {second}, third, false) ==
+        (WindowSpaceChoice{third, false}));
+  // Remembered but shown elsewhere: as if new.
+  CHECK(ChooseWindowSpace(store, {third}, third, true) ==
+        (WindowSpaceChoice{first, true}));
+  // Cmd+N: the first free Space, with its tabs.
+  CHECK(ChooseWindowSpace(store, {first}, "", true) ==
+        (WindowSpaceChoice{second, true}));
+  // A torn-off tab: a new Space, nobody's saved tabs replaced.
+  CHECK(ChooseWindowSpace(store, {first}, "", false) == WindowSpaceChoice());
+  // All shown: a new Space.
+  CHECK(ChooseWindowSpace(store, {first, second, third}, "", true) ==
+        WindowSpaceChoice());
+  CHECK(FirstUnshown(store, {first}, second) == third);
+  CHECK(!FirstUnshown(store, {first, second, third}));
+  // Neighbours of any Space, not only the last shown one.
+  CHECK(NeighbourOf(store, third, 1) == first);
+  CHECK(NeighbourOf(store, first, -1) == third);
+  CHECK(Neighbour(store, 1) == NeighbourOf(store, second, 1));
+}
 }  // namespace
 
 int main() {
@@ -182,5 +212,6 @@ int main() {
   RoundTripKeepsEverything();
   DamagedFilesAreRepaired();
   IconsAndLights();
+  OneSpacePerWindow();
   std::cout << "Spaces regressions passed\n";
 }

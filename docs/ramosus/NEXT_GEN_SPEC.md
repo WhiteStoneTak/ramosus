@@ -1790,6 +1790,15 @@ VoiceOver（見出し・Saved 一覧・棚・チップ・パネルの読み上�
 - AU-07: 表示だけなので通知の枠は使わない。自動で入った Focus を利用者が終えた（または外に出た）ら、その Activity には 1 時間入らない。
 - “Why Is This Here?”: タブの右クリックに出す。押すとトーストで理由と時刻を出し、操作は “Don't Do This Again”（その規則を Off）。取り消しは元のトーストの Undo か Rewind に任せる。記録はウィンドウごとの直近 50 件で、保存しない。
 
+Peripheral Signals のダウンロードと、ウィンドウごとの Space（2026-12-12）で決めたこと:
+
+- ダウンロード（§7.8）: `download::AllDownloadItemNotifier` で完了（`COMPLETE`）を受け、`content::DownloadItemUtils::GetWebContents()` のタブが選ばれていなければ、そのページに印を付ける。印は Activity 見出しの点（音声と同じ）に出し、そのタブを選ぶと消える。危険なダウンロードの警告は Chromium のまま。Today の行（Chromium のタブの行）には点を出していない。光らせる演出（600 ms）は未実装。
+- ウィンドウごとの Space（§3.6、D-17）はフラグ `RamosusWorkspaceSpaces`（ワークスペースが有効なときだけ効く）。フラグが無効なら従来どおり（プロファイルで 1 つの「表示中」）。
+  - 新しいウィンドウの Space は `spaces::ChooseWindowSpace()`: セッション復元が覚えていた Space（他で表示していなければ）→ 最初のウィンドウは最後に表示した Space → 新しいタブページだけのウィンドウ（⌘N）は他で表示していない最初の Space を、その保存済みタブごと → すでにタブを持つウィンドウ（タブを引き出した、Move to New Window）と、すべての Space が表示中のときは新しい Space を作る（トースト “This window has its own Space · Rename”）。既存の Space の保存済みタブを、持ち込んだタブで上書きしないため。
+  - 他のウィンドウで表示中の Space を選んだとき、§3.6 は「そのウィンドウを前面に出す」としていたが、今いるウィンドウに留まり、トースト “‘S’ is open in another window · Move Here” を出すことにした（前面のウィンドウが入れ替わると、どちらで Move Here するのか分かりにくいため）。
+  - Move Here は、元のウィンドウの Favorites 以外のタブを `DetachTabAtForInsertion` / `InsertDetachedTabAt` で移す（再読み込みしない）。開いている Activity も移す。分割は先に解く（2 枚のタブとして移る）。元のウィンドウは空白のタブを 1 枚持ってから、空いている Space を表示する。
+  - ウィンドウを閉じるときは `WillCloseAllTabs` で、そのタブをその Space の保存済みタブにする。表示中の Space を別のウィンドウが表示していたら削除できない。Space の切り替え（⌘⌃←→）は、そのウィンドウの Space の隣へ。
+
 自動の規則・段階 3（S14c、2026-12-12）で決めたこと:
 
 - 提案のチップ（`SuggestionChip`）はサイドバーの Later の行の後に置く（§11.3 の「フッターの上」ではなく、行の並びの最後）。中身は Lucide `lightbulb`、提案の文、操作（“Compare” など）と “Dismiss Suggestion”（×）。提案はウィンドウごとに 1 つで、新しい提案は前のものを置き換える。

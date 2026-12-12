@@ -31,6 +31,7 @@ namespace mori {
 BASE_FEATURE(kRamosusWorkspace, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusMoveToFront, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusAutoRules, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kRamosusWorkspaceSpaces, base::FEATURE_DISABLED_BY_DEFAULT);
 
 namespace {
 
