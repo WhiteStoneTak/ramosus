@@ -814,6 +814,14 @@ void SplitBeside(base::WeakPtr<BrowserWindowInterface> browser,
 
 }  // namespace
 
+bool SidebarTabDragStaysInWindow(BrowserWindowInterface* browser) {
+  BrowserView* browser_view =
+      browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
+  return browser_view &&
+         browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+         RegionOf(browser_view);
+}
+
 SidebarTabDrag UpdateSidebarTabDrag(BrowserWindowInterface* browser,
                                     const std::vector<tabs::TabHandle>& tabs,
                                     const gfx::Point& point) {

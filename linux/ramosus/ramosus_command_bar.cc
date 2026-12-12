@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#include "base/callback_list.h"
+#include "base/no_destructor.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -124,6 +126,11 @@ constexpr size_t kIdleTabs = 5;
 // Zen's floating URL bar.
 constexpr float kPanelRadius = kRadiusLauncher;
 constexpr int kInputRowHeight = 62;
+
+base::RepeatingClosureList& VisibilityCallbacks() {
+  static base::NoDestructor<base::RepeatingClosureList> callbacks;
+  return *callbacks;
+}
 constexpr int kRowHeight = 45;
 constexpr int kRowGap = 4;
 constexpr int kIconSize = 16;
@@ -488,6 +495,7 @@ class CommandBar : public views::View,
     field_->SelectAll(false);
     ShowIdle();
     GetWidget()->StackAtTop();
+    VisibilityCallbacks().Notify();
     GetWidget()->Show();
     field_->RequestFocus();
   }
@@ -498,6 +506,7 @@ class CommandBar : public views::View,
     }
     controller_->Stop(AutocompleteStopReason::kClobbered);
     GetWidget()->Hide();
+    VisibilityCallbacks().Notify();
   }
 
   // views::TextfieldController:
@@ -907,32 +916,14 @@ class CommandBar : public views::View,
     }
   }
 
-  // As Mori: 63% of the window's width (560 to 910px), centred, its top
-  // 31.6% down the window (at most 296px).
   void UpdateBounds() {
     if (!GetWidget()) {
       return;
     }
-    gfx::Rect area = browser_view_->GetLocalBounds();
-    // Ramosus: centred over the page card, not the whole window (the
-    // sidebar is beside it), when the card has room for the bar.
-    if (views::View* page = browser_view_->contents_container();
-        page && page->GetVisible()) {
-      const gfx::Rect card = views::View::ConvertRectToTarget(
-          page, browser_view_, page->GetLocalBounds());
-      if (card.width() >= 600) {
-        area = gfx::Rect(card.x(), area.y(), card.width(), area.height());
-      }
-    }
-    const int width = std::min(
-        std::clamp(static_cast<int>(area.width() * 0.63), 560, 910),
-        area.width() - 32);
-    const int top =
-        std::clamp(static_cast<int>(area.height() * 0.316), 16, 296);
-    gfx::Rect bounds(area.x() + (area.width() - width) / 2 -
-                         kShadowInsets.left(),
-                     area.y() + top - kShadowInsets.top(),
-                     width + kShadowInsets.width(),
+    const gfx::Rect input = CommandBarInputBounds(browser_view_);
+    gfx::Rect bounds(input.x() - kShadowInsets.left(),
+                     input.y() - kShadowInsets.top(),
+                     input.width() + kShadowInsets.width(),
                      GetPreferredSize().height());
     PlaceChildWidget(browser_view_, GetWidget(), bounds);
   }
@@ -1036,6 +1027,42 @@ bool ShowCommandBar(BrowserWindowInterface* browser, CommandBarMode mode) {
   }
   host->bar()->Show(IsLittleWindow(browser) ? CommandBarMode::kCurrentTab : mode);
   return true;
+}
+
+// As Mori: 63% of the window's width (560 to 910px), centred, its top 31.6%
+// down the window (at most 296px).
+gfx::Rect CommandBarInputBounds(BrowserView* browser_view) {
+  gfx::Rect area = browser_view->GetLocalBounds();
+  // Ramosus: centred over the page card, not the whole window (the sidebar
+  // is beside it), when the card has room for the bar.
+  if (views::View* page = browser_view->contents_container();
+      page && page->GetVisible()) {
+    const gfx::Rect card = views::View::ConvertRectToTarget(
+        page, browser_view, page->GetLocalBounds());
+    if (card.width() >= 600) {
+      area = gfx::Rect(card.x(), area.y(), card.width(), area.height());
+    }
+  }
+  const int width = std::min(
+      std::clamp(static_cast<int>(area.width() * 0.63), 560, 910),
+      area.width() - 32);
+  const int top = std::clamp(static_cast<int>(area.height() * 0.316), 16, 296);
+  return gfx::Rect(area.x() + (area.width() - width) / 2, area.y() + top,
+                   width, kInputRowHeight);
+}
+
+bool IsCommandBarShowing(BrowserWindowInterface* browser) {
+  BrowserView* browser_view =
+      browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
+  CommandBarHost* host =
+      browser_view ? browser_view->GetProperty(kCommandBarHostKey) : nullptr;
+  return host && host->bar() && host->bar()->GetWidget() &&
+         host->bar()->GetWidget()->IsVisible();
+}
+
+base::CallbackListSubscription AddCommandBarVisibilityCallback(
+    base::RepeatingClosure callback) {
+  return VisibilityCallbacks().Add(std::move(callback));
 }
 
 bool OpensCommandBarFromAddressField(BrowserWindowInterface* browser) {

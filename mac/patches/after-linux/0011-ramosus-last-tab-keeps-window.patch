@@ -1,0 +1,28 @@
+--- a/chrome/browser/ui/browser_tab_strip_model_delegate.cc
++++ b/chrome/browser/ui/browser_tab_strip_model_delegate.cc
+@@ -464,9 +464,11 @@
+     }
+   }
+ 
++  // Ramosus: closing the last tab keeps the window, with a new tab (as in
++  // Arc); --close-window-with-last-tab=always brings back Chromium's way.
+   if (model->count() == 1 && IsNormalWindow() &&
+       base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+-          "close-window-with-last-tab") == "never") {
++          "close-window-with-last-tab") != "always") {
+     AddTabAt(GURL(), -1, true, std::nullopt, false);
+   }
+ 
+--- a/chrome/browser/ui/tabs/tab_strip_model.cc
++++ b/chrome/browser/ui/tabs/tab_strip_model.cc
+@@ -3433,8 +3433,9 @@
+   if (!tabs_to_close.empty() && !closing_all_ &&
+       static_cast<int>(tabs_to_close.size()) == count() &&
+       delegate()->IsNormalWindow() &&
++      // Ramosus: the window stays (browser_tab_strip_model_delegate.cc).
+       base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+-          "close-window-with-last-tab") == "never") {
++          "close-window-with-last-tab") != "always") {
+     delegate()->AddTabAt(GURL(), -1, true);
+   }
+   ReentrancyCheck reentrancy_check(&reentrancy_guard_);

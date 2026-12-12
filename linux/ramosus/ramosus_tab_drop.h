@@ -44,6 +44,11 @@ SidebarTabDrag UpdateSidebarTabDrag(BrowserWindowInterface* browser,
                                     const std::vector<tabs::TabHandle>& tabs,
                                     const gfx::Point& screen_point);
 
+// In a window with the sidebar, dragging every tab (one tab in the Space,
+// or all selected) is still a tab drag: Chromium would move the window
+// instead (patch after-linux 0012). The window moves by its title area.
+bool SidebarTabDragStaysInWindow(BrowserWindowInterface* browser);
+
 // The drag ended (dropped or cancelled): the lights fade where they are.
 void EndSidebarTabDrag(BrowserWindowInterface* browser);
 

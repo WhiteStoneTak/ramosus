@@ -360,3 +360,15 @@
 - Verified: compiles without warnings, `mac/build.sh` PASS (framework embedded, no feed → off, strict codesign verify OK), Python 134 PASS; `sign_update --ed-key-file` with an openssl test key signs/verifies (tamper rejected), and the derived public key verifies Sparkle's signature independently; `make_test_update.py` produced a signed 195 MB update + appcast whose signature verifies.
 - Not yet run: the real-app update (`check_updater.py`), owner to run from a desktop Space.
 - Owner runs (17:56–18:10): first launch used the build tree's app (check_phase2_docking overrides RAMOSUS_APP on import; fixed 903f838). Then: "Check for Updates…" found and chosen through AX, Sparkle's "Install Update" pressed, but no install. Sparkle's binary states the rule: the new version must be signed with exactly the same certificate as the old one; ad-hoc signatures never match, so the ad-hoc test update is refused by design. make_test_update.py now signs both copies with mac/release/sign.sh when RAMOSUS_SIGN_IDENTITY is set (the owner's Developer ID; codesign reads their Keychain, not us); check_updater.py saves Sparkle's window texts (`sparkle-windows.txt`). Next: owner reruns both with their identity.
+
+## Checkpoint 36 — 2026-12-12 (owner's UX list)
+
+- Search engines: `ramosus_search_engines.{h,cc}` — Google, Bing, DuckDuckGo, Brave, Perplexity (URLs from Chromium 157's prepopulated_engines.json; Google's plain search URL, no suggestions — its suggest URL needs Google-only parameters/API key), added if missing at each window; Google made default once per profile (`search_engines_set_up` in Ramosus Settings.json); Settings offers exactly these, in order.
+- Wording: "mori-sync" in Sync hints/errors → "sync server"; command-bar keywords. `mori://` (internal scheme) kept.
+- App icon: `ramosus_app_icon{.h,.cc,_mac.mm}` (NSApp.applicationIconImage) in Settings › About and the empty window.
+- Empty window: its field now sits exactly where the command bar opens (`CommandBarInputBounds`, shared with the bar's UpdateBounds) and is not drawn while the bar is open (`IsCommandBarShowing` + visibility callbacks) — no second field.
+- Last tab: after-linux 0011 — Chromium's own `close-window-with-last-tab` handling (model ExecuteCloseTabs and delegate CloseTab, both before the reentrancy guard) now keeps the window unless the switch says "always".
+- Sidebar: edge drag released 70px past the 190px minimum hides it; from hidden (peeking) a 60px outward drag shows it; posted after release (0005's mid-drag teardown), width restored.
+- Tab drag moving the window: after-linux 0012 — dragging every tab in a sidebar window stays a tab drag (Chromium's RunMoveLoop path).
+- Favorite drag minimizing: after-linux 0013 — a title-bar double-click (AppleActionOnDoubleClick) only when the second press didn't move (>4pt = a drag's release).
+- 0011–0013 applied to root78 with append-after-linux-patches.py; `mac/build.sh` PASS; Python 145 PASS (`test_ux_round_contract.py`). Real app not run (owner on the Mac): `mac/tests/workspace/check_ux_round.py` + a 3-step manual checklist for the mouse-only items.

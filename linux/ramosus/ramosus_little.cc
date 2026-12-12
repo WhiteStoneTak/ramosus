@@ -152,6 +152,12 @@ class Settings {
     Save();
   }
 
+  bool search_engines_set_up() const { return search_engines_set_up_; }
+  void set_search_engines_set_up() {
+    search_engines_set_up_ = true;
+    Save();
+  }
+
   base::CallbackListSubscription AddObserver(base::RepeatingClosure closure) {
     return observers_.Add(std::move(closure));
   }
@@ -169,6 +175,8 @@ class Settings {
     if (value && value->is_dict()) {
       spaces_ungrouped_ =
           value->GetDict().FindBool("spaces_ungrouped").value_or(false);
+      search_engines_set_up_ =
+          value->GetDict().FindBool("search_engines_set_up").value_or(false);
       if (const std::string* links =
               value->GetDict().FindString("external_links")) {
         links_in_little_ = *links != "current_space";
@@ -222,6 +230,7 @@ class Settings {
                  links_in_little_ ? "little_window" : "current_space")
             .Set("archive_after_hours", archive_after_hours_)
             .Set("spaces_ungrouped", spaces_ungrouped_)
+            .Set("search_engines_set_up", search_engines_set_up_)
             .Set("sort_today", sort_today_by_use_ ? "recent_use" : "newest")));
     observers_.Notify();
   }
@@ -243,6 +252,7 @@ class Settings {
   std::string learn_excluded_;
   // Mori's spaces were tab groups; their tabs came out of them.
   bool spaces_ungrouped_ = false;
+  bool search_engines_set_up_ = false;
   bool loaded_ = false;
   std::vector<base::OnceClosure> when_loaded_;
   base::RepeatingClosureList observers_;
@@ -635,6 +645,14 @@ bool SpacesUngrouped(Profile* profile) {
 
 void SetSpacesUngrouped(Profile* profile) {
   Settings::For(profile)->set_spaces_ungrouped();
+}
+
+bool SearchEnginesSetUp(Profile* profile) {
+  return Settings::For(profile)->search_engines_set_up();
+}
+
+void SetSearchEnginesSetUp(Profile* profile) {
+  Settings::For(profile)->set_search_engines_set_up();
 }
 
 bool LinksOpenInLittle(Profile* profile) {

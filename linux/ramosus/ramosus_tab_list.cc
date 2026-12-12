@@ -42,6 +42,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_new_tab.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_onboarding.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_sidebar.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_search_engines.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_style.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_sync.h"
@@ -1114,6 +1115,8 @@ std::unique_ptr<views::View> CreateSidebarBar(BrowserWindowInterface* browser) {
   AttachWorkspaceWindow(browser);
   // In-app updates (once per launch; off unless the app names a feed).
   StartUpdater();
+  // Ramosus's search engines; Google the default on a new profile.
+  SetUpSearchEngines(browser->GetProfile());
   return std::make_unique<SidebarBar>(browser);
 }
 

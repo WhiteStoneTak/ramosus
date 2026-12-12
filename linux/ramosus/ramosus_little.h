@@ -82,6 +82,11 @@ base::CallbackListSubscription AddMoriSettingsCallback(
 bool SpacesUngrouped(Profile* profile);
 void SetSpacesUngrouped(Profile* profile);
 
+// Once per profile: Ramosus's search engines were added and Google made the
+// default (ramosus_search_engines.h). Later choices are the user's.
+bool SearchEnginesSetUp(Profile* profile);
+void SetSearchEnginesSetUp(Profile* profile);
+
 // True only for Mori's disposable link windows, including during construction.
 bool IsLittleWindow(BrowserWindowInterface* browser);
 

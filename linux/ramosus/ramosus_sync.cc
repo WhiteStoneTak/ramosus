@@ -75,7 +75,7 @@ const void* const kServiceKey = &kServiceKey;
 
 std::u16string Unreachable(const GURL& server) {
   return u"Ramosus can't reach " + base::UTF8ToUTF16(server.host()) +
-         u". Is Tailscale on here, and is mori-sync running?";
+         u". Is Tailscale on here, and is the sync server running?";
 }
 
 // A request's outcome: its HTTP status (0 when there was no answer) and
@@ -468,7 +468,7 @@ class SyncService : public base::SupportsUserData::Data,
                 u"from a device that syncs.";
         break;
       case 429:
-        error = u"Too many wrong setup codes. Restart mori-sync for a new "
+        error = u"Too many wrong setup codes. Restart the sync server for a new "
                 u"one.";
         break;
       default:
@@ -476,7 +476,7 @@ class SyncService : public base::SupportsUserData::Data,
                 base::NumberToString16(response.status) + u").";
     }
     if (!error && !IsMoriSync(response)) {
-      error = u"That address doesn't answer like a mori-sync server.";
+      error = u"That address doesn't answer like a Ramosus sync server.";
     }
     if (error) {
       std::move(done).Run(error);
@@ -495,7 +495,7 @@ class SyncService : public base::SupportsUserData::Data,
     switch (response.status) {
       case 200:
         if (!response.Json() || !response.Json()->FindList("records")) {
-          error = u"That address doesn't answer like a mori-sync server.";
+          error = u"That address doesn't answer like a Ramosus sync server.";
         }
         break;
       case 0:

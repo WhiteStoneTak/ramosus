@@ -6,6 +6,8 @@
 #include <memory>
 #include <string>
 
+#include "base/callback_list.h"
+#include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_multi_source_observation.h"
 #include "cc/paint/paint_flags.h"
@@ -15,6 +17,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_app_icon.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_command_bar.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_corners.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_film.h"
@@ -62,6 +65,9 @@ class NewTabView : public views::View {
   explicit NewTabView(BrowserWindowInterface* browser) : browser_(browser) {
     GetViewAccessibility().SetRole(ax::mojom::Role::kButton);
     GetViewAccessibility().SetName(u"Search or enter address");
+    // The placeholder steps aside while the real bar is open in its place.
+    bar_visibility_ = AddCommandBarVisibilityCallback(base::BindRepeating(
+        &NewTabView::SchedulePaint, base::Unretained(this)));
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
@@ -78,14 +84,23 @@ class NewTabView : public views::View {
     canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), kContentCardRadius,
                           flags);
 
-    const int total = kLogoSize + kGap + kFieldHeight;
-    const int top = (height() - total) / 2;
-    // The mark in the window's film, faint, as light caught in glass.
-    PaintLogo(canvas,
-              gfx::Rect((width() - kLogoSize) / 2, top, kLogoSize, kLogoSize),
-              film::PaletteFor(browser_), dark ? 0.42f : 0.55f);
-
     const gfx::Rect field = Field();
+    // The app's own icon above the field, as in the Dock (when it fits).
+    const gfx::Rect logo((width() - kLogoSize) / 2,
+                         field.y() - kGap - kLogoSize, kLogoSize, kLogoSize);
+    if (logo.y() >= 8) {
+      const gfx::ImageSkia icon = AppIconImage(kLogoSize);
+      if (!icon.isNull()) {
+        canvas->DrawImageInt(icon, logo.x(), logo.y());
+      } else {
+        PaintLogo(canvas, logo, film::PaletteFor(browser_),
+                  dark ? 0.42f : 0.55f);
+      }
+    }
+    // While the command bar is open it is the field, in this very place.
+    if (IsCommandBarShowing(browser_)) {
+      return;
+    }
     gfx::RectF field_f(field);
     flags.setColor(SkColorSetA(foreground, hovered_ ? 0x14 : 0x0B));
     canvas->DrawRoundRect(field_f, 12, flags);
@@ -141,7 +156,7 @@ class NewTabView : public views::View {
   }
 
   bool OnMousePressed(const ui::MouseEvent& event) override {
-    return Field().Contains(event.location());
+    return !IsCommandBarShowing(browser_) && Field().Contains(event.location());
   }
 
   void OnMouseReleased(const ui::MouseEvent& event) override {
@@ -164,7 +179,18 @@ class NewTabView : public views::View {
   }
 
  private:
+  // Exactly where the command bar's field opens (Cmd+T on a page), so
+  // clicking it changes nothing on screen but the caret.
   gfx::Rect Field() const {
+    if (BrowserView* browser_view =
+            BrowserView::GetBrowserViewForBrowser(browser_);
+        browser_view && GetWidget()) {
+      const gfx::Rect bar = views::View::ConvertRectToTarget(
+          browser_view, this, CommandBarInputBounds(browser_view));
+      if (!bar.IsEmpty()) {
+        return bar;
+      }
+    }
     const int width = std::min(kFieldMaxWidth, std::max(0, this->width() - 48));
     const int total = kLogoSize + kGap + kFieldHeight;
     const int top = (height() - total) / 2 + kLogoSize + kGap;
@@ -218,6 +244,7 @@ class NewTabView : public views::View {
 
   raw_ptr<BrowserWindowInterface> browser_;
   bool hovered_ = false;
+  base::CallbackListSubscription bar_visibility_;
 };
 
 BEGIN_METADATA(NewTabView)

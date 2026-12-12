@@ -1,0 +1,17 @@
+--- a/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
++++ b/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
+@@ -808,8 +808,13 @@
+     StartDrag();
+ 
+     TabStripModel* const model = source_context_->GetTabStripModel();
++    // Ramosus: in the sidebar, dragging every tab stays a tab drag; the
++    // window moves only by its title area.
++    BrowserView* const sidebar_view = GetBrowserViewForContext(source_context_);
+     const bool is_dragging_all_tabs =
+-        drag_data_.num_dragging_tabs() == model->count();
++        drag_data_.num_dragging_tabs() == model->count() &&
++        !(sidebar_view &&
++          mori::SidebarTabDragStaysInWindow(sidebar_view->browser()));
+ 
+     // In focus mode, dragging the focused group header should move the window,
+     // as the focused group represents all visible unpinned tabs.

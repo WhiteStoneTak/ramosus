@@ -7,8 +7,11 @@
 #include <string_view>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/i18n/rtl.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/scoped_multi_source_observation.h"
 #include "base/timer/timer.h"
 #include "cc/paint/paint_filter.h"
@@ -672,11 +675,18 @@ class SidebarEdge : public views::ResizeArea, public gfx::AnimationDelegate {
   bool OnMousePressed(const ui::MouseEvent& event) override {
     const bool handled = views::ResizeArea::OnMousePressed(event);
     dragging_ = handled;
+    if (handled) {
+      press_x_ = ScreenX(event);
+      press_width_ = parent() ? parent()->width() : 0;
+    }
     Update();
     return handled;
   }
   void OnMouseReleased(const ui::MouseEvent& event) override {
     views::ResizeArea::OnMouseReleased(event);
+    if (dragging_) {
+      CollapseOrExpandAfterDrag(ScreenX(event) - press_x_);
+    }
     dragging_ = false;
     hovered_ = IsMouseHovered();
     Update();
@@ -769,12 +779,57 @@ class SidebarEdge : public views::ResizeArea, public gfx::AnimationDelegate {
     SchedulePaint();
   }
 
+  int ScreenX(const ui::MouseEvent& event) const {
+    gfx::Point point = event.location();
+    views::View::ConvertPointToScreen(this, &point);
+    return point.x();
+  }
+
+  // Dragged well past the narrowest width, the sidebar hides; dragged out
+  // from its hidden (peeking) state, it comes back. Decided on release and
+  // posted: collapsing mid-drag tore the drag down (patch 0005).
+  void CollapseOrExpandAfterDrag(int moved) {
+    if (base::i18n::IsRTL()) {
+      moved = -moved;
+    }
+    const bool hidden = IsSidebarHiddenIn(browser_);
+    const bool toggle =
+        hidden ? moved >= kExpandAfterDrag
+               : press_width_ + moved < kCollapseBelowWidth;
+    if (!toggle) {
+      return;
+    }
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&SidebarEdge::ToggleAfterDrag,
+                                  weak_factory_.GetWeakPtr(), hidden));
+  }
+
+  void ToggleAfterDrag(bool was_hidden) {
+    if (IsSidebarHiddenIn(browser_) != was_hidden) {
+      return;
+    }
+    ToggleSidebarHidden(browser_);
+    // The drag stopped at the narrowest width and saved it; the sidebar
+    // comes back at the width it had before.
+    if (!was_hidden && parent() && press_width_ > parent()->width()) {
+      delegate_->OnResize(press_width_ - parent()->width(),
+                          /*done_resizing=*/true);
+    }
+  }
+
+  // The narrowest sidebar is 190px (patch 0005): 70px past it hides it.
+  static constexpr int kCollapseBelowWidth = 120;
+  static constexpr int kExpandAfterDrag = 60;
+
   raw_ptr<views::ResizeAreaDelegate> delegate_;
   raw_ptr<BrowserWindowInterface> browser_;
   bool hovered_ = false;
   bool dragging_ = false;
+  int press_x_ = 0;
+  int press_width_ = 0;
   gfx::SlideAnimation shown_{this};
   gfx::SlideAnimation lit_{this};
+  base::WeakPtrFactory<SidebarEdge> weak_factory_{this};
 };
 
 BEGIN_METADATA(SidebarEdge)

@@ -1,0 +1,143 @@
+"""Real-app check for the 2026-12-12 UX round (keyboard- and mouse-free).
+
+  python3 mac/tests/workspace/check_ux_round.py /tmp/ramosus-ux
+
+Checks, on a fresh isolated profile:
+  default_engine_google   a new profile searches with Google
+  settings_five_engines   Settings > General offers Google, Bing, DuckDuckGo,
+                          Brave, Perplexity
+  last_tab_keeps_window   closing the only tab leaves the window, with a new tab
+  empty_field_opens_bar   clicking the empty window's field opens the command
+                          bar (its text field appears)
+Screenshots for the eye: about.png (Settings > About's icon), empty.png.
+
+Not covered here (they need a real mouse; see the printed checklist): tab drag
+in a smaller window, dragging a favorite out, sidebar drag-to-hide.
+Keep the test window's Space in front until RESULTS.
+"""
+import json
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parents[0] / "e2e"))
+import driver  # noqa: E402
+from check_phase2_docking import act, start  # noqa: E402
+
+ROOT = Path(sys.argv[1])
+ROOT.mkdir(parents=True, exist_ok=True)
+FLAGS = ["--no-proxy-server", "--enable-logging=stderr"]
+ENGINES = ["Google", "Bing", "DuckDuckGo", "Brave", "Perplexity"]
+
+
+def ax_names(app):
+    try:
+        out = driver.osa(str(HERE / "ax_rows.js"), str(app.proc.pid),
+                         language="JavaScript")
+    except driver.DriverError:
+        return []
+    return [l.split("\t")[1] for l in out.splitlines() if "\t" in l]
+
+
+def ax_texts(app):
+    try:
+        return driver.osa(str(HERE.parents[0] / "updater/ax_texts.js"),
+                          str(app.proc.pid), language="JavaScript")
+    except driver.DriverError as e:
+        return f"(AX failed: {e})"
+
+
+def default_keyword(app):
+    prefs = app.profile / "Default" / "Preferences"
+    if not prefs.exists():
+        return None
+    data = json.loads(prefs.read_text())
+    return (data.get("default_search_provider_data", {})
+                .get("template_url_data", {}).get("keyword"))
+
+
+def choose_menu(pid, menu_index, prefix):
+    script = f"""
+function run() {{
+  const p = Application('System Events').processes.whose({{unixId: {pid}}})[0];
+  const items = p.menuBars[0].menuBarItems[{menu_index}].menus[0].menuItems();
+  for (const item of items) {{
+    let n = ''; try {{ n = item.name() || ''; }} catch (e) {{}}
+    if (n.startsWith('{prefix}')) {{ item.click(); return 'ok'; }}
+  }}
+  return 'none';
+}}"""
+    return driver.osa("-e", script, language="JavaScript").strip() == "ok"
+
+
+R = {}
+fx = driver.Fixture()
+app = driver.App(ROOT, time.strftime("p-%Y%m%d-%H%M%S"), 9681)
+try:
+    start(app, fx.url("page"), extra=FLAGS)
+    print("Keep the test window's Space in front until RESULTS.", flush=True)
+    app.wait(lambda: any(t["title"] == "page" for t in app.tabs()), 60, "page")
+    time.sleep(3)
+
+    # A new profile searches with Google (written once engines load).
+    app.wait(lambda: default_keyword(app) is not None, 30, "engine prefs")
+    R["default_engine_google"] = default_keyword(app) == "google.com"
+    print("default engine keyword:", default_keyword(app), flush=True)
+
+    # Settings (Ramosus > Settings…) > General: the five engines.
+    try:
+        choose_menu(app.proc.pid, 1, "Settings")
+        time.sleep(2)
+        names = ax_names(app)
+        R["settings_five_engines"] = all(e in names for e in ENGINES)
+        print("engines in Settings:", [e for e in ENGINES if e in names], flush=True)
+        act(app, "AXButton", "About", tries=6)
+        time.sleep(1.5)
+        app.screenshot(ROOT / "about.png")
+        act(app, "AXButton", "Close", tries=4)
+    except driver.DriverError as e:
+        R.setdefault("settings_five_engines", False)
+        (ROOT / "settings.ax.txt").write_text("\n".join(ax_names(app)) + f"\n{e}")
+    time.sleep(1)
+
+    # Closing the only tab keeps the window, with a new tab.
+    page = next(t for t in app.tabs() if t["title"] == "page")
+    urllib.request.urlopen(f"http://127.0.0.1:{app.port}/json/close/{page['id']}").read()
+    time.sleep(3)
+    alive = app.proc.poll() is None
+    tabs = [t for t in app.tabs() if t.get("type") == "page"] if alive else []
+    R["last_tab_keeps_window"] = alive and app.window_count() >= 1 and len(tabs) >= 1
+    print("after closing the only tab: alive", alive, "tabs",
+          [t["url"] for t in tabs], flush=True)
+
+    # The empty window's field opens the command bar in its place.
+    time.sleep(1)
+    app.screenshot(ROOT / "empty.png")
+    try:
+        act(app, "AXButton", "Search or enter address", tries=6)
+        time.sleep(1.5)
+        texts = ax_texts(app)
+        (ROOT / "empty-after-click.txt").write_text(texts)
+        R["empty_field_opens_bar"] = "AXTextField" in texts
+    except driver.DriverError:
+        R["empty_field_opens_bar"] = False
+finally:
+    print("RESULTS", json.dumps(R), flush=True)
+    print("""
+By hand (a real mouse), please check:
+  1. In a window that is NOT maximized, drag a tab row up/down: the row moves,
+     the window doesn't (also with only one tab in the Space).
+  2. Click a favorite, then drag it out of the favorites onto the tab list:
+     it leaves the favorites; the window doesn't minimize.
+  3. Drag the sidebar's right edge far to the left and let go: the sidebar
+     hides. Hover the window's left edge so it peeks, drag its edge out to
+     the right and let go: it comes back at its old width.""")
+    try:
+        app.quit()
+    except Exception:  # noqa: BLE001
+        app.kill()
+    fx.stop()

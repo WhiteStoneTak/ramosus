@@ -4,6 +4,10 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_COMMAND_BAR_H_
 #define CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_COMMAND_BAR_H_
 
+#include "base/callback_list.h"
+#include "ui/gfx/geometry/rect.h"
+
+class BrowserView;
 class BrowserWindowInterface;
 
 namespace mori {
@@ -23,6 +27,16 @@ bool ShowCommandBar(BrowserWindowInterface* browser, CommandBarMode mode);
 // Whether `browser`'s address field opens the command bar instead of taking
 // focus: Mori's windows, as in Mori, where the field is only a display.
 bool OpensCommandBarFromAddressField(BrowserWindowInterface* browser);
+
+// Where the bar's field sits in `browser_view` (its own coordinates), so a
+// placeholder can sit exactly there (the empty window's field).
+gfx::Rect CommandBarInputBounds(BrowserView* browser_view);
+
+// Whether the bar is open in `browser`'s window, and a callback for when any
+// bar opens or closes.
+bool IsCommandBarShowing(BrowserWindowInterface* browser);
+base::CallbackListSubscription AddCommandBarVisibilityCallback(
+    base::RepeatingClosure callback);
 
 }  // namespace mori
 

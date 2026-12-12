@@ -1,4 +1,6 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_settings.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_app_icon.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_search_engines.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_typography.h"
 
 #include "build/build_config.h"
@@ -424,7 +426,7 @@ class SettingsSheet : public views::View {
           &SettingsSheet::SearchEnginesLoaded, weak_factory_.GetWeakPtr()));
       engines->Load();
     } else if (engines) {
-      EnsureGoogleEngine(engines);
+      SetUpSearchEngines(profile());
     }
     sync_status_ = AddSyncStatusCallback(
         profile(), base::BindRepeating(&SettingsSheet::OnSyncStatus,
@@ -847,24 +849,10 @@ class SettingsSheet : public views::View {
 
   // ---- Categories.
 
-  // Offer ordinary Google search without opting the user into it or changing
-  // the ungoogled default. This entry is persisted in Chromium's engine model.
-  static void EnsureGoogleEngine(TemplateURLService* engines) {
-    if (!engines->GetTemplateURLForKeyword(u"google.com")) {
-      TemplateURLData data;
-      data.SetShortName(u"Google");
-      data.SetKeyword(u"google.com");
-      data.SetURL("https://www.google.com/search?q={searchTerms}");
-      data.safe_for_autoreplace = false;
-      data.is_active = TemplateURLData::ActiveStatus::kTrue;
-      engines->Add(std::make_unique<TemplateURL>(data));
-    }
-  }
-
   void SearchEnginesLoaded() {
     auto* engines = TemplateURLServiceFactory::GetForProfile(profile());
     if (engines && engines->loaded()) {
-      EnsureGoogleEngine(engines);
+      SetUpSearchEngines(profile());
       PostRebuild();
     }
   }
@@ -893,17 +881,20 @@ class SettingsSheet : public views::View {
       engines->Load();
       const TemplateURL* current = engines->GetDefaultSearchProvider();
       engine_name = current ? current->short_name() : u"";
+      // Ramosus's engines, in this order (ramosus_search_engines.h).
       std::vector<std::pair<std::u16string, base::RepeatingClosure>> options;
       int selected = -1;
-      for (TemplateURL* engine : engines->GetTemplateURLs()) {
-        if (engine != current && !engines->CanMakeDefault(engine)) {
+      for (const SearchEngine& choice : kSearchEngines) {
+        const std::u16string keyword(choice.keyword);
+        TemplateURL* engine = engines->GetTemplateURLForKeyword(keyword);
+        if (!engine || (engine != current && !engines->CanMakeDefault(engine))) {
           continue;
         }
         if (engine == current) {
           selected = options.size();
         }
         options.emplace_back(
-            engine->short_name(),
+            std::u16string(choice.label),
             base::BindRepeating(
                 [](TemplateURLService* service, std::u16string keyword) {
                   if (TemplateURL* engine =
@@ -912,7 +903,7 @@ class SettingsSheet : public views::View {
                     service->SetUserSelectedDefaultSearchProvider(engine);
                   }
                 },
-                engines, engine->keyword()));
+                engines, keyword));
       }
       if (!options.empty()) {
         Field(search, u"Search engine", Choice(std::move(options), selected));
@@ -1473,7 +1464,7 @@ class SettingsSheet : public views::View {
     if (status.state == SyncStatus::State::kOff) {
       Card* sync = Section(column, u"");
       Hint(sync, u"Keep bookmarks, boosts, the theme and these settings the "
-                 u"same on your devices, through your own mori-sync server on "
+                 u"same on your devices, through your own sync server on "
                  u"Tailscale. They are encrypted here first: the server can't "
                  u"read them.");
       Field(sync, u"Server",
@@ -1493,7 +1484,7 @@ class SettingsSheet : public views::View {
       } else {
         Field(sync, u"Setup code",
               TextField(&sync_secret_, u"XXXX-XXXX-XXXX-XXXX", u"Setup code"));
-        Hint(sync, u"mori-sync prints its setup code when it starts, and keeps "
+        Hint(sync, u"The sync server prints its setup code when it starts, and keeps "
                    u"it in the file setup-code in its data folder.");
       }
       // StartSyncSetup ignores presses while it's connecting.
@@ -1642,6 +1633,12 @@ class SettingsSheet : public views::View {
         views::Button::PressedCallback(), gfx::Size(28, 28),
         base::BindRepeating([](views::Button* b, gfx::Canvas* canvas,
                                bool hovered) {
+          // The app's own icon, as in the Dock (ramosus_app_icon.h).
+          const gfx::ImageSkia icon = AppIconImage(28);
+          if (!icon.isNull()) {
+            canvas->DrawImageInt(icon, 0, 0);
+            return;
+          }
           canvas->DrawImageInt(
               gfx::CreateVectorIcon(LucideIcon("trees"), 28, Primary(b)), 0, 0);
         }),

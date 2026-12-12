@@ -128,16 +128,23 @@ source_set("ramosus") {
     "ramosus_workspace_sync.h",
     "ramosus_workspace_sync_core.h",
     "ramosus_updater.h",
+    "ramosus_search_engines.cc",
+    "ramosus_search_engines.h",
+    "ramosus_app_icon.h",
   ]
   if (is_mac) {
     sources += [
+      "ramosus_app_icon_mac.mm",
       "ramosus_import_mac.mm",
       "ramosus_updater_mac.mm",
       "ramosus_welcome_mac.mm",
       "ramosus_window_events_mac.mm",
     ]
   } else {
-    sources += [ "ramosus_updater.cc" ]
+    sources += [
+      "ramosus_app_icon.cc",
+      "ramosus_updater.cc",
+    ]
   }
 
   # Like Chromium's own split targets: chrome/browser and chrome/browser/ui are

@@ -1,0 +1,46 @@
+--- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
++++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
+@@ -4,6 +4,7 @@
+ 
+ #import "components/remote_cocoa/app_shim/native_widget_mac_nswindow.h"
+ 
++#include <cmath>
+ #include <memory>
+ #include <ranges>
+ 
+@@ -229,6 +230,9 @@
+   BOOL _isShufflingForOrdering;
+   BOOL _miniaturizationInProgress;
+   BOOL _inSetFrameFromAdjustment;
++  // Ramosus: where the last left press was, to tell a double-click from a
++  // press that became a drag.
++  NSPoint _lastLeftMouseDownInWindow;
+   std::unique_ptr<NativeWidgetMacNSWindowHeadlessInfo> _headless_info;
+ }
+ @synthesize bridgedNativeWidgetId = _bridgedNativeWidgetId;
+@@ -711,6 +715,9 @@
+   }
+ 
+   NSEventType type = [event type];
++  if (type == NSEventTypeLeftMouseDown) {
++    _lastLeftMouseDownInWindow = event.locationInWindow;
++  }
+ 
+   // Handle double-click on custom draggable regions outside the native
+   // titlebar. macOS AppKit natively handles double-click-to-zoom for the
+@@ -721,7 +728,14 @@
+   // the native titlebar and the window resize handle) where hitTest: returns
+   // nil (indicating a custom draggable background). Performing the action on
+   // mouse-up matches the native titlebar behavior.
+-  if (type == NSEventTypeLeftMouseUp && [event clickCount] == 2) {
++  // Ramosus: not when the second press was dragged (a tab or favorite
++  // dropped on the sidebar's empty space): that release ends the drag, and a
++  // double-click doesn't move.
++  const BOOL movedSincePress =
++      std::hypot(event.locationInWindow.x - _lastLeftMouseDownInWindow.x,
++                 event.locationInWindow.y - _lastLeftMouseDownInWindow.y) > 4;
++  if (type == NSEventTypeLeftMouseUp && [event clickCount] == 2 &&
++      !movedSincePress) {
+     const BOOL hitCustomDraggableArea =
+         NSPointInRect(event.locationInWindow, self.contentLayoutRect) &&
+         [[self contentView] hitTest:event.locationInWindow] == nil;
