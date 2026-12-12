@@ -1,0 +1,29 @@
+{
+  "name": "vite-plugin-ramosus",
+  "version": "0.1.0",
+  "description": "Development-only Babel plugin that tags host JSX elements with data-ramosus-src for Ramosus Studio.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node test/run.mjs"
+  },
+  "keywords": [
+    "vite",
+    "react",
+    "babel-plugin",
+    "ramosus"
+  ],
+  "author": "The Ramosus Authors",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

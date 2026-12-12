@@ -158,6 +158,19 @@ class Settings {
     Save();
   }
 
+  std::string studio_folder(std::string_view origin) const {
+    auto it = studio_folders_.find(std::string(origin));
+    return it == studio_folders_.end() ? std::string() : it->second;
+  }
+  void set_studio_folder(std::string origin, std::string path) {
+    if (path.empty()) {
+      studio_folders_.erase(origin);
+    } else {
+      studio_folders_[std::move(origin)] = std::move(path);
+    }
+    Save();
+  }
+
   base::CallbackListSubscription AddObserver(base::RepeatingClosure closure) {
     return observers_.Add(std::move(closure));
   }
@@ -205,6 +218,14 @@ class Settings {
           }
         }
       }
+      if (const base::DictValue* folders =
+              value->GetDict().FindDict("studio_folders")) {
+        for (const auto [origin, path] : *folders) {
+          if (path.is_string() && !path.GetString().empty()) {
+            studio_folders_[origin] = path.GetString();
+          }
+        }
+      }
     }
     loaded_ = true;
     std::vector<base::OnceClosure> closures;
@@ -219,9 +240,14 @@ class Settings {
     for (const auto& [key, mode] : auto_rules_) {
       rules.Set(key, mode);
     }
+    base::DictValue folders;
+    for (const auto& [origin, path] : studio_folders_) {
+      folders.Set(origin, path);
+    }
     file_.Write(base::Value(
         base::DictValue()
             .Set("auto_rules", std::move(rules))
+            .Set("studio_folders", std::move(folders))
             .Set("learn_from_use", learns_)
             .Set("sync_workspace", syncs_workspace_)
             .Set("sync_evidence", syncs_evidence_)
@@ -243,6 +269,10 @@ class Settings {
   // Automatic rules (NEXT_GEN_SPEC 6.8): rule key -> "off"/"suggest"/"auto",
   // only the ones changed from their default.
   std::map<std::string, std::string> auto_rules_;
+  // Ramosus Studio (STUDIO_SPEC 5.3): origin -> the project folder the user
+  // chose for Save to Project Folder. Local only: Mori Sync sends named
+  // settings, never this map.
+  std::map<std::string, std::string> studio_folders_;
   // D-06: learning from use on this Mac (Trails, suggestion counts, Keep
   // days). On by default; sites listed here are never learned from.
   bool learns_ = true;
@@ -627,6 +657,16 @@ void SetAutoRuleSetting(Profile* profile,
                         std::string_view key,
                         std::string mode) {
   Settings::For(profile)->set_auto_rule(key, std::move(mode));
+}
+
+std::string StudioProjectFolder(Profile* profile, std::string_view origin) {
+  return Settings::For(profile)->studio_folder(origin);
+}
+
+void SetStudioProjectFolder(Profile* profile,
+                            std::string origin,
+                            std::string path) {
+  Settings::For(profile)->set_studio_folder(std::move(origin), std::move(path));
 }
 
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure) {

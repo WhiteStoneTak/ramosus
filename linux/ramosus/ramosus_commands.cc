@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_page_binding.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_share.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_studio.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_tab_names.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_updater.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_workspace.h"
@@ -101,6 +102,15 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
   if (UpdaterAvailable()) {
     action(u"Check for Updates", u"update upgrade new version", "rotate-ccw",
            base::BindRepeating(&CheckForUpdates));
+  }
+  // Ramosus Studio (STUDIO_SPEC.md 2): the manual switch for the tab on
+  // screen, for pages that are not dev targets by themselves.
+  if (studio::StudioEnabled()) {
+    action(studio::IsStudioOn(model->GetActiveWebContents())
+               ? u"Turn Off Ramosus Studio"
+               : u"Ramosus Studio",
+           u"studio developer devtools dev mode inspect design debug", "code",
+           base::BindRepeating(&studio::ToggleStudio, browser));
   }
   command(u"New Folder", u"create organize tabs", "folder-plus", kCommandNewFolder);
   command(u"New Window", u"browser", "app-window", IDC_NEW_WINDOW);

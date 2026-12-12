@@ -94,6 +94,7 @@ class FlagsTest(unittest.TestCase):
             [("kRamosusAutoRules", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusMoveToFront", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusReflex", "FEATURE_DISABLED_BY_DEFAULT"),
+             ("kRamosusStudio", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusTrails", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusWorkspace", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusWorkspaceSpaces", "FEATURE_DISABLED_BY_DEFAULT"),

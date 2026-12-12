@@ -71,6 +71,14 @@ void SetAutoRuleSetting(Profile* profile,
                         std::string_view key,
                         std::string mode);
 
+// Ramosus Studio's Save to Project Folder (STUDIO_SPEC 5.3): the folder the
+// user chose for a site (a serialized origin), "" when none. An empty `path`
+// forgets it. Kept in this file, never synced.
+std::string StudioProjectFolder(Profile* profile, std::string_view origin);
+void SetStudioProjectFolder(Profile* profile,
+                            std::string origin,
+                            std::string path);
+
 // Runs `closure` once these settings of `profile` are read.
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure);
 // Runs `changed` whenever one of them changes (for Mori Sync).

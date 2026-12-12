@@ -58,6 +58,9 @@ BASE_DECLARE_FEATURE(kRamosusTrails);
 BASE_DECLARE_FEATURE(kRamosusWorkspaceSync);
 // Ready and Reflex (11.2, 11.3), Layer 2, no language model.
 BASE_DECLARE_FEATURE(kRamosusReflex);
+// Ramosus Studio, the developer mode (docs/ramosus/STUDIO_SPEC.md 8): every
+// stage (ST0-ST3) checks this; see ramosus_studio.h.
+BASE_DECLARE_FEATURE(kRamosusStudio);
 
 // A saved navigation list (4.3): entries without page state or POST data,
 // and the selected one.

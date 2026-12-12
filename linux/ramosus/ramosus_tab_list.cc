@@ -45,6 +45,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_search_engines.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_style.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_studio.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_sync.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_themes.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_toast.h"
@@ -801,6 +802,9 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
                        [](base::WeakPtr<BrowserWindowInterface> browser) {
                          if (browser) {
                            WatchNewTabPages(browser.get());
+                           // Ramosus Studio's toolbar on dev-target tabs (if
+                           // the feature is on); needs the BrowserView.
+                           studio::AttachStudioWindow(browser.get());
 #if !BUILDFLAG(IS_MAC)
                            // macOS gates BrowserView::Show/ShowInactive before
                            // the first browser frame. Other hosts retain the
