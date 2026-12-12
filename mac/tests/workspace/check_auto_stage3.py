@@ -89,7 +89,9 @@ def mode(app):
         "side_by_side")
 
 
-app = driver.App(ROOT, "p", 9651)
+# A fresh profile each run: a reused one restores the last run's tabs, and
+# then every title is there two or three times.
+app = driver.App(ROOT, time.strftime("p-%Y%m%d-%H%M%S"), 9651)
 R = {}
 try:
     start(app, *[page(n) for n in NAMES], extra=FEAT)

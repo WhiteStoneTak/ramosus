@@ -751,16 +751,20 @@ void CheckProvisional(base::WeakPtr<BrowserWindowInterface> weak) {
 
 // AU-08's action: the two tabs side by side, the one in front first.
 void SplitNow(base::WeakPtr<BrowserWindowInterface> weak,
-              std::string first,
-              std::string second,
+              tabs::TabHandle first,
+              tabs::TabHandle second,
               bool automatic) {
   BrowserWindowInterface* browser = weak.get();
   if (!browser) {
     return;
   }
-  tabs::TabInterface* a = TabOfPage(browser, first);
-  tabs::TabInterface* b = TabOfPage(browser, second);
-  if (!a || !b || a->IsSplit() || b->IsSplit()) {
+  // The very tabs gone back and forth between: a page can be open in more
+  // than one tab, and its page id would find any of them.
+  tabs::TabInterface* a = first.Get();
+  tabs::TabInterface* b = second.Get();
+  if (!a || !b || a == b || a->IsSplit() || b->IsSplit() ||
+      browser->GetTabStripModel()->GetIndexOfTab(a) == TabStripModel::kNoTab ||
+      browser->GetTabStripModel()->GetIndexOfTab(b) == TabStripModel::kNoTab) {
     return;
   }
   TabStripModel* model = browser->GetTabStripModel();
@@ -771,6 +775,11 @@ void SplitNow(base::WeakPtr<BrowserWindowInterface> weak,
       {model->GetIndexOfTab(a), model->GetIndexOfTab(b)},
       split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide),
       split_tabs::SplitTabCreatedSource::kTabContextMenu);
+  // Accepted from the chip while on a third tab: show the split.
+  if (tabs::TabInterface* active = model->GetActiveTab();
+      active != a && active != b) {
+    model->ActivateTabAt(model->GetIndexOfTab(a));
+  }
   if (!automatic) {
     return;
   }
@@ -837,7 +846,7 @@ class WindowRules : public TabStripModelObserver {
       Watch(change.GetReplace()->new_contents);
     }
     if (selection.active_tab_changed() && selection.new_tab) {
-      CheckAlternation(selection.new_tab);
+      CheckAlternation(selection.new_tab, selection.old_tab);
     }
   }
 
@@ -964,23 +973,18 @@ class WindowRules : public TabStripModelObserver {
  public:
   // AU-08: going back and forth between two tabs of one section (Today, or
   // one Activity) that are not in a split.
-  void CheckAlternation(tabs::TabInterface* tab) {
+  void CheckAlternation(tabs::TabInterface* tab, tabs::TabInterface* before) {
     Profile* profile = browser_->GetProfile();
     const bool automatic = AutoRuleOn(profile, Rule::kSideBySide);
     if (!automatic && !AutoRuleSuggests(profile, Rule::kSideBySide)) {
       return;
     }
-    std::string key;
-    std::optional<std::string> page_id =
-        tab->GetContents() ? PageIdOf(tab->GetContents()) : std::nullopt;
-    if (page_id && !tab->IsSplit() && !tab->IsPinned() &&
-        !GetTabFolder(tab)) {
-      std::optional<ActivitySlot> slot = ActivitySlotOf(browser_, tab);
-      key = (slot ? slot->id : std::string("today")) + "\n" + *page_id;
-    }
+    const std::string key = AlternationKey(tab);
     std::optional<std::pair<std::string, std::string>> pair =
         alternation_.Note(key, Now());
-    if (!pair) {
+    // The pair is this tab and the one just left (the run alternates).
+    if (!pair || !before || AlternationKey(before).empty() ||
+        AlternationKey(before) == key) {
       return;
     }
     const size_t cut_a = pair->first.find('\n');
@@ -993,13 +997,26 @@ class WindowRules : public TabStripModelObserver {
     if (!automatic) {
       Offer(browser_, Rule::kSideBySide, a + "|" + b,
             u"Compare side by side?", u"Compare",
-            base::BindOnce(&SplitNow, browser_->GetWeakPtr(), a, b,
+            base::BindOnce(&SplitNow, browser_->GetWeakPtr(),
+                           before->GetHandle(), tab->GetHandle(),
                            /*automatic=*/false));
       return;
     }
     if (!SidebarBusy(browser_) && TakeNoticeSlot(browser_)) {
-      SplitNow(browser_->GetWeakPtr(), a, b, /*automatic=*/true);
+      SplitNow(browser_->GetWeakPtr(), before->GetHandle(), tab->GetHandle(),
+               /*automatic=*/true);
     }
+  }
+
+  // "section\npage id" for a tab AU-08 may split, else empty.
+  std::string AlternationKey(tabs::TabInterface* tab) {
+    std::optional<std::string> page_id =
+        tab->GetContents() ? PageIdOf(tab->GetContents()) : std::nullopt;
+    if (!page_id || tab->IsSplit() || tab->IsPinned() || GetTabFolder(tab)) {
+      return std::string();
+    }
+    std::optional<ActivitySlot> slot = ActivitySlotOf(browser_, tab);
+    return (slot ? slot->id : std::string("today")) + "\n" + *page_id;
   }
 
   // AU-06 and AU-07, from the page binding's one-second dwell.

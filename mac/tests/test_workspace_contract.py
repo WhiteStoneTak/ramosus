@@ -210,6 +210,17 @@ class AutoRulesTest(unittest.TestCase):
         body = function(read("mori_auto_rules.cc"), "void CheckAlternation(")
         self.assertIn("Different sections", body)
 
+    def test_split_takes_the_alternated_tabs(self):
+        """A page open in two tabs: split the ones gone back and forth
+        between (their handles), never whichever its page id finds."""
+        source = read("mori_auto_rules.cc")
+        split = function(source, "void SplitNow(")
+        self.assertIn("first.Get()", split)
+        self.assertNotIn("TabOfPage", split)
+        self.assertIn("ActivateTabAt", split)
+        self.assertIn("before->GetHandle()",
+                      function(source, "void CheckAlternation("))
+
     def test_grouping_and_keep_show_themselves(self):
         source = read("mori_auto_rules.cc")
         group = function(source, "void CheckGroup(")
