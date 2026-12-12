@@ -249,6 +249,53 @@ inline bool Restore(Store& store, Space space, size_t index) {
   return true;
 }
 
+// Moves Space `id` so it sits just before `before_id` (to the end when
+// `before_id` is empty or unknown). False if `id` is unknown or nothing moves.
+inline bool Move(Store& store, std::string_view id, std::string_view before_id) {
+  auto from = std::ranges::find_if(
+      store.spaces, [&](const Space& space) { return space.id == id; });
+  if (from == store.spaces.end() || id == before_id) {
+    return false;
+  }
+  const std::vector<std::string> before = [&] {
+    std::vector<std::string> ids;
+    for (const Space& space : store.spaces) {
+      ids.push_back(space.id);
+    }
+    return ids;
+  }();
+  Space moving = std::move(*from);
+  store.spaces.erase(from);
+  auto to = std::ranges::find_if(store.spaces, [&](const Space& space) {
+    return !before_id.empty() && space.id == before_id;
+  });
+  store.spaces.insert(to, std::move(moving));
+  for (size_t i = 0; i < before.size(); ++i) {
+    if (store.spaces[i].id != before[i]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Puts the Spaces named in `ids` first, in that order; the others keep
+// their order after them (an import's Spaces in the source browser's order).
+inline void OrderFirst(Store& store, const std::vector<std::string>& ids) {
+  std::vector<Space> ordered;
+  for (const std::string& id : ids) {
+    auto it = std::ranges::find_if(
+        store.spaces, [&](const Space& space) { return space.id == id; });
+    if (it != store.spaces.end()) {
+      ordered.push_back(std::move(*it));
+      store.spaces.erase(it);
+    }
+  }
+  for (Space& space : store.spaces) {
+    ordered.push_back(std::move(space));
+  }
+  store.spaces = std::move(ordered);
+}
+
 // The Space `delta` places from the active one, wrapping around (for the
 // next/previous Space shortcuts). Empty when there is only one.
 // The Space `delta` steps from `current` (wrapping).

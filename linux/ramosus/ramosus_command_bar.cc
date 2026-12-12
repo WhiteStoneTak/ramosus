@@ -1025,6 +1025,8 @@ bool ShowCommandBar(BrowserWindowInterface* browser, CommandBarMode mode) {
   if (!host->bar()) {
     return false;
   }
+  // One layer at a time: the bar replaces Settings.
+  CloseSettings(browser);
   host->bar()->Show(IsLittleWindow(browser) ? CommandBarMode::kCurrentTab : mode);
   return true;
 }
@@ -1058,6 +1060,17 @@ bool IsCommandBarShowing(BrowserWindowInterface* browser) {
       browser_view ? browser_view->GetProperty(kCommandBarHostKey) : nullptr;
   return host && host->bar() && host->bar()->GetWidget() &&
          host->bar()->GetWidget()->IsVisible();
+}
+
+void HideCommandBar(BrowserWindowInterface* browser) {
+  BrowserView* browser_view =
+      browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
+  if (CommandBarHost* host =
+          browser_view ? browser_view->GetProperty(kCommandBarHostKey)
+                       : nullptr;
+      host && host->bar()) {
+    host->bar()->Hide();
+  }
 }
 
 base::CallbackListSubscription AddCommandBarVisibilityCallback(

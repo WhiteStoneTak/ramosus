@@ -35,6 +35,10 @@ gfx::Rect CommandBarInputBounds(BrowserView* browser_view);
 // Whether the bar is open in `browser`'s window, and a callback for when any
 // bar opens or closes.
 bool IsCommandBarShowing(BrowserWindowInterface* browser);
+
+// Closes the bar in `browser`'s window, if open (Settings opening over it:
+// one layer at a time).
+void HideCommandBar(BrowserWindowInterface* browser);
 base::CallbackListSubscription AddCommandBarVisibilityCallback(
     base::RepeatingClosure callback);
 

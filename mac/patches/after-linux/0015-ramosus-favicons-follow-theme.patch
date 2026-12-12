@@ -1,0 +1,15 @@
+--- a/chrome/browser/ui/views/tabs/tab/tab_icon.cc
++++ b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
+@@ -587,7 +587,11 @@
+     return;
+   }
+ 
+-  if (!GetNonDefaultFavicon() || should_themify_favicon_) {
++  // Ramosus: every site's icon, not only Chromium's own pages. One too close
++  // to the tab's colour (a black logo in dark mode) is recoloured;
++  // ThemeFavicon leaves the others as they are.
++  if (!GetNonDefaultFavicon() || should_themify_favicon_ ||
++      !is_monochrome_favicon_) {
+     themed_favicon_ = tabs::ThemeFaviconForTab(
+         favicon_.Rasterize(GetColorProvider()), *GetColorProvider());
+   } else if (is_monochrome_favicon_) {

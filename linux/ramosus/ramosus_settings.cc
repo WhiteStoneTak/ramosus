@@ -1,5 +1,6 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_settings.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_app_icon.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_command_bar.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_search_engines.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_typography.h"
 
@@ -125,6 +126,22 @@ constexpr int kTabWidth = 56;
 constexpr float kPanelRadius = 14;
 constexpr int kContentMaxWidth = 540;
 constexpr int kLabelWidth = 150;
+
+// Spacing by meaning (4/8/12/16/24/32): the closer two things belong, the
+// nearer they sit, and the gap between groups is clearly larger than any gap
+// inside one.
+constexpr int kSpaceTitleToCard = 8;    // A section's title belongs to it.
+constexpr int kSpaceCardInset = 16;     // Card edge to its text.
+constexpr int kSpaceLabelToControl = 16;
+constexpr int kSpaceRowMinHeight = 44;  // Click target (Apple HIG).
+constexpr int kSpaceRowInset = 6;
+constexpr int kSpaceBetweenSections = 24;
+constexpr int kSpaceColumnTop = 24;
+constexpr int kSpaceColumnBottom = 32;
+constexpr int kSpaceColumnSide = 24;
+// A hint or a row of buttons explains the row above: no hairline between
+// them, and it hugs that row rather than the next.
+constexpr int kAttachedToRowAbove = 7101;
 constexpr int kMaxSegments = 4;
 
 enum class Category {
@@ -238,10 +255,12 @@ class FlowView : public views::View {
     const int width = available_size.width().is_bounded()
                           ? available_size.width().value()
                           : 100000;
-    return gfx::Size(std::min(width, NaturalWidth()), Arrange(width, nullptr));
+    const gfx::Insets insets = GetInsets();
+    return gfx::Size(std::min(width, NaturalWidth() + insets.width()),
+                     Arrange(width - insets.width(), nullptr) + insets.height());
   }
 
-  void Layout(PassKey) override { Arrange(width(), this); }
+  void Layout(PassKey) override { Arrange(width() - GetInsets().width(), this); }
 
  private:
   int NaturalWidth() const {
@@ -265,7 +284,8 @@ class FlowView : public views::View {
         row_height = 0;
       }
       if (self) {
-        child->SetBoundsRect(gfx::Rect(gfx::Point(x, y), size));
+        child->SetBoundsRect(gfx::Rect(
+            gfx::Point(x + GetInsets().left(), y + GetInsets().top()), size));
       }
       x += size.width() + gap_;
       row_height = std::max(row_height, size.height());
@@ -291,12 +311,12 @@ class CenterColumn : public views::View {
       const views::SizeBounds& available_size) const override {
     const int width = available_size.width().is_bounded()
                           ? available_size.width().value()
-                          : kContentMaxWidth + 40;
+                          : kContentMaxWidth + 2 * kSpaceColumnSide;
     return gfx::Size(width,
                      children().empty()
                          ? 0
                          : children()[0]->GetHeightForWidth(ColumnWidth(width)) +
-                               48);
+                               kSpaceColumnTop + kSpaceColumnBottom);
   }
 
   void Layout(PassKey) override {
@@ -304,13 +324,13 @@ class CenterColumn : public views::View {
       return;
     }
     const int column = ColumnWidth(width());
-    children()[0]->SetBounds((width() - column) / 2, 16, column,
+    children()[0]->SetBounds((width() - column) / 2, kSpaceColumnTop, column,
                              children()[0]->GetHeightForWidth(column));
   }
 
  private:
   static int ColumnWidth(int width) {
-    return std::max(200, std::min(kContentMaxWidth, width - 40));
+    return std::max(200, std::min(kContentMaxWidth, width - 2 * kSpaceColumnSide));
   }
 };
 
@@ -325,7 +345,8 @@ class Card : public views::View {
  public:
   Card() {
     SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kVertical, gfx::Insets::VH(4, 14), 0));
+        views::BoxLayout::Orientation::kVertical,
+        gfx::Insets::VH(4, kSpaceCardInset), 0));
   }
   void OnPaintBackground(gfx::Canvas* canvas) override {
     cc::PaintFlags flags;
@@ -349,10 +370,12 @@ class Card : public views::View {
                                   : SkColorSetA(SK_ColorBLACK, 0x0F);
     const auto& rows = children();
     for (size_t i = 1; i < rows.size(); ++i) {
-      if (!rows[i]->GetVisible()) {
+      if (!rows[i]->GetVisible() || rows[i]->GetID() == kAttachedToRowAbove) {
         continue;
       }
-      canvas->FillRect(gfx::Rect(14, rows[i]->y(), width() - 28, 1), hairline);
+      canvas->FillRect(gfx::Rect(kSpaceCardInset, rows[i]->y(),
+                                 width() - 2 * kSpaceCardInset, 1),
+                       hairline);
     }
   }
 };
@@ -537,7 +560,7 @@ class SettingsSheet : public views::View {
     field_controllers_.clear();
     auto* column = center_->AddChildView(std::make_unique<views::BoxLayoutView>());
     column->SetOrientation(views::BoxLayout::Orientation::kVertical);
-    column->SetBetweenChildSpacing(16);
+    column->SetBetweenChildSpacing(kSpaceBetweenSections);
     column->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kStretch);
 
     switch (category_) {
@@ -641,13 +664,14 @@ class SettingsSheet : public views::View {
   Card* Section(views::View* column, const std::u16string& title) {
     auto* section = column->AddChildView(std::make_unique<views::BoxLayoutView>());
     section->SetOrientation(views::BoxLayout::Orientation::kVertical);
-    section->SetBetweenChildSpacing(6);
+    section->SetBetweenChildSpacing(kSpaceTitleToCard);
     section->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kStretch);
     if (!title.empty()) {
       auto* label = section->AddChildView(std::make_unique<ThemedLabel>(
           title, true, gfx::Font::Weight::SEMIBOLD));
       label->SetFontList(UiCaptionFont(gfx::Font::Weight::SEMIBOLD));
-      label->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 6)));
+      // In line with the card's text.
+      label->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, kSpaceCardInset)));
     }
     return section->AddChildView(std::make_unique<Card>());
   }
@@ -656,10 +680,10 @@ class SettingsSheet : public views::View {
              const std::u16string& label,
              std::unique_ptr<views::View> control) {
     auto* row = card->AddChildView(std::make_unique<views::BoxLayoutView>());
-    row->SetBetweenChildSpacing(12);
+    row->SetBetweenChildSpacing(kSpaceLabelToControl);
     row->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kCenter);
-    row->SetMinimumCrossAxisSize(40);
-    row->SetInsideBorderInsets(gfx::Insets::VH(5, 0));
+    row->SetMinimumCrossAxisSize(kSpaceRowMinHeight);
+    row->SetInsideBorderInsets(gfx::Insets::VH(kSpaceRowInset, 0));
     auto* name = row->AddChildView(std::make_unique<ThemedLabel>(label, false));
     name->SetPreferredSize(gfx::Size(kLabelWidth, 20));
     name->SetElideBehavior(gfx::ELIDE_TAIL);
@@ -676,10 +700,16 @@ class SettingsSheet : public views::View {
   }
 
   void Hint(views::View* card, const std::u16string& text) {
+    // First in its card it stands alone; after a row it explains that row.
+    const bool alone = card->children().empty();
     auto* hint = card->AddChildView(std::make_unique<ThemedLabel>(text, true));
     hint->SetFontList(UiCaptionFont());
     hint->SetMultiLine(true);
-    hint->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(9, 0)));
+    hint->SetBorder(views::CreateEmptyBorder(
+        gfx::Insets::TLBR(alone ? 12 : 2, 0, alone ? 12 : 10, 0)));
+    if (!alone) {
+      hint->SetID(kAttachedToRowAbove);
+    }
   }
 
   // A segmented control for a few options, wrapping pills for more.
@@ -802,6 +832,9 @@ class SettingsSheet : public views::View {
     for (auto& button : buttons) {
       row->AddChildView(std::move(button));
     }
+    // Room from the card's edge; part of the row or hint above it.
+    row->SetBorder(views::CreateEmptyBorder(gfx::Insets::TLBR(4, 0, 12, 0)));
+    row->SetID(kAttachedToRowAbove);
     return row;
   }
 
@@ -1724,6 +1757,8 @@ class Settings : public ui::EventObserver, public views::ViewObserver {
   }
 
   void Show(bool appearance) {
+    // One layer at a time: Settings replaces the command bar.
+    HideCommandBar(browser_view_->browser());
     if (!open_) {
       open_ = true;
       static_cast<SettingsSheet*>(overlay_->contents())->Open();
@@ -1837,6 +1872,15 @@ bool ShowSettings(BrowserWindowInterface* browser) {
 
 void ShowThemeSettings(BrowserWindowInterface* browser) {
   ShowSettingsSheet(browser, /*appearance=*/true);
+}
+
+void CloseSettings(BrowserWindowInterface* browser) {
+  BrowserView* browser_view =
+      browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
+  if (Settings* settings =
+          browser_view ? browser_view->GetProperty(kSettingsKey) : nullptr) {
+    settings->Close();
+  }
 }
 
 }  // namespace mori

@@ -1,0 +1,27 @@
+--- a/chrome/browser/favicon/favicon_utils.cc
++++ b/chrome/browser/favicon/favicon_utils.cc
+@@ -38,6 +38,8 @@
+ #include "ui/gfx/image/image_skia.h"
+ #include "ui/gfx/image/image_skia_operations.h"
+ #include "ui/gfx/monogram_utils.h"
++#include "ui/gfx/paint_vector_icon.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
+ #include "ui/native_theme/native_theme.h"
+ #include "ui/resources/grit/ui_resources.h"
+ 
+@@ -70,11 +72,10 @@
+         is_dark_(is_dark) {}
+ 
+   void Draw(gfx::Canvas* canvas) override {
+-    cc::PaintFlags flags;
+-    flags.setAntiAlias(true);
+-    flags.setColor(
+-        SkColorSetA(is_dark_ ? SK_ColorWHITE : SK_ColorBLACK, 0x33));
+-    canvas->DrawRoundRect(gfx::RectF(1, 1, 14, 14), 3, flags);
++    // Ramosus: Lucide's globe, muted, for a site without an icon.
++    gfx::PaintVectorIcon(
++        canvas, mori::LucideIcon("globe"), gfx::kFaviconSize,
++        SkColorSetA(is_dark_ ? SK_ColorWHITE : SK_ColorBLACK, 0x99));
+   }
+ 
+  private:

@@ -18,6 +18,10 @@ bool ShowSettings(BrowserWindowInterface* browser);
 // The settings on their Appearance category, where the theme is.
 void ShowThemeSettings(BrowserWindowInterface* browser);
 
+// Closes Settings in `browser`'s window, if open (the command bar opening:
+// one layer at a time).
+void CloseSettings(BrowserWindowInterface* browser);
+
 }  // namespace mori
 
 #endif  // CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_SETTINGS_H_

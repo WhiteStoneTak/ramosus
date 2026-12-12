@@ -118,3 +118,51 @@ class DragBugsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecondRoundTest(unittest.TestCase):
+    """The owner's second list (2026-12-12)."""
+
+    def test_settings_and_command_bar_are_one_layer(self):
+        settings = read("ramosus_settings.cc")
+        show = settings[settings.index("  void Show(bool appearance) {"):]
+        self.assertIn("HideCommandBar(browser_view_->browser());", show[:300])
+        bar = read("ramosus_command_bar.cc")
+        show_bar = bar[bar.index("bool ShowCommandBar(BrowserWindowInterface* browser"):]
+        self.assertLess(show_bar.index("CloseSettings(browser);"),
+                        show_bar.index("host->bar()->Show("))
+
+    def test_settings_spacing_by_meaning(self):
+        s = read("ramosus_settings.cc")
+        value = lambda name: int(re.search(rf"constexpr int {name} = (\d+);", s).group(1))
+        # Between groups clearly more than inside one; 44pt rows.
+        self.assertGreaterEqual(value("kSpaceBetweenSections"),
+                                3 * value("kSpaceTitleToCard"))
+        self.assertGreaterEqual(value("kSpaceRowMinHeight"), 44)
+        self.assertEqual(value("kSpaceCardInset") % 4, 0)
+        # The section title lines up with the card's text.
+        self.assertIn("gfx::Insets::VH(0, kSpaceCardInset)", s)
+        # No hairline cutting a hint or buttons off the row they explain.
+        self.assertIn("rows[i]->GetID() == kAttachedToRowAbove", s)
+
+    def test_spaces_reorder_by_drag(self):
+        spaces = read("ramosus_spaces.cc")
+        self.assertIn("ExceededDragThreshold", spaces)
+        drop = spaces[spaces.index("void OnChipDrag("):]
+        drop = drop[:drop.index("\n  }\n")]
+        self.assertIn("PostTask", drop)  # Moving rebuilds the chips.
+        self.assertIn("MoveSpace(browser, id, before)", drop)
+        self.assertIn("inline bool Move(Store& store", read("ramosus_spaces_core.h"))
+
+    def test_import_keeps_the_source_order(self):
+        imp = read("ramosus_import.cc")
+        self.assertIn("OrderSpacesFirst(browser, imported_names);", imp)
+        self.assertIn("inline void OrderFirst(Store& store", read("ramosus_spaces_core.h"))
+
+    def test_globe_for_sites_without_icon(self):
+        self.assertIn('mori::LucideIcon("globe")',
+                      added("0014-ramosus-globe-for-sites-without-icon.patch"))
+
+    def test_low_contrast_site_icons_follow_the_theme(self):
+        patch = added("0015-ramosus-favicons-follow-theme.patch")
+        self.assertIn("!is_monochrome_favicon_", patch)

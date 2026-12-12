@@ -509,6 +509,7 @@ int CommitToBrowser(BrowserWindowInterface* browser,
   }
   // Each workspace or window becomes a Space of its own.
   int unnamed = 0;
+  std::vector<std::string> imported_names;  // In the source's order.
   for (const ImportedSpace& space : imported.spaces) {
     std::map<std::string, std::string> folder_ids;
     std::vector<spaces::SavedTab> tabs;
@@ -536,6 +537,7 @@ int CommitToBrowser(BrowserWindowInterface* browser,
     const std::string space_name =
         space.name.empty() ? "Imported " + base::NumberToString(++unnamed)
                            : space.name;
+    imported_names.push_back(space_name);
     const int count = AddTabsToNamedSpace(browser, space_name, std::move(tabs));
     if (count < 0) {
       if (show_result) {
@@ -545,6 +547,9 @@ int CommitToBrowser(BrowserWindowInterface* browser,
     }
     added += count;
   }
+  // The bar shows them as the source did (a Space that already existed,
+  // like Home, would otherwise keep its place, and new ones go last).
+  OrderSpacesFirst(browser, imported_names);
   if (show_result) {
     ShowToast(
         browser,

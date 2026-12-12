@@ -203,8 +203,36 @@ void OneSpacePerWindow() {
 }
 }  // namespace
 
+std::vector<std::string> Ids(const Store& store) {
+  std::vector<std::string> ids;
+  for (const Space& space : store.spaces) {
+    ids.push_back(space.id);
+  }
+  return ids;
+}
+
+void MoveAndOrder() {
+  Store store = DefaultStore("home");
+  Create(store, "a", "A");
+  Create(store, "b", "B");
+  Create(store, "c", "C");  // home a b c
+  CHECK(Move(store, "c", "home"));
+  CHECK(Ids(store) == (std::vector<std::string>{"c", "home", "a", "b"}));
+  CHECK(Move(store, "c", ""));  // To the end.
+  CHECK(Ids(store) == (std::vector<std::string>{"home", "a", "b", "c"}));
+  CHECK(!Move(store, "a", "b"));  // Already just before b.
+  CHECK(!Move(store, "b", "b"));
+  CHECK(!Move(store, "nope", "a"));
+  CHECK(Move(store, "a", "nope"));  // Unknown target: the end.
+  CHECK(Ids(store) == (std::vector<std::string>{"home", "b", "c", "a"}));
+  // An import's Spaces first, in the source's order; Home after them.
+  OrderFirst(store, {"c", "a", "gone"});
+  CHECK(Ids(store) == (std::vector<std::string>{"c", "a", "home", "b"}));
+}
+
 int main() {
   NamesAreCleaned();
+  MoveAndOrder();
   CreateRenameAndDuplicateNames();
   LimitIsEnforced();
   RemoveRules();

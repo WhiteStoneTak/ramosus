@@ -9,6 +9,7 @@ Checks, on a fresh isolated profile:
   last_tab_keeps_window   closing the only tab leaves the window, with a new tab
   empty_field_opens_bar   clicking the empty window's field opens the command
                           bar (its text field appears)
+  settings_replaces_bar   opening Settings while the bar is open closes the bar
 Screenshots for the eye: about.png (Settings > About's icon), empty.png.
 
 Not covered here (they need a real mouse; see the printed checklist): tab drag
@@ -123,8 +124,19 @@ try:
         texts = ax_texts(app)
         (ROOT / "empty-after-click.txt").write_text(texts)
         R["empty_field_opens_bar"] = "AXTextField" in texts
+        # Settings over the open bar: one layer at a time.
+        choose_menu(app.proc.pid, 1, "Settings")
+        time.sleep(2)
+        after = ax_texts(app)
+        (ROOT / "settings-over-bar.txt").write_text(after)
+        names = ax_names(app)
+        R["settings_replaces_bar"] = ("AXTextField" not in after and
+                                      any(n.startswith("Close settings")
+                                          for n in names))
+        act(app, "AXButton", "Close settings", tries=4)
     except driver.DriverError:
-        R["empty_field_opens_bar"] = False
+        R.setdefault("empty_field_opens_bar", False)
+        R.setdefault("settings_replaces_bar", False)
 finally:
     print("RESULTS", json.dumps(R), flush=True)
     print("""
@@ -135,7 +147,15 @@ By hand (a real mouse), please check:
      it leaves the favorites; the window doesn't minimize.
   3. Drag the sidebar's right edge far to the left and let go: the sidebar
      hides. Hover the window's left edge so it peeks, drag its edge out to
-     the right and let go: it comes back at its old width.""")
+     the right and let go: it comes back at its old width.
+  4. Drag a Space icon left or right along the Spaces bar: a line shows
+     where it goes; let go and the order changes (a plain click still
+     switches Spaces).
+  5. Settings: sections clearly apart, each title lined up with its card's
+     text, hints close to the row they explain (Settings > About shows the
+     app icon).
+  6. A site without an icon shows a globe. In dark mode a black site icon
+     turns light; colourful icons stay as they are.""")
     try:
         app.quit()
     except Exception:  # noqa: BLE001

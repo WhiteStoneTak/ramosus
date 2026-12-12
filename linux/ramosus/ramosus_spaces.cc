@@ -667,6 +667,46 @@ class SpaceChip : public views::Button {
   }
 
   void StateChanged(ButtonState old_state) override { SchedulePaint(); }
+
+  // Dragged past the system's threshold, a Space chip reorders the bar
+  // instead of switching to its Space (SpaceSwitcher::OnChipDrag).
+  using DragCallback = base::RepeatingCallback<
+      void(views::View* chip, const gfx::Point& screen_point, bool done)>;
+  void set_drag_callback(DragCallback callback) { drag_ = std::move(callback); }
+
+  bool OnMousePressed(const ui::MouseEvent& event) override {
+    press_ = event.location();
+    dragging_ = false;
+    return views::Button::OnMousePressed(event);
+  }
+  bool OnMouseDragged(const ui::MouseEvent& event) override {
+    if (drag_ && !dragging_ && event.IsOnlyLeftMouseButton() &&
+        ExceededDragThreshold(event.location() - press_)) {
+      dragging_ = true;
+    }
+    if (dragging_) {
+      drag_.Run(this, ScreenPoint(event), /*done=*/false);
+      return true;
+    }
+    return views::Button::OnMouseDragged(event);
+  }
+  void OnMouseReleased(const ui::MouseEvent& event) override {
+    if (dragging_) {
+      dragging_ = false;
+      SetState(STATE_NORMAL);  // A drag is not a click: no switch.
+      drag_.Run(this, ScreenPoint(event), /*done=*/true);  // Last: may rebuild.
+      return;
+    }
+    views::Button::OnMouseReleased(event);
+  }
+  void OnMouseCaptureLost() override {
+    if (dragging_) {
+      dragging_ = false;
+      drag_.Run(this, gfx::Point(), /*done=*/true);  // Cancelled: no point.
+    }
+    views::Button::OnMouseCaptureLost();
+  }
+
   void OnFocus() override {
     views::Button::OnFocus();
     SchedulePaint();
@@ -679,9 +719,18 @@ class SpaceChip : public views::Button {
   bool active() const { return active_; }
 
  private:
+  gfx::Point ScreenPoint(const ui::MouseEvent& event) const {
+    gfx::Point point = event.location();
+    views::View::ConvertPointToScreen(this, &point);
+    return point;
+  }
+
   std::u16string label_;
   std::string icon_;
   bool active_;
+  DragCallback drag_;
+  gfx::Point press_;
+  bool dragging_ = false;
 };
 
 BEGIN_METADATA(SpaceChip)
@@ -753,6 +802,16 @@ class SpaceSwitcher : public views::View,
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
+    if (drop_x_ >= 0) {
+      // Where the dragged Space would go.
+      cc::PaintFlags line;
+      line.setAntiAlias(true);
+      line.setColor(GetColorProvider()->GetColor(ui::kColorFocusableBorderFocused));
+      canvas->DrawRoundRect(
+          gfx::RectF(drop_x_ - 1, (height() - kChipSize) / 2 + 4, 2,
+                     kChipSize - 8),
+          1, line);
+    }
     if (!has_lens_) {
       return;
     }
@@ -853,6 +912,8 @@ class SpaceSwitcher : public views::View,
           FirstLetter(info->name), info->name, info->active,
           /*is_space=*/true, info->icon));
       chip->set_context_menu_controller(this);
+      chip->set_drag_callback(base::BindRepeating(&SpaceSwitcher::OnChipDrag,
+                                                  base::Unretained(this)));
       chip_ids_[chip] = info->id;
     }
     if (overflow) {
@@ -865,6 +926,57 @@ class SpaceSwitcher : public views::View,
   }
 
   void Switch(const std::string& id) { SwitchSpace(browser_, id); }
+
+  // A chip dragged along the bar: a line marks where it would go; dropped,
+  // its Space moves there. (A point outside the bar, or none, cancels.)
+  void OnChipDrag(views::View* chip, const gfx::Point& screen_point, bool done) {
+    auto dragged = chip_ids_.find(chip);
+    gfx::Point point = screen_point;
+    views::View::ConvertPointFromScreen(this, &point);
+    gfx::Rect area = GetLocalBounds();
+    area.Outset(gfx::Outsets::VH(12, 8));  // A little slack around the bar.
+    const bool inside = !screen_point.IsOrigin() && area.Contains(point);
+    // The chips in order, and the first whose middle is past the point.
+    std::vector<std::pair<views::View*, std::string>> chips;
+    for (views::View* child : children()) {
+      if (auto it = chip_ids_.find(child); it != chip_ids_.end()) {
+        chips.emplace_back(child, it->second);
+      }
+    }
+    size_t gap = chips.size();
+    for (size_t i = 0; i < chips.size(); ++i) {
+      if (point.x() < chips[i].first->bounds().CenterPoint().x()) {
+        gap = i;
+        break;
+      }
+    }
+    if (!done) {
+      drop_x_ = inside ? (gap < chips.size() ? chips[gap].first->x() - 1
+                                            : chips.empty()
+                                                  ? 0
+                                                  : chips.back().first->bounds().right() + 1)
+                       : -1;
+      SchedulePaint();
+      return;
+    }
+    drop_x_ = -1;
+    SchedulePaint();
+    if (!inside || dragged == chip_ids_.end()) {
+      return;
+    }
+    const std::string id = dragged->second;
+    const std::string before = gap < chips.size() ? chips[gap].second : "";
+    // Not from inside the chip's own event: moving rebuilds every chip.
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<BrowserWindowInterface> weak,
+                          std::string id, std::string before) {
+                         if (BrowserWindowInterface* browser = weak.get()) {
+                           MoveSpace(browser, id, before);
+                         }
+                       },
+                       browser_->GetWeakPtr(), id, before));
+  }
 
   void ShowAll() {
     menu_model_.Clear();
@@ -906,6 +1018,7 @@ class SpaceSwitcher : public views::View,
   float to_ = 0;
   gfx::SlideAnimation glide_{this};
   std::map<views::View*, std::string> chip_ids_;
+  int drop_x_ = -1;  // The insertion line while a chip is dragged.
   std::string menu_target_;
   ui::SimpleMenuModel menu_model_;
   std::unique_ptr<views::MenuRunner> runner_;
@@ -939,6 +1052,15 @@ std::vector<SpaceInfo> ListSpaces(Profile* profile) {
                    space.tabs.size()});
   }
   return out;
+}
+
+void MoveSpace(BrowserWindowInterface* browser,
+               const std::string& id,
+               const std::string& before_id) {
+  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  if (store->loaded() && spaces::Move(store->store(), id, before_id)) {
+    store->Changed();
+  }
 }
 
 void RenameSpace(BrowserWindowInterface* browser,
@@ -1435,6 +1557,35 @@ void UndoDeleteSpace(BrowserWindowInterface* browser) {
   }
   spaces_store->Changed();
   Show(browser, spaces_store, id);
+}
+
+void OrderSpacesFirst(BrowserWindowInterface* browser,
+                      const std::vector<std::string>& names) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!spaces_store->loaded()) {
+    return;
+  }
+  spaces::Store& store = spaces_store->store();
+  // Names as AddTabsToNamedSpace matched them: the first Space so named.
+  std::vector<std::string> ids;
+  for (const std::string& name : names) {
+    const std::string clean = spaces::CleanName(name);
+    for (const spaces::Space& space : store.spaces) {
+      if (space.name == clean && std::ranges::find(ids, space.id) == ids.end()) {
+        ids.push_back(space.id);
+        break;
+      }
+    }
+  }
+  const std::vector<spaces::Space> before = store.spaces;
+  spaces::OrderFirst(store, ids);
+  bool moved = false;
+  for (size_t i = 0; i < before.size(); ++i) {
+    moved |= before[i].id != store.spaces[i].id;
+  }
+  if (moved) {
+    spaces_store->Changed();
+  }
 }
 
 int AddTabsToNamedSpace(BrowserWindowInterface* browser,

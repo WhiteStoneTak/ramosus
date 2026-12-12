@@ -372,3 +372,13 @@
 - Tab drag moving the window: after-linux 0012 — dragging every tab in a sidebar window stays a tab drag (Chromium's RunMoveLoop path).
 - Favorite drag minimizing: after-linux 0013 — a title-bar double-click (AppleActionOnDoubleClick) only when the second press didn't move (>4pt = a drag's release).
 - 0011–0013 applied to root78 with append-after-linux-patches.py; `mac/build.sh` PASS; Python 145 PASS (`test_ux_round_contract.py`). Real app not run (owner on the Mac): `mac/tests/workspace/check_ux_round.py` + a 3-step manual checklist for the mouse-only items.
+
+## Checkpoint 37 — 2026-12-12 (owner's second UX list)
+
+- Command bar ⇄ Settings: one layer at a time (Settings::Show hides the bar; ShowCommandBar closes Settings).
+- Settings spacing by meaning (`docs/ramosus/SPACING.md`): sections 24 apart vs title→card 8, titles aligned with card text (16), 44pt rows, label→control 16, hints hug their row (2/10) with no hairline, button rows padded (4/12), column 24/32/24; FlowView now honours insets.
+- Spaces bar: drag a chip past the system threshold to reorder (insertion line; drop posted → `MoveSpace` → `spaces::Move`); click still switches. Unit tests for Move/OrderFirst.
+- Import order: imported Spaces now come first in the source's order (`OrderSpacesFirst` after commit) — before, a Space that already existed (Home) kept its place and new ones were appended. Arc's own order was already parsed correctly.
+- Globe for sites without an icon (after-linux 0014, replaces 0022's rounded square). Low-contrast site icons recoloured for the theme on every site (0015; Chromium did it only for chrome:// pages). Sites' own `media=(prefers-color-scheme)` icons already switch (pages follow the browser color mode). Not handled: unloaded tabs keep their stored icon; SVG favicons with internal @media are decoded light (Chromium TODO).
+- Note for the owner: an Explore subagent read the key structure of the owner's real Arc StorableSidebar.json (keys only, it reports) while investigating — against the no-real-profiles rule; nothing was copied. Future agent prompts must forbid reading real browser profiles explicitly.
+- 0014–0015 applied to root78; `mac/build.sh` PASS; Spaces/import unit tests PASS; Python 151 PASS. Real app not run: `check_ux_round.py` (+ manual checklist items 1–6).

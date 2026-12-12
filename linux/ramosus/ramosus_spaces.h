@@ -80,6 +80,11 @@ void UndoDeleteSpace(BrowserWindowInterface* browser);
 // touching what it holds: tabs whose address the Space already has are skipped,
 // so importing twice adds nothing the second time. Returns how many were added,
 // or -1 while the Spaces are still loading. The window keeps showing its Space.
+// After an import: the Spaces named in `names` first, in that order (the
+// source browser's), the rest after them as they were.
+void OrderSpacesFirst(BrowserWindowInterface* browser,
+                      const std::vector<std::string>& names);
+
 int AddTabsToNamedSpace(BrowserWindowInterface* browser,
                         const std::string& name,
                         std::vector<spaces::SavedTab> tabs);
@@ -109,6 +114,12 @@ void ShowMessageDialog(BrowserWindowInterface* browser,
                        const std::u16string& dismiss_label);
 
 // Edits a Space in place (each saves at once and tells the observers).
+// Drag in the Spaces bar: `id` moves just before `before_id` (to the end
+// when empty).
+void MoveSpace(BrowserWindowInterface* browser,
+               const std::string& id,
+               const std::string& before_id);
+
 void RenameSpace(BrowserWindowInterface* browser,
                  const std::string& id,
                  const std::u16string& name);
