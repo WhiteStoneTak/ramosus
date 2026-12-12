@@ -33,6 +33,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/views/mori/mori_auto_rules.h"
+#include "chrome/browser/ui/views/mori/mori_evidence_core.h"
 #include "chrome/browser/ui/views/mori/mori_favicons.h"
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
@@ -50,6 +51,7 @@
 #include "components/download/content/public/all_download_item_notifier.h"
 #include "components/download/public/common/download_item.h"
 #include "components/tabs/public/tab_interface.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "content/public/browser/download_item_utils.h"
 #include "content/public/browser/download_manager.h"
 #include "content/public/browser/web_contents.h"
@@ -689,6 +691,16 @@ class ActivityHeader : public views::View,
     if (!browser_) {
       return;
     }
+    if (command_id >= kEvidenceBase) {
+      const size_t index = static_cast<size_t>(command_id - kEvidenceBase);
+      if (index < evidence_.size()) {
+        // The passage, highlighted, as a tab of this Activity.
+        PlaceNextNewTabInActivity(browser_, id_);
+        chrome::AddTabAt(browser_, GURL(workspace::EvidenceLink(evidence_[index])),
+                         -1, /*foreground=*/true);
+      }
+      return;
+    }
     if (command_id >= kPathBase) {
       const size_t index = static_cast<size_t>(command_id - kPathBase);
       if (index < paths_.size()) {
@@ -728,6 +740,11 @@ class ActivityHeader : public views::View,
       case kExplore:
         ExplorePathOf(browser_, id_);
         break;
+      case kCopyEvidence:
+        ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
+            .WriteText(base::UTF8ToUTF16(workspace::EvidenceMarkdown(evidence_)));
+        ShowToast(browser_, u"Copied Evidence", "copy");
+        break;
       case kClosePath:
         CloseCurrentPath(browser_, id_);
         break;
@@ -744,8 +761,10 @@ class ActivityHeader : public views::View,
     kFocus,
     kExplore,
     kClosePath,
+    kCopyEvidence,
     kSavedBase = 1000,
     kPathBase = 2000,
+    kEvidenceBase = 3000,
   };
 
   void Update() {
@@ -905,6 +924,27 @@ class ActivityHeader : public views::View,
       menu_model_.AddItemWithIcon(kClosePath, u"Close This Path",
                                   icon("x"));
     }
+    // Evidence of this path (9.2): open a passage, or copy them all.
+    evidence_.clear();
+    evidence_menu_.reset();
+    const std::vector<workspace::Evidence> evidence =
+        service->EvidenceOf(id_, activity->current_path_id);
+    if (!evidence.empty()) {
+      evidence_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+      for (size_t i = 0; i < evidence.size() && i < 30; ++i) {
+        evidence_.push_back(evidence[i]);
+        evidence_menu_->AddItem(
+            kEvidenceBase + static_cast<int>(i),
+            workspace::autorules::ShortName(
+                base::UTF8ToUTF16("“" + evidence[i].quote + "”")));
+      }
+      evidence_menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+      evidence_menu_->AddItemWithIcon(kCopyEvidence, u"Copy All as Markdown",
+                                      icon("copy"));
+      menu_model_.AddSubMenuWithIcon(
+          0, u"Evidence · " + base::NumberToString16(evidence.size()),
+          evidence_menu_.get(), icon("bookmark"));
+    }
     menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
     menu_model_.AddItemWithIcon(kRename, u"Rename…", icon("pencil"));
     menu_model_.AddItemWithIcon(kPause, u"Pause", icon("pause"));
@@ -935,6 +975,8 @@ class ActivityHeader : public views::View,
   std::vector<std::string> saved_;
   std::unique_ptr<ui::SimpleMenuModel> paths_menu_;
   std::vector<std::string> paths_;
+  std::unique_ptr<ui::SimpleMenuModel> evidence_menu_;
+  std::vector<workspace::Evidence> evidence_;
   std::unique_ptr<views::MenuRunner> runner_;
   base::CallbackListSubscription workspace_subscription_;
   base::WeakPtrFactory<ActivityHeader> weak_factory_{this};
@@ -1888,6 +1930,88 @@ void CloseCurrentPath(BrowserWindowInterface* browser,
             ResumeActivity(browser, activity);
           },
           browser->GetWeakPtr(), activity_id));
+}
+
+// ---- Evidence (9.2) -----------------------------------------------------------
+
+std::optional<std::pair<std::string, std::u16string>> EvidenceTarget(
+    BrowserWindowInterface* browser,
+    content::WebContents* contents) {
+  WorkspaceService* service = ServiceFor(browser);
+  if (!service) {
+    return std::nullopt;
+  }
+  std::string activity_id;
+  if (tabs::TabInterface* tab =
+          contents ? tabs::TabInterface::MaybeGetFromContents(contents)
+                   : nullptr) {
+    if (std::optional<ActivitySlot> slot = ActivitySlotOf(browser, tab)) {
+      activity_id = slot->id;
+    }
+  }
+  if (activity_id.empty()) {
+    const std::vector<std::string> open = OpenActivities(browser);
+    if (open.empty()) {
+      return std::nullopt;
+    }
+    activity_id = open.front();
+  }
+  const Activity* activity = FindActivity(service, activity_id);
+  if (!activity) {
+    return std::nullopt;
+  }
+  return std::make_pair(activity_id, TitleOf(*activity));
+}
+
+void KeepAsEvidence(BrowserWindowInterface* browser,
+                    content::WebContents* contents,
+                    const std::u16string& selection,
+                    const GURL& page_url) {
+  WorkspaceService* service = ServiceFor(browser);
+  std::optional<std::pair<std::string, std::u16string>> target =
+      EvidenceTarget(browser, contents);
+  if (!service || !target) {
+    return;
+  }
+  const Activity* activity = FindActivity(service, target->first);
+  // Only the text the user selected is kept (NEXT_GEN_SPEC 1.4-5).
+  const std::string quote = workspace::CleanQuote(base::UTF16ToUTF8(selection));
+  if (!activity || quote.empty() || !page_url.SchemeIsHTTPOrHTTPS()) {
+    return;
+  }
+  workspace::Evidence evidence;
+  evidence.id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  evidence.activity_id = target->first;
+  evidence.path_id = activity->current_path_id;
+  if (std::optional<std::string> page = PageIdOf(contents)) {
+    auto it = service->model().pages.find(*page);
+    if (it != service->model().pages.end() &&
+        it->second.activity_id == target->first) {
+      evidence.page_id = *page;
+      evidence.path_id = it->second.path_id;
+    }
+  }
+  evidence.url = workspace::WithoutFragment(page_url);
+  evidence.title = contents ? base::UTF16ToUTF8(contents->GetTitle())
+                            : std::string();
+  evidence.quote = quote;
+  evidence.selector = workspace::TextFragmentFor(quote);
+  evidence.captured = Now();
+  evidence.pos = static_cast<int>(
+      service->EvidenceOf(evidence.activity_id, evidence.path_id).size());
+  service->PutEvidence(evidence);
+  NotifyChanged();
+  ShowToastWithAction(
+      browser, u"Kept as Evidence in “" + target->second + u"”", "bookmark",
+      u"Undo",
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak, std::string id) {
+            if (WorkspaceService* service = ServiceFor(weak.get())) {
+              service->RemoveEvidence(id);
+              NotifyChanged();
+            }
+          },
+          browser->GetWeakPtr(), evidence.id));
 }
 
 void WatchDownloadSignals(Profile* profile) {

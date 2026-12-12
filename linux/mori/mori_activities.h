@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/callback_list.h"
@@ -15,6 +16,7 @@
 #include "chrome/browser/ui/views/mori/mori_workspace_core.h"
 
 class BrowserWindowInterface;
+class GURL;
 class Profile;
 
 namespace content {
@@ -105,6 +107,18 @@ bool TabIsOffMain(BrowserWindowInterface* browser,
                   const tabs::TabInterface* tab);
 void CloseCurrentPath(BrowserWindowInterface* browser,
                       const std::string& activity_id);
+
+// Evidence (NEXT_GEN_SPEC 9.2). The Activity a selection from `contents`
+// would be kept in: the tab's own, else the first open in the window.
+std::optional<std::pair<std::string, std::u16string>> EvidenceTarget(
+    BrowserWindowInterface* browser,
+    content::WebContents* contents);
+// Keeps the selected text as Evidence (quote, page, date, a link back to
+// the passage), with Undo.
+void KeepAsEvidence(BrowserWindowInterface* browser,
+                    content::WebContents* contents,
+                    const std::u16string& selection,
+                    const GURL& page_url);
 
 // Scene v1 (7.1): records each open Activity's split, after a split change.
 void RecordActivityScenes(BrowserWindowInterface* browser);

@@ -193,6 +193,28 @@ void WorkspaceService::OnOpened(WorkspaceStore::OpenResult result,
             },
             weak_factory_.GetWeakPtr(), std::string(key)));
   }
+  // Evidence (9.2); rows whose Activity is gone are dropped.
+  store_.AsyncCall(&WorkspaceStore::LoadEvidence)
+      .Then(base::BindOnce(
+          [](base::WeakPtr<WorkspaceService> self,
+             std::optional<std::vector<workspace::Evidence>> rows) {
+            if (!self || !rows) {
+              return;
+            }
+            for (workspace::Evidence& evidence : *rows) {
+              if (!self->model_.activities.contains(evidence.activity_id)) {
+                self->pending_.deleted_evidence.insert(evidence.id);
+                continue;
+              }
+              if (!self->evidence_.contains(evidence.id)) {
+                self->evidence_[evidence.id] = std::move(evidence);
+              }
+            }
+            if (!self->pending_.deleted_evidence.empty()) {
+              self->ScheduleFlush(false);
+            }
+          },
+          weak_factory_.GetWeakPtr()));
   PrefetchSavedNavigations();
   cleanup_timer_.Start(FROM_HERE, kCleanupInterval,
                        base::BindRepeating(&WorkspaceService::DailyCleanup,
@@ -626,6 +648,40 @@ std::optional<std::string> WorkspaceService::Meta(
   auto it = meta_cache_.find(key);
   return it == meta_cache_.end() ? std::nullopt
                                  : std::optional<std::string>(it->second);
+}
+
+std::vector<workspace::Evidence> WorkspaceService::EvidenceOf(
+    const std::string& activity_id,
+    const std::string& path_id) const {
+  std::vector<workspace::Evidence> out;
+  for (const auto& [id, evidence] : evidence_) {
+    if (evidence.activity_id == activity_id && evidence.path_id == path_id) {
+      out.push_back(evidence);
+    }
+  }
+  std::ranges::sort(out, [](const workspace::Evidence& a,
+                            const workspace::Evidence& b) {
+    return a.pos < b.pos;
+  });
+  return out;
+}
+
+void WorkspaceService::PutEvidence(workspace::Evidence evidence) {
+  pending_.deleted_evidence.erase(evidence.id);
+  std::erase_if(pending_.evidence, [&](const workspace::Evidence& e) {
+    return e.id == evidence.id;
+  });
+  pending_.evidence.push_back(evidence);
+  evidence_[evidence.id] = std::move(evidence);
+  ScheduleFlush(false);
+}
+
+void WorkspaceService::RemoveEvidence(const std::string& id) {
+  evidence_.erase(id);
+  std::erase_if(pending_.evidence,
+                [&](const workspace::Evidence& e) { return e.id == id; });
+  pending_.deleted_evidence.insert(id);
+  ScheduleFlush(false);
 }
 
 void WorkspaceService::SetMeta(const std::string& key, std::string value) {

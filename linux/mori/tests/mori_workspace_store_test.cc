@@ -279,6 +279,38 @@ void TestMigrationFromV1() {
   }
 }
 
+void TestEvidence() {
+  WorkspaceStore store;
+  CHECK(store.OpenInMemory());
+  Evidence e;
+  e.id = "e1";
+  e.activity_id = "a";
+  e.path_id = "a.main";
+  e.url = "https://ex.com/";
+  e.title = "Ex";
+  e.quote = "A quote";
+  e.selector = "A%20quote";
+  e.conditions = "GPU";
+  e.captured = 42;
+  Evidence f = e;
+  f.id = "e2";
+  f.pos = 1;
+  f.page_id = "p1";
+  WriteBatch batch;
+  batch.evidence = {f, e};
+  CHECK(store.Write(batch));
+  std::optional<std::vector<Evidence>> rows = store.LoadEvidence();
+  CHECK(rows);
+  CHECK_EQ(rows->size(), 2u);
+  CHECK((*rows)[0] == e);  // In pos order.
+  CHECK((*rows)[1] == f);
+  WriteBatch remove;
+  remove.deleted_evidence = {"e1"};
+  CHECK(!remove.empty());
+  CHECK(store.Write(remove));
+  CHECK_EQ(store.LoadEvidence()->size(), 1u);
+}
+
 }  // namespace
 }  // namespace mori::workspace
 
@@ -290,6 +322,7 @@ int main() {
   mori::workspace::TestFailedBatchLeavesNothing();
   mori::workspace::TestFileRecovery();
   mori::workspace::TestMigrationFromV1();
+  mori::workspace::TestEvidence();
   std::printf("mori_workspace_store_tests: all passed\n");
   return 0;
 }

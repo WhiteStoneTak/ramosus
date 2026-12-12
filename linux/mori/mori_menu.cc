@@ -842,6 +842,33 @@ void RestylePageMenu(ui::SimpleMenuModel* model,
                            browser, params.link_url));
   }
 
+  // Selected text: Keep as Evidence (NEXT_GEN_SPEC 9.2), after Copy.
+  if (!params.selection_text.empty()) {
+    content::WebContents* contents =
+        tabs->GetActiveTab() ? tabs->GetActiveTab()->GetContents() : nullptr;
+    if (std::optional<std::pair<std::string, std::u16string>> target =
+            EvidenceTarget(browser, contents);
+        target && params.page_url.SchemeIsHTTPOrHTTPS()) {
+      std::optional<size_t> copy =
+          model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_COPY);
+      editor.Insert(
+          copy ? *copy + 1 : 0,
+          u"Keep as Evidence in “" + target->second + u"”", "bookmark",
+          base::BindRepeating(
+              [](base::WeakPtr<BrowserWindowInterface> weak,
+                 std::u16string selection, GURL page) {
+                BrowserWindowInterface* b = weak.get();
+                if (!b || !b->GetTabStripModel()->GetActiveTab()) {
+                  return;
+                }
+                KeepAsEvidence(
+                    b, b->GetTabStripModel()->GetActiveTab()->GetContents(),
+                    selection, page);
+              },
+              browser->GetWeakPtr(), params.selection_text, params.page_url));
+    }
+  }
+
   // The page: bookmark and copy its address after Reload, capture after
   // Reader View (Mori's page group).
   if (std::optional<size_t> reload = model->GetIndexOfCommandId(IDC_RELOAD)) {

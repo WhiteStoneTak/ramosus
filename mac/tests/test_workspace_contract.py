@@ -20,6 +20,7 @@ WORKSPACE_SOURCES = [
     "mori_workspace.cc", "mori_workspace_store.cc", "mori_page_binding.cc",
     "mori_recent_order.cc", "mori_activities.cc", "mori_rewind.cc",
     "mori_workspace_core.h", "mori_auto_rules.cc", "mori_auto_rules_core.h",
+    "mori_evidence_core.h",
 ]
 
 
@@ -304,6 +305,29 @@ class PathTest(unittest.TestCase):
         body = function(read("mori_activities.cc"), "void ExplorePath(")
         self.assertIn("CopyIntoPath", body)
         self.assertNotIn("MovePage", body)
+
+
+class EvidenceTest(unittest.TestCase):
+    """NEXT_GEN_SPEC 9.2 and 1.4-5: only the text the user selected."""
+
+    def test_only_the_selection_is_kept(self):
+        body = function(read("mori_activities.cc"), "void KeepAsEvidence(")
+        self.assertIn("CleanQuote(base::UTF16ToUTF8(selection))", body)
+        for api in ("ExecuteJavaScript", "innerText", "GetAXTreeSnapshot",
+                    "RequestAXTreeSnapshot"):
+            self.assertNotIn(api, body)
+
+    def test_offered_only_with_a_selection_and_a_workspace(self):
+        menu = function(read("mori_menu.cc"), "void RestylePageMenu(")
+        self.assertIn("params.selection_text.empty()", menu)
+        target = function(read("mori_activities.cc"),
+                          "std::optional<std::pair<std::string, std::u16string>> EvidenceTarget(")
+        self.assertIn("ServiceFor(browser)", target)
+
+    def test_markdown_shape(self):
+        body = function(read("mori_evidence_core.h"), "inline std::string EvidenceMarkdown(")
+        for part in ('"> "', '"— ["', '"), accessed "', '" Conditions: "'):
+            self.assertIn(part, body)
 
 
 class OrderTest(unittest.TestCase):

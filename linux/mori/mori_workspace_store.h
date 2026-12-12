@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "base/files/file_path.h"
+#include "chrome/browser/ui/views/mori/mori_evidence_core.h"
 #include "chrome/browser/ui/views/mori/mori_workspace_core.h"
 
 namespace sql {
@@ -52,6 +53,9 @@ struct WriteBatch {
   std::vector<NewCheckpoint> checkpoints;
   std::vector<std::string> deleted_checkpoints;
   std::map<std::string, std::string> meta;  // meta table key/values
+  // Evidence (9.2): rows to upsert and ids to delete.
+  std::vector<Evidence> evidence;
+  std::set<std::string> deleted_evidence;
 
   bool empty() const;
 };
@@ -89,6 +93,8 @@ class WorkspaceStore {
 
   // Every row except blob bodies.
   std::optional<Model> Load();
+  // Evidence rows (9.2), in (activity, path, pos) order.
+  std::optional<std::vector<Evidence>> LoadEvidence();
   std::optional<std::string> GetMeta(const std::string& key);
 
   // All of `batch` or nothing.

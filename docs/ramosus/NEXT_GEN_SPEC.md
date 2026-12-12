@@ -969,7 +969,7 @@ Rewind のパネルの下に、常にこの一文を出す:
 - 見出しの ⋯ の “Saved” には、今の Path の保存済みページだけを出す（他の Path のページが混ざらないように直した）。
 - Path の切り替えは一時停止の仕組みを使うので、切り替えのたびに Rewind に “Paused …” のチェックポイントが 1 つ増える。
 
-### 9.2 Evidence — 根拠を残す（NG-EVD-*）
+### 9.2 Evidence — 根拠を残す（NG-EVD-01〜NG-EVD-07）
 
 **体験**: ページの文を選んで “Keep as Evidence” を選ぶと、引用・出典 URL・取得日・ページへの戻り道が Activity に残る。比べるときに「条件」も残せるので、GPU と CPU の数字を同じ列に並べてしまう失敗に気づける（構想 7.5）。
 
@@ -1004,6 +1004,20 @@ CREATE TABLE evidence (
   ```
 
 - ページ本文を読むのは、利用者が選んだ文字列だけ（§1.4 の 5）。同期は利用者が別に有効にしたときだけ（§10.1）。
+
+**要件番号と実装（S16、2026-12-12）**
+
+| ID | 内容 | 状態 |
+| --- | --- | --- |
+| NG-EVD-01 | `evidence` 表（上の定義のまま）。`CREATE TABLE IF NOT EXISTS` で足すので、スキーマ版数は 2 のまま。ページ構造のモデル（Op・Rewind）の外に置き、`WorkspaceService::EvidenceOf / PutEvidence / RemoveEvidence` で読み書きする。起動時に、Activity がもうない行は消す | 実装・ストアのテスト済み |
+| NG-EVD-02 | 取り方: 文字列を選んだ状態のページの右クリック → “Keep as Evidence in ‘X’”（Copy の直後）。行き先はタブの Activity と Path、Activity の外のタブなら、そのウィンドウで最初に開いている Activity の今の Path。開いている Activity がなければ出さない | 実装済み。⌘⌥E と “Keep as Evidence in ▸”（New Activity… を含む選択）は未実装 |
+| NG-EVD-03 | 引用は右クリックの選択文字列だけ（1 行にまとめ、2,000 文字まで） | 実装・テスト済み（契約テストで、ページ本文を読む API を使っていないことも確かめる） |
+| NG-EVD-04 | ページへ戻る道: テキストフラグメント | **引用から作る**（短ければ全文、長ければ最初と最後の 4 語を `textStart,textEnd` に。`-`・`,`・`&` は符号化）。仕様の `TextFragmentReceiver` によるレンダラーでの生成はしていない。同じ文が何度も出るページでは最初の箇所に飛ぶことがある |
+| NG-EVD-05 | 見る: 見出しの ⋯ → “Evidence · N”（今の Path のもの）。押すと、その箇所を強調したページを Activity の新しいタブで開く | 実装済み（Activity カードの “Evidence” タブと Peek での表示は未実装） |
+| NG-EVD-06 | 書き出し “Copy All as Markdown”（上の形式。日付は端末の地方時） | 実装・テスト済み |
+| NG-EVD-07 | Conditions・Note の編集、比較表（Phase 3b）、Keep in Main での Evidence の結び付け | 未実装（列は保存済み） |
+
+Trail（§9.3、実験）は S16 の残りとして未着手。
 
 ### 9.3 Trail — よく通る道（実験。NG-TRL-*）
 

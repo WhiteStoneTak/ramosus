@@ -73,6 +73,13 @@ CREATE TABLE IF NOT EXISTS checkpoint (
   reason INTEGER NOT NULL, label TEXT NOT NULL, body_hash TEXT NOT NULL,
   keep INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS checkpoint_at ON checkpoint(space_id, at);
+CREATE TABLE IF NOT EXISTS evidence (
+  id TEXT PRIMARY KEY, activity_id TEXT NOT NULL, path_id TEXT NOT NULL,
+  page_id TEXT, url TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+  quote TEXT NOT NULL, selector TEXT NOT NULL DEFAULT '',
+  conditions TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+  captured INTEGER NOT NULL, pos INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS evidence_place ON evidence(activity_id, path_id, pos);
 CREATE TABLE IF NOT EXISTS checkpoint_ref (
   checkpoint_id TEXT NOT NULL, hash TEXT NOT NULL,
   PRIMARY KEY (checkpoint_id, hash));
@@ -145,7 +152,8 @@ bool WriteBatch::empty() const {
          pages.empty() && scenes.empty() && deleted_spaces.empty() &&
          deleted_activities.empty() && deleted_paths.empty() &&
          deleted_pages.empty() && deleted_scenes.empty() && blobs.empty() &&
-         checkpoints.empty() && deleted_checkpoints.empty() && meta.empty();
+         checkpoints.empty() && deleted_checkpoints.empty() && meta.empty() &&
+         evidence.empty() && deleted_evidence.empty();
 }
 
 WorkspaceStore::WorkspaceStore() = default;
@@ -599,7 +607,64 @@ bool WorkspaceStore::Write(const WriteBatch& batch) {
       return false;
     }
   }
+  for (const Evidence& e : batch.evidence) {
+    sql::Statement s(db_->GetCachedStatement(
+        SQL_FROM_HERE,
+        "INSERT OR REPLACE INTO evidence (id, activity_id, path_id, page_id, "
+        "url, title, quote, selector, conditions, note, captured, pos) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"));
+    s.BindString(0, e.id);
+    s.BindString(1, e.activity_id);
+    s.BindString(2, e.path_id);
+    BindOptString(s, 3, e.page_id);
+    s.BindString(4, e.url);
+    s.BindString(5, e.title);
+    s.BindString(6, e.quote);
+    s.BindString(7, e.selector);
+    s.BindString(8, e.conditions);
+    s.BindString(9, e.note);
+    s.BindInt64(10, e.captured);
+    s.BindInt64(11, e.pos);
+    if (!s.Run()) {
+      return false;
+    }
+  }
+  if (!DeleteById(*db_, "DELETE FROM evidence WHERE id = ?",
+                  batch.deleted_evidence)) {
+    return false;
+  }
   return transaction.Commit();
+}
+
+std::optional<std::vector<Evidence>> WorkspaceStore::LoadEvidence() {
+  if (!is_open()) {
+    return std::nullopt;
+  }
+  sql::Statement s(db_->GetUniqueStatement(
+      "SELECT id, activity_id, path_id, page_id, url, title, quote, selector, "
+      "conditions, note, captured, pos FROM evidence "
+      "ORDER BY activity_id, path_id, pos"));
+  std::vector<Evidence> rows;
+  while (s.Step()) {
+    Evidence e;
+    e.id = s.ColumnString(0);
+    e.activity_id = s.ColumnString(1);
+    e.path_id = s.ColumnString(2);
+    e.page_id = s.ColumnString(3);
+    e.url = s.ColumnString(4);
+    e.title = s.ColumnString(5);
+    e.quote = s.ColumnString(6);
+    e.selector = s.ColumnString(7);
+    e.conditions = s.ColumnString(8);
+    e.note = s.ColumnString(9);
+    e.captured = s.ColumnInt64(10);
+    e.pos = static_cast<int>(s.ColumnInt64(11));
+    rows.push_back(std::move(e));
+  }
+  if (!s.Succeeded()) {
+    return std::nullopt;
+  }
+  return rows;
 }
 
 std::optional<std::string> WorkspaceStore::GetBlob(const std::string& hash) {

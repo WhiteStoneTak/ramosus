@@ -271,3 +271,9 @@
 - Built Path (§9.1, NG-PTH-01–06): core ops CreatePath/SwitchPath/ClosePath + MainPathOf/OpenPathsOf/CopyIntoPath/KeepInMainCopy with unit tests; Activities: ExplorePath/ExplorePathOf/SwitchActivityPath/KeepTabInMain/CloseCurrentPath (reuse Pause/Resume), header "Activity · Path" title, ⋯ menu (Explore, Paths submenu, Close This Path), tab menu (Explore from Here, Keep in Main).
 - Verified: unit tests, Python tests (87), `mac/build.sh`. Not run in the real app.
 - Next: S16 Evidence (§9.2) — revise §9.2 numbering first; then Trail (experimental flag).
+
+## Checkpoint 25 — 2026-12-12 (Phase 3 S16: Evidence)
+
+- Built Evidence (§9.2, NG-EVD-01–06): `mori_evidence_core.h` (CleanQuote, TextFragmentFor, EvidenceLink, EvidenceMarkdown) + `mori_evidence_tests`; `evidence` table, WriteBatch.evidence, `WorkspaceStore::LoadEvidence` + store test; service EvidenceOf/PutEvidence/RemoveEvidence; page menu "Keep as Evidence in ‘X’" (after Copy); header "Evidence · N" submenu (open passage, Copy All as Markdown).
+- Verified: unit tests (evidence, workspace, store, auto rules, spaces), Python tests (90), `mac/build.sh`. Not run in the real app.
+- Remaining in S16: Conditions/Note editing, comparison table, ⌘⌥E, Trail (experimental). Then Phase 4 (S17 Sync) needs a local sync server for its checks.

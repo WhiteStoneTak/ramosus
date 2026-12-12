@@ -152,6 +152,13 @@ class WorkspaceService : public ProfileObserver,
   std::optional<std::string> Meta(const std::string& key) const;
   void SetMeta(const std::string& key, std::string value);
 
+  // Evidence (9.2): quotes the user kept, per Activity path, in order.
+  // Read once after load; kept outside the page model (no Op, no Rewind).
+  std::vector<workspace::Evidence> EvidenceOf(const std::string& activity_id,
+                                              const std::string& path_id) const;
+  void PutEvidence(workspace::Evidence evidence);
+  void RemoveEvidence(const std::string& id);
+
   // ProfileObserver:
   void OnProfileWillBeDestroyed(Profile* profile) override;
   // history::HistoryServiceObserver:
@@ -189,6 +196,7 @@ class WorkspaceService : public ProfileObserver,
 
   workspace::WriteBatch pending_;
   std::map<std::string, std::string> meta_cache_;
+  std::map<std::string, workspace::Evidence> evidence_;
   // Blobs not yet written, so a load right after a save finds them.
   std::map<std::string, std::string> unwritten_blobs_;
   // Encoded navigation lists kept for synchronous restores (Spaces).
