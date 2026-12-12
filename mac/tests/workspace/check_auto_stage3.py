@@ -96,6 +96,16 @@ try:
     app.wait(lambda: set(NAMES) <= {t["title"] for t in app.tabs()}, 150,
              "loaded")
     time.sleep(1.5)
+    # AX (System Events) sees no windows of an app on another Space: if the
+    # test window opened behind a full-screen app, every check below would
+    # fail as "no chip". Say so instead.
+    deadline = time.time() + 15
+    while not ax_names(app) and time.time() < deadline:
+        time.sleep(1)
+    if not ax_names(app):
+        print("AX sees no test window: it is probably on another Space "
+              "(e.g. behind a full-screen app). Run from a desktop Space.")
+        raise SystemExit(2)
     for i, (a, b) in enumerate((("p0", "p1"), ("p2", "p3"), ("p4", "p5"))):
         alternate(app, a, b)
         time.sleep(1)
