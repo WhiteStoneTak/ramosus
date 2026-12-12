@@ -807,6 +807,15 @@ class WindowRules : public TabStripModelObserver {
   }
   ~WindowRules() override = default;
 
+  // The window closed: stop the tick and stop watching its tabs.
+  void Shutdown() {
+    timer_.Stop();
+    if (browser_) {
+      browser_->GetTabStripModel()->RemoveObserver(this);
+    }
+    browser_ = nullptr;
+  }
+
   // TabStripModelObserver:
   void OnTabStripModelChanged(TabStripModel* model,
                               const TabStripModelChange& change,
@@ -1228,16 +1237,25 @@ void AttachAutoRules(BrowserWindowInterface* browser) {
             if (it != Windows().end()) {
               std::unique_ptr<WindowRules> rules = std::move(it->second);
               Windows().erase(it);
+              rules->Shutdown();  // No tick may reach the closed window.
               base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
                   FROM_HERE, std::move(rules));
             }
             // Not erased here: this callback is owned by the subscription.
+            // The window is gone by the time this runs, so only its address
+            // is kept, as a key (a bound raw pointer would dangle).
+            const uintptr_t key = reinterpret_cast<uintptr_t>(browser);
             base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
                 FROM_HERE, base::BindOnce(
-                               [](BrowserWindowInterface* key) {
-                                 CloseSubscriptions().erase(key);
+                               [](uintptr_t key) {
+                                 std::erase_if(
+                                     CloseSubscriptions(),
+                                     [key](const auto& entry) {
+                                       return reinterpret_cast<uintptr_t>(
+                                                  entry.first) == key;
+                                     });
                                },
-                               browser));
+                               key));
           }));
 }
 

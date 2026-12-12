@@ -528,6 +528,20 @@ class LeftoversTest(unittest.TestCase):
         self.assertIn("!TabForPage", body)
 
 
+class WindowLifetimeTest(unittest.TestCase):
+    """A task posted from a window-close handler must not carry the window's
+    raw pointer: it dangles when the task runs (Chromium aborts on it; the
+    2026-12-12 idle-time check run hit this in AttachAutoRules)."""
+
+    def test_close_handlers_post_addresses_not_pointers(self):
+        for path in sorted(MORI.glob("mori_*.cc")):
+            self.assertNotIn("[](BrowserWindowInterface* key)", path.read_text(), path.name)
+
+    def test_auto_rules_stop_their_tick_on_close(self):
+        body = function(read("mori_auto_rules.cc"), "void AttachAutoRules(")
+        self.assertLess(body.index("rules->Shutdown()"), body.index("DeleteSoon"))
+
+
 class OrderTest(unittest.TestCase):
     def test_one_normaliser(self):
         """D-11: the strip is reordered by the folder normaliser (and the

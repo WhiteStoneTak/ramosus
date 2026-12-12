@@ -309,3 +309,9 @@
 - Built: Keep in Main carries Evidence; Compare Paths ("Compare With ▸", plain tab, not a Scene); "Keep as Evidence in New Activity"; share parameter warning; "Open Scene from Clipboard" (async clipboard → always offered, same untrusted reader + preview); recipe Export/Rename/Remove; sync-delete toast "Restore" via `OpenRewindPointAsActivity` (`Checkpoint()` now returns id/at/body hash); Trail rows reopen Later pages with history.
 - Verified: ten unit suites, Python tests (118), `mac/build.sh`. Not run in the real app.
 - Still open (need visual/real-app work or a Chromium patch/packaging): Path chips, Evidence comparison table, ⌘⇧E/⌘⌥E (after-mori patch), per-URL share preview dialog, file drop + UTI (packaging), Pinned/folder sync, Peripheral Signal for sync-unbound pages, Trail visualisation.
+
+## Checkpoint 31 — 2026-12-12 (crash found by the idle-time run, fixed)
+
+- The idle-time real-app run (13:01, three scripts) failed. Two test instances aborted with Chromium's `Detected dangling raw_ptr in unretained`: `AttachAutoRules`'s window-close handler posted a task binding the closed window's raw pointer. It happens whenever a window closes with `RamosusAutoRules` on. Fixed: the task carries the address as an integer key (as Activities does), and `WindowRules::Shutdown()` stops the 60 s tick and the tab-strip observation at close. Contract test added (no `[](BrowserWindowInterface* key)` posts; Shutdown before DeleteSoon).
+- The third script (check_phase2_more) left no crash; its failure was not captured (the runner filtered output) — most likely the window-placement/AX problem.
+- Re-armed the idle-time runner with unfiltered output: `run_when_idle.sh` (session scratchpad), logs under `/tmp/ramosus-run2-*`.
