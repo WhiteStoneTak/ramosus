@@ -221,6 +221,13 @@ class AutoRulesTest(unittest.TestCase):
         self.assertIn("before->GetHandle()",
                       function(source, "void CheckAlternation("))
 
+    def test_automatic_split_waits_for_the_tab_strip(self):
+        """AU-08 runs from OnTabStripModelChanged: changing the strip there
+        trips TabStripModel's reentrancy CHECK (real-app crash 2026-12-12)."""
+        body = function(read("mori_auto_rules.cc"), "void CheckAlternation(")
+        self.assertIn("PostTask(", body)
+        self.assertNotIn("SplitNow(browser_", body)
+
     def test_grouping_and_keep_show_themselves(self):
         source = read("mori_auto_rules.cc")
         group = function(source, "void CheckGroup(")

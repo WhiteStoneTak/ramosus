@@ -1003,8 +1003,13 @@ class WindowRules : public TabStripModelObserver {
       return;
     }
     if (!SidebarBusy(browser_) && TakeNoticeSlot(browser_)) {
-      SplitNow(browser_->GetWeakPtr(), before->GetHandle(), tab->GetHandle(),
-               /*automatic=*/true);
+      // Not from inside this observer call: the tab strip forbids changing
+      // it while it notifies (a CHECK in TabStripModel's reentrancy guard).
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE,
+          base::BindOnce(&SplitNow, browser_->GetWeakPtr(),
+                         before->GetHandle(), tab->GetHandle(),
+                         /*automatic=*/true));
     }
   }
 
