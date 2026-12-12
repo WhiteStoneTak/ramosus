@@ -31,9 +31,11 @@ sys.path.insert(0, str(HERE.parents[0] / "e2e"))
 WORK = Path(sys.argv[1]).resolve()
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765
 OLD = WORK / "old/Ramosus.app"
-os.environ["RAMOSUS_APP"] = str(OLD)
 import driver  # noqa: E402
 from check_phase2_docking import act  # noqa: E402
+# After the imports: check_phase2_docking sets RAMOSUS_APP to the build tree's
+# app when imported, which has no feed.
+os.environ["RAMOSUS_APP"] = str(OLD)
 
 AX_ROWS = HERE.parents[0] / "workspace/ax_rows.js"
 
@@ -80,6 +82,8 @@ def main():
         functools.partial(Quiet, directory=str(WORK / "feed")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     app = driver.App(WORK, time.strftime("p-%Y%m%d-%H%M%S"), 9671)
+    if app.app.resolve() != OLD.resolve():
+        sys.exit(f"would launch {app.app}, not the test copy {OLD}")
     R = {}
     try:
         app.start(extra=["--ramosus-updater-test-no-relaunch",
