@@ -53,6 +53,14 @@ def ax_names(app):
     return [line.split("\t")[1] for line in out.splitlines() if "\t" in line]
 
 
+def window_texts(app):
+    try:
+        return driver.osa(str(HERE / "ax_texts.js"), str(app.proc.pid),
+                          language="JavaScript")
+    except driver.DriverError as e:
+        return f"(AX failed: {e})"
+
+
 def choose_check_for_updates(pid):
     """Ramosus › Check for Updates… (the menu bar's second item)."""
     script = f"""
@@ -94,6 +102,7 @@ def main():
         # Sparkle's window: "Install Update", then (downloaded and verified)
         # "Install and Relaunch"; the app then quits and Sparkle installs.
         pressed = 0
+        snapshot = 0
         deadline = time.time() + 240
         while time.time() < deadline and app.proc.poll() is None:
             try:
@@ -102,6 +111,16 @@ def main():
                 print("pressed an Install button", flush=True)
                 time.sleep(3)
             except driver.DriverError:
+                # What Sparkle shows meanwhile (progress, or an error).
+                if pressed and time.time() > snapshot:
+                    snapshot = time.time() + 15
+                    texts = window_texts(app)
+                    (WORK / "sparkle-windows.txt").write_text(texts)
+                    shown = [l.split("\t")[1] or l.split("\t")[2]
+                             for l in texts.splitlines()
+                             if l.startswith("AXStaticText")]
+                    print("   Sparkle shows:", [t for t in shown if t][:4],
+                          flush=True)
                 time.sleep(2)
         R["install_pressed"] = pressed > 0
         R["app_quit_for_install"] = app.proc.poll() is not None

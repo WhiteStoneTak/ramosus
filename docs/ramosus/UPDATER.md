@@ -53,9 +53,18 @@ Rules kept by contract tests (`mac/tests/test_updater_contract.py`):
 ## Checking it locally
 
 ```bash
-python3 mac/tests/updater/make_test_update.py /tmp/ramosus-upd
+RAMOSUS_SIGN_IDENTITY="Developer ID Application: NAME (TEAMID)" \
+  python3 mac/tests/updater/make_test_update.py /tmp/ramosus-upd
 python3 mac/tests/updater/check_updater.py /tmp/ramosus-upd
 ```
+
+Sparkle installs an update only if it is signed with the **same certificate**
+as the running app. Ad-hoc signatures never match one another, so an
+ad-hoc-signed test update is refused by design. Sparkle's own message is
+"Code signature of new version doesn't match the old version". The real check
+therefore signs both copies with your Developer ID, through
+`mac/release/sign.sh`, as a release is signed (`security find-identity -v -p
+codesigning` lists the name).
 
 The first command builds a throwaway test key (openssl, never the Keychain),
 an "old" app pointed at `http://127.0.0.1:8765/`, and a "new" one, version +1,

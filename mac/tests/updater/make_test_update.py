@@ -11,6 +11,14 @@ Makes, under <work dir>:
              appcast.xml for it
 
 Then run check_updater.py <work dir>. Synthetic only; nothing leaves the Mac.
+
+Signing: Sparkle installs an update only if it is signed with the same
+certificate as the running app. Ad-hoc signatures never match each other, so
+for the real check set RAMOSUS_SIGN_IDENTITY to your Developer ID
+("Developer ID Application: NAME (TEAMID)"): both copies are then signed
+with mac/release/sign.sh, as a release is. codesign reads the identity from
+your Keychain; this script never reads the key. Without it the copies are
+ad-hoc signed and Sparkle will refuse the update (by design).
 """
 import os
 import plistlib
@@ -49,9 +57,16 @@ def set_info(app, values):
     return info
 
 
-def sign_adhoc(app):
-    run("/usr/bin/codesign", "--force", "--deep", "--sign", "-",
-        "--preserve-metadata=entitlements,flags,runtime", app)
+IDENTITY = os.environ.get("RAMOSUS_SIGN_IDENTITY", "")
+REPO = Path(__file__).resolve().parents[3]
+
+
+def sign(app):
+    if IDENTITY and IDENTITY != "-":
+        run(REPO / "mac/release/sign.sh", app)  # Reads RAMOSUS_SIGN_IDENTITY.
+    else:
+        run("/usr/bin/codesign", "--force", "--deep", "--sign", "-",
+            "--preserve-metadata=entitlements,flags,runtime", app)
 
 
 def main():
@@ -78,7 +93,7 @@ def main():
     run("/usr/bin/ditto", APP, old / "Ramosus.app")
     info = set_info(old / "Ramosus.app",
                     {"SUFeedURL": FEED, "SUPublicEDKey": public})
-    sign_adhoc(old / "Ramosus.app")
+    sign(old / "Ramosus.app")
     version = info["CFBundleVersion"]
     short = info.get("CFBundleShortVersionString", version)
 
@@ -91,7 +106,7 @@ def main():
         "CFBundleVersion": new_version,
         "CFBundleShortVersionString": new_short,
         "SUFeedURL": FEED, "SUPublicEDKey": public})
-    sign_adhoc(staging / "Ramosus.app")
+    sign(staging / "Ramosus.app")
     archive = feed / f"Ramosus-{new_short}.zip"
     run("/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent",
         staging / "Ramosus.app", archive)
@@ -113,6 +128,8 @@ def main():
 </rss>
 """)
     run("trash", staging)
+    print("signed with:", IDENTITY if IDENTITY and IDENTITY != "-" else
+          "ad hoc (Sparkle will refuse this update: set RAMOSUS_SIGN_IDENTITY)")
     print(f"old app: {old / 'Ramosus.app'} (version {version})")
     print(f"update:  {archive.name} (version {new_version}), feed {FEED}")
     (WORK / "expected-version.txt").write_text(new_version)
