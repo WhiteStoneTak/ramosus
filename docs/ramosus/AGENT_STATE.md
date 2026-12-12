@@ -326,3 +326,5 @@
   - The automatic split ran inside OnTabStripModelChanged → `FATAL tab_strip_model.cc:143 Check failed: !*guard_flag`. Now posted as a task (6277961). Contract tests for both.
 - Final run 14:56: RESULTS 10/10 (chips, splits ×3, promoted to auto, auto split, Undo unsplits), no FATAL. Evidence: `evidence/next-gen/s15-au08-*.jpg`.
 - Still without real-app evidence: `check_phase2_more.py`, and the hour/day rules (AU-03/05/06/07/09). Next: owner runs `python3 mac/tests/workspace/check_phase2_more.py /tmp/ramosus-more` from a desktop Space.
+- 15:03: the owner ran `check_phase2_more.py` (desktop Space): RESULTS 9/9 — MTF moves the 4th+ tab and keeps the head stable; Move to Activity → Kept; Focus hides Today and ends outside; Kept close stays; Done; Delete + Undo; Space round trip keeps history. No FATAL. C05/C06/C10 updated; `evidence/next-gen/c10-focus.jpg`.
+- Real-app evidence still missing: hour/day rules (AU-03/05/06/07/09), split restore on Resume, peripheral signals, per-window Space (D-17), Phase 3–5a features (paths, evidence, trails, sync, share, Ready).
