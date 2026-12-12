@@ -49,9 +49,21 @@ def activate(app, title):
 
 
 def alternate(app, a, b):
-    for name in (a, b, a, b, a):
+    # Starts on b: if a is already the active tab (p0 is, right after
+    # launch), selecting it again is no switch, and a-b-a-b-a would make
+    # only three of the four AU-08 needs.
+    for name in (b, a, b, a, b, a):
         activate(app, name)
         time.sleep(0.6)
+
+
+def press(app, label):
+    try:
+        act(app, "AXButton", label, tries=20)
+        return True
+    except driver.DriverError:
+        (ROOT / "ax-names.txt").write_text("\n".join(ax_names(app)))
+        return False
 
 
 def visible(app, title):
@@ -90,7 +102,10 @@ try:
         names = ax_names(app)
         R[f"chip_shown_{i}"] = any(n.startswith("Compare side by side?")
                                    for n in names)
-        act(app, "AXButton", "Compare side by side? Compare", tries=20)
+        if not press(app, "Compare side by side? Compare"):
+            print(f"pair {a},{b}: no chip (AX names in ax-names.txt)")
+            R[f"split_{i}"] = False
+            continue
         time.sleep(1.5)
         R[f"split_{i}"] = visible(app, a) and visible(app, b)
         print(f"pair {a},{b}: chip {R[f'chip_shown_{i}']} split {R[f'split_{i}']}")
@@ -111,7 +126,7 @@ try:
         time.sleep(1.5)
     R["auto_split"] = visible(app, "p6") and visible(app, "p7")
     app.screenshot(ROOT / "au08-auto.png")
-    act(app, "AXButton", "Undo", tries=20)
+    R["undo_pressed"] = press(app, "Undo")
     time.sleep(1.5)
     R["undo_unsplits"] = not (visible(app, "p6") and visible(app, "p7"))
 finally:
