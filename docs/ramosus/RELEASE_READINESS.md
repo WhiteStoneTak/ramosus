@@ -21,8 +21,8 @@ Date: 2026-11-15. Status of the three claims in PRD §8:
   `windows/chromium.json` is shared with the Windows build, so that platform needs its own check.
 - Build state: sandbox flags present on all helper processes (`test_launch_is_isolated_and_sandboxed`); the effectiveness of the
   seatbelt sandbox was not independently tested. Crashpad's handler is disabled (no crash upload; also no local crash reports).
-- Not verified: Safe Browsing is compiled out (ungoogled); certificate revocation / component updater behaviour; no automatic
-  update mechanism exists, so users would not receive fixes automatically (**an updater/process is required before release**).
+- Not verified: Safe Browsing is compiled out (ungoogled); certificate revocation / component updater behaviour; an in-app updater
+  now exists (Sparkle 2.10.1, `docs/ramosus/UPDATER.md`) but is off until the owner sets the signing key and the HTTPS feed; until then users would not receive fixes automatically.
 - Other third-party code: LLVM/Rust toolchains are Chromium's own prebuilt for this revision; Node v24.12.0 (sha512-pinned);
   TypeScript 7.0.2 from Homebrew with local `lib.dom.d.ts` adjustments (build-time only, not shipped).
 

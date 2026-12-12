@@ -52,6 +52,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_activities.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_auto_rules.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_share.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_updater.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_workspace.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "chrome/common/webui_url_constants.h"
@@ -1111,6 +1112,8 @@ std::unique_ptr<views::View> CreateSidebarBar(BrowserWindowInterface* browser) {
   StartSync(browser->GetProfile());
   // The next-gen workspace follows this window's tabs (if it is on).
   AttachWorkspaceWindow(browser);
+  // In-app updates (once per launch; off unless the app names a feed).
+  StartUpdater();
   return std::make_unique<SidebarBar>(browser);
 }
 

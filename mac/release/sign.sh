@@ -46,6 +46,21 @@ done < <(find "$fw/Versions/Current/Helpers" -maxdepth 1 -name '*.app' -print0)
 while IFS= read -r -d '' x; do
   /usr/bin/file -b "$x" | grep -q 'Mach-O' && sign "$x"
 done < <(find "$fw/Versions/Current/Helpers" -maxdepth 1 -type f -print0)
+# 2c. Sparkle (in-app updates): its XPC services, Autoupdate and Updater.app
+#     before the framework itself; the Downloader service keeps its
+#     entitlements.
+sp="$app/Contents/Frameworks/Sparkle.framework/Versions/B"
+if [ -d "$sp" ]; then
+  for x in "$sp"/XPCServices/*.xpc; do
+    [ -d "$x" ] || continue
+    case "$x" in
+      *Downloader.xpc) sign --preserve-metadata=entitlements "$x" ;;
+      *) sign "$x" ;;
+    esac
+  done
+  [ -f "$sp/Autoupdate" ] && sign "$sp/Autoupdate"
+  [ -d "$sp/Updater.app" ] && sign "$sp/Updater.app"
+fi
 # 3. Any other embedded frameworks, then ours, then the app.
 while IFS= read -r -d '' f; do [ "$f" = "$fw" ] || sign "$f"; done < <(find "$app/Contents/Frameworks" -maxdepth 1 -name '*.framework' -print0)
 sign "$fw"

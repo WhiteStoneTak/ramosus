@@ -71,3 +71,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Sparkle (macOS in-app updates)
+
+[Sparkle](https://sparkle-project.org) 2.10.1 is embedded in the macOS app as
+`Contents/Frameworks/Sparkle.framework` (pinned with its SHA-256 in
+`mac/vendor.json`, fetched by `mac/fetch-sparkle.sh`; not stored in Git). It is
+MIT-licensed and includes code under further licenses (sais-lite, ed25519,
+bsdiff and others). Its full license text, as shipped in the release, is in
+[`mac/third_party/sparkle/LICENSE`](mac/third_party/sparkle/LICENSE), and the
+build copies it into the app as `Contents/Resources/Sparkle-LICENSE.txt`.

@@ -41,6 +41,7 @@
 #include "chrome/browser/ui/profiles/profile_picker.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_updater.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_window_events.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_auto_rules.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_boosts.h"
@@ -1653,6 +1654,22 @@ class SettingsSheet : public views::View {
     text->AddChildView(std::make_unique<ThemedLabel>(
         u"Built on Chromium " +
             base::UTF8ToUTF16(std::string(version_info::GetVersionNumber())), true));
+
+    // In-app updates (ramosus_updater.h), when this build has a feed.
+    if (UpdaterAvailable()) {
+      Card* updates = Section(column, u"Updates");
+      Field(updates, u"Check automatically",
+            Toggle(UpdatesCheckedAutomatically(),
+                   base::BindRepeating(&SetUpdatesCheckedAutomatically)));
+      updates->AddChildView(Buttons([&] {
+        std::vector<std::unique_ptr<views::View>> buttons;
+        buttons.push_back(TextButton(u"Check for Updates…", false,
+                                     base::BindRepeating(&CheckForUpdates)));
+        return buttons;
+      }()));
+      Hint(updates, u"Updates come signed by Ramosus; each one is checked "
+                    u"before it is installed.");
+    }
 
     Card* more = Section(column, u"More settings");
     Hint(more, u"Everything Ramosus doesn't show here: languages, downloads, "

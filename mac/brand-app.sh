@@ -20,6 +20,9 @@ for _strings in "${_app}"/Contents/Resources/*.lproj/InfoPlist.strings; do
     /usr/bin/plutil -replace CFBundleName -string Ramosus "${_strings}"
 done
 
+# In-app updates: Sparkle and its feed (off unless mac/updates.json has one).
+python3 "${_mac}/tools/embed_sparkle.py" "${_app}"
+
 # Resource/plist changes invalidate a previously signed bundle. Re-sign nested
 # frameworks/helpers first so strict deep verification also sees valid seals.
 /usr/bin/codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime "${_app}"

@@ -23,6 +23,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_share.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_tab_names.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_updater.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_workspace.h"
 #include "components/tabs/public/tab_interface.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -96,6 +97,10 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
     action(u"Open Scene from Clipboard", u"paste shared scene recipe import",
            "layers",
            base::BindRepeating(&OpenSceneFromClipboard, browser));
+  }
+  if (UpdaterAvailable()) {
+    action(u"Check for Updates", u"update upgrade new version", "rotate-ccw",
+           base::BindRepeating(&CheckForUpdates));
   }
   command(u"New Folder", u"create organize tabs", "folder-plus", kCommandNewFolder);
   command(u"New Window", u"browser", "app-window", IDC_NEW_WINDOW);

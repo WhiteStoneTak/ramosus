@@ -8,5 +8,7 @@
   "core_commit": "8c886dffc6ade39d8f7df5d64ace5a8824b455e1",
   "chromium_version": "157.0.8103.78",
   "newer_upstream_core_tags_seen": [],
-  "chromium_commit": "4b3d0dabb8250b6f152d2d85d79e7706e309d087"
+  "chromium_commit": "4b3d0dabb8250b6f152d2d85d79e7706e309d087",
+  "sparkle_version": "2.10.1",
+  "sparkle_sha256": "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
 }

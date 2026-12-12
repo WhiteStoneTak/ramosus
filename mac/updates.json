@@ -1,0 +1,5 @@
+{
+  "_comment": "In-app updates (docs/ramosus/UPDATER.md). feed_url: the appcast, https only. public_ed_key: the base64 EdDSA public key printed by Sparkle's generate_keys (its private key stays in the release owner's Keychain). Either empty: builds have no updater.",
+  "feed_url": "",
+  "public_ed_key": ""
+}
