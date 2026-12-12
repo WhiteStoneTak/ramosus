@@ -12,7 +12,7 @@ I prioritize Arc-inspired UI/UX and a humane user migration experience; full Chr
 - I created `build/macos-157` locally. `origin` points at my repo. Last observed main commit was `7f66232`; do not assume this is still HEAD without checking.
 - I already cloned `ungoogled-chromium-mac` at tag `156.0.8078.79-1.1`; the tag is detached HEAD **by design**. Its nested `ungoogled-chromium` submodule is at `28a211a`. Current Ramosus manifest requires Chromium `157.0.8103.38` and ungoogled `157.0.8103.38-1`. This **mismatch must be solved before running `mac/fetch.sh`**. The 157 port is verified upstream on Linux, not on macOS; do not assume its scripts already work.
 - Machine has Apple Silicon, macOS 27.3, Xcode 27.2, Python 3.12, Node 22, Ninja 1.13.2, esbuild 0.28.2, Homebrew and approximately 1.8 TiB of free external SSD space at the last check.
-- The desktop browser uses Chromium Views/C++ sources in `linux/mori/` and Chromium patch hooks in `linux/patches/`, with macOS native adapter and build scripts. Do **not** rewrite everything to SwiftUI/WebKit/Electron merely to simplify the task.
+- The desktop browser uses Chromium Views/C++ sources in `linux/ramosus/` and Chromium patch hooks in `linux/patches/`, with macOS native adapter and build scripts. Do **not** rewrite everything to SwiftUI/WebKit/Electron merely to simplify the task.
 - Read the existing `AGENTS.md` and `BUILDING.md` and **all** companion documents under `docs/ramosus/`, plus this repository's architecture, source layout and third-party notices, before making invasive changes. Follow `CLAUDE.md` during this entire session.
 
 ## Authority to proceed autonomously

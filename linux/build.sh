@@ -111,7 +111,7 @@ GN
 # Mori's sources are linked into the tree; patches/*.patch hook them into
 # Chromium and fix ungoogled-chromium build issues.
 apply_mori_patches() {
-    ln -sfn "${_mori_linux}/mori" "${_src_dir}/chrome/browser/ui/views/mori"
+    ln -sfn "${_mori_linux}/ramosus" "${_src_dir}/chrome/browser/ui/views/ramosus"
     # Later patches can touch the same lines as earlier ones, so a reverse
     # dry run cannot tell what is applied. Record applied patch hashes instead.
     local stamp="${_src_dir}/.mori-patches.applied" p hash

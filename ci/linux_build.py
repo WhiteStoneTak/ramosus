@@ -118,8 +118,8 @@ def prepare(checkout, state, save):
             '-r', base / 'domain_regex.list', '-f', base / 'domain_substitution.list', source)
         state['domains'] = True
         save()
-    overlay = source / 'chrome/browser/ui/views/mori'
-    target = REPO / 'linux/mori'
+    overlay = source / 'chrome/browser/ui/views/ramosus'
+    target = REPO / 'linux/ramosus'
     if overlay.is_symlink() and overlay.resolve() != target.resolve():
         archive = checkout / 'mori-overlay-links'
         archive.mkdir(exist_ok=True)
@@ -174,8 +174,8 @@ def main():
     disk_headroom(args.checkout, 40)
     run(sys.executable, REPO / 'ci/checks.py')
     run(sys.executable, '-m', 'unittest', 'discover', '-s', REPO / 'windows/tests', '-v')
-    smoke = args.checkout / 'mori-markdown-test'
-    run('c++', '-std=c++20', '-Wall', '-Wextra', '-pedantic', REPO / 'linux/tests/mori_markdown_test.cc', '-o', smoke)
+    smoke = args.checkout / 'ramosus-markdown-test'
+    run('c++', '-std=c++20', '-Wall', '-Wextra', '-pedantic', REPO / 'linux/tests/ramosus_markdown_test.cc', '-o', smoke)
     run(smoke)
     outputs = []
     with build_lock(args.checkout):

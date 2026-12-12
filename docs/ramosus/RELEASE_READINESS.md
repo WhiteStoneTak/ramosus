@@ -30,11 +30,11 @@ Date: 2026-11-15. Status of the three claims in PRD §8:
 
 Verified by test (`test_privacy`): no remote TCP/UDP peers at idle or while typing in the command bar; downloads stay where the
 profile says; a location prompt is shown and denial is honoured; cookies are isolated per site.
-Changed vs Mori: search suggestions are **off by default** (`mac/patches/after-mori/0002`); Mori had them on.
+Changed vs Mori: search suggestions are **off by default** (`mac/patches/after-linux/0002`); Mori had them on.
 The Assistant (Codex CLI) was removed on 2026-11-18 (`docs/ramosus/FILM_CHROME.md`).
 Still to verify/decide (not done): Sync
-(`mori_sync*`, Tailscale server) must stay opt-in with no default traffic — only the "no remote connections" idle test covers
-this indirectly. Web Store integration (`mori_web_store`) can reach the Chrome Web Store when the user opens it.
+(`ramosus_sync*`, Tailscale server) must stay opt-in with no default traffic — only the "no remote connections" idle test covers
+this indirectly. Web Store integration (`ramosus_web_store`) can reach the Chrome Web Store when the user opens it.
 The default search engine is DuckDuckGo (a user-initiated search sends the query there).
 
 ## Signing / distribution — OWNER ACTION
@@ -65,5 +65,5 @@ Arc export read-only. **Not done:** a full redistribution audit of the packaged 
 - One e2e test (`test_keyboard_switching`) failed once in ~14 runs (timing); no root cause found.
 - Reproducibility: a fresh tree from `mac/fetch.sh` + `mac/build.sh --setup-only` reaches `gn gen`; a second *full compile* from that
   fresh tree was not run.
-- Linux/Windows builds share `linux/mori`; they were not built after the Ramosus string/Spaces changes (Windows/Linux tests
+- Linux/Windows builds share `linux/ramosus`; they were not built after the Ramosus string/Spaces changes (Windows/Linux tests
   edited for renamed strings but not run).

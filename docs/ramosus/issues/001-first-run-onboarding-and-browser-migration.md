@@ -5,7 +5,7 @@
 ## Problem
 A new user gets no guidance on first launch. Dia-style browsers open with a short, animated onboarding that offers to bring over
 your data from Arc / Chrome / other browsers (with sound and motion), which makes the first minute feel good and removes the cold start.
-Ramosus has the importers (Arc spaces with folders, Zen, Firefox; bookmarks/history via Chromium's importer; see `mori_import*.cc`) but they are
+Ramosus has the importers (Arc spaces with folders, Zen, Firefox; bookmarks/history via Chromium's importer; see `ramosus_import*.cc`) but they are
 only reachable from the command bar / menu, and nothing offers them on first run.
 
 ## Proposal

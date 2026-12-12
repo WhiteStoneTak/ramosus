@@ -34,7 +34,7 @@ Use the current desktop architecture rather than replacing it wholesale with Swi
 Ramosus identity / macOS app package / profiles
       |
       v
-linux/mori/             C++ Chromium Views + macOS Objective-C++ adapter
+linux/ramosus/             C++ Chromium Views + macOS Objective-C++ adapter
       |                 sidebar, tabs, command bar, folders, Peek, import, settings
       v
 linux/patches/          reviewable hook patches to Chromium UI/browser code
@@ -47,7 +47,7 @@ Chromium + ungoogled    WebContents, profiles, tabs, permissions, renderer,
 mac/*.sh                fetch, patch, generate, compile, brand, package, verify
 ```
 
-`linux/mori/` is cross-platform despite the directory name. `mori_window_events_mac.mm` contains macOS-specific integration. The iOS project uses SwiftUI/WKWebView independently; do not conflate it with desktop runtime. The retired desktop SwiftUI bridge must not be resurrected solely for aesthetics.
+`linux/ramosus/` is cross-platform despite the directory name. `ramosus_window_events_mac.mm` contains macOS-specific integration. The iOS project uses SwiftUI/WKWebView independently; do not conflate it with desktop runtime. The retired desktop SwiftUI bridge must not be resurrected solely for aesthetics.
 
 ### Ownership boundaries
 
@@ -85,7 +85,7 @@ Inspect Git state and existing local changes first; never reset or overwrite use
 
 ### 2.3 `mac/fetch.sh` and `mac/build.sh` expectations
 
-Existing `mac/fetch.sh` unpacks the Chromium source, prunes binaries, applies ungoogled core/wrapper patches, substitutes domains and downloads toolchains. Existing `mac/build.sh` performs a source version guard, links `linux/mori` into Chromium, applies numbered Mori patches, generates GN output and compiles `chrome` into `Chromium.app`. These scripts are a starting point, not proof of macOS 157 compatibility.
+Existing `mac/fetch.sh` unpacks the Chromium source, prunes binaries, applies ungoogled core/wrapper patches, substitutes domains and downloads toolchains. Existing `mac/build.sh` performs a source version guard, links `linux/ramosus` into Chromium, applies numbered Mori patches, generates GN output and compiles `chrome` into `Chromium.app`. These scripts are a starting point, not proof of macOS 157 compatibility.
 
 Prefer small, tested improvements to scripts and a dedicated tracked vendor-port patch file or preparation helper. Keep the source checkout rebuildable from a clean clone. Never disable `check_chromium_version.py` to bypass a mismatch.
 
@@ -112,15 +112,15 @@ Target files (verify exact names/behavior in source before editing):
 
 | Area | Probable code owner |
 | --- | --- |
-| Sidebar structure/layout | `linux/mori/mori_sidebar.*`, `mori_toolbar_layout.*` |
-| Tab list/switching | `linux/mori/mori_tab_list.*`, Chromium `TabStripModel` observers |
-| Command bar, keyboard routing | `mori_command_bar.*`, `mori_commands.*`, `mori_command_ids.*` |
-| Folders, persistent membership | `mori_folders.*`, `mori_folder_tree.h`, `mori_folder_session.h` |
-| Persistence/session | `mori_session.*`, native Chromium session/profile services |
-| Themes and text | `mori_themes.*`, `mori_color_mixer.*`, `mori_typography.h`, `mori_settings.*` |
-| Peek, focused/external links | `mori_peek.*`, `mori_little.*` |
-| Import and library | `mori_import*`, `mori_library.*` |
-| Native macOS interactions | `mori_window_events_mac.mm` |
+| Sidebar structure/layout | `linux/ramosus/ramosus_sidebar.*`, `ramosus_toolbar_layout.*` |
+| Tab list/switching | `linux/ramosus/ramosus_tab_list.*`, Chromium `TabStripModel` observers |
+| Command bar, keyboard routing | `ramosus_command_bar.*`, `ramosus_commands.*`, `ramosus_command_ids.*` |
+| Folders, persistent membership | `ramosus_folders.*`, `ramosus_folder_tree.h`, `ramosus_folder_session.h` |
+| Persistence/session | `ramosus_session.*`, native Chromium session/profile services |
+| Themes and text | `ramosus_themes.*`, `ramosus_color_mixer.*`, `ramosus_typography.h`, `ramosus_settings.*` |
+| Peek, focused/external links | `ramosus_peek.*`, `ramosus_little.*` |
+| Import and library | `ramosus_import*`, `ramosus_library.*` |
+| Native macOS interactions | `ramosus_window_events_mac.mm` |
 | Packaging and branding | `mac/brand-app.sh`, `mac/package.sh`, `mac/build-icon.sh`, assets in `mac/assets/` |
 
 Avoid a rewrite unless measured evidence demonstrates the current architecture cannot satisfy a P0 requirement. Refactor features behind isolated testable classes instead of introducing a parallel tab/session model.

@@ -1,0 +1,137 @@
+# Generate with gn gen out/Default --root-target=//chrome/browser/ui/views/ramosus/tests
+# Build ramosus_import_tests (or ramosus_sync_tests) and run it from out/Default.
+group("all") {
+  testonly = true
+  deps = [
+    "//:gn_all",
+    ":ramosus_import_tests",
+    ":ramosus_passkey_tests",
+    ":ramosus_spaces_tests",
+    ":ramosus_auto_rules_tests",
+    ":ramosus_evidence_tests",
+    ":ramosus_trails_tests",
+    ":ramosus_workspace_sync_tests",
+    ":ramosus_share_tests",
+    ":ramosus_ready_tests",
+    ":ramosus_workspace_tests",
+    ":ramosus_workspace_store_tests",
+    ":ramosus_sync_tests",
+  ]
+}
+
+executable("ramosus_passkey_tests") {
+  testonly = true
+  sources = [ "ramosus_passkey_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_import_tests") {
+  testonly = true
+  sources = [ "ramosus_import_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_sync_tests") {
+  testonly = true
+  sources = [ "ramosus_sync_test.cc" ]
+  deps = [
+    "//base",
+    "//components/base32",
+    "//crypto",
+    "//net",
+    "//url",
+  ]
+}
+
+executable("ramosus_spaces_tests") {
+  testonly = true
+  sources = [ "ramosus_spaces_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_workspace_tests") {
+  testonly = true
+  sources = [ "ramosus_workspace_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_auto_rules_tests") {
+  testonly = true
+  sources = [ "ramosus_auto_rules_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_evidence_tests") {
+  testonly = true
+  sources = [ "ramosus_evidence_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_trails_tests") {
+  testonly = true
+  sources = [ "ramosus_trails_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_workspace_sync_tests") {
+  testonly = true
+  sources = [ "ramosus_workspace_sync_test.cc" ]
+  deps = [
+    "//base",
+    "//components/base32",
+    "//crypto",
+    "//net",
+    "//url",
+  ]
+}
+
+executable("ramosus_share_tests") {
+  testonly = true
+  sources = [ "ramosus_share_test.cc" ]
+  deps = [
+    "//base",
+    "//net",
+    "//url",
+  ]
+}
+
+executable("ramosus_ready_tests") {
+  testonly = true
+  sources = [ "ramosus_ready_test.cc" ]
+  deps = [ "//base" ]
+}
+
+executable("ramosus_workspace_store_tests") {
+  testonly = true
+  sources = [
+    "../ramosus_workspace_store.cc",
+    "ramosus_workspace_store_test.cc",
+  ]
+  deps = [
+    "//base",
+    "//crypto",
+    "//sql",
+    "//url",
+  ]
+}

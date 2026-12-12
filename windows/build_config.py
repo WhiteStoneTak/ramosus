@@ -25,8 +25,8 @@ def patch_content_hashes(data):
 
 def link_mori_sources(repo, source, allow_relink=False):
     """Bind this source revision to Chromium, preserving any previous junction."""
-    target = (Path(repo) / 'linux/mori').resolve()
-    overlay = Path(source) / 'chrome/browser/ui/views/mori'
+    target = (Path(repo) / 'linux/ramosus').resolve()
+    overlay = Path(source) / 'chrome/browser/ui/views/ramosus'
     if overlay.exists() and overlay.resolve() == target:
         return
     if overlay.exists() or overlay.is_symlink() or overlay.is_junction():
@@ -35,7 +35,7 @@ def link_mori_sources(repo, source, allow_relink=False):
         if not overlay.is_junction():
             raise RuntimeError(f'Refusing to move a non-junction source folder: {overlay}')
         previous = overlay.resolve()
-        for name in ('mori_sidebar.cc', 'mori_toolbar_layout.cc'):
+        for name in ('ramosus_sidebar.cc', 'ramosus_toolbar_layout.cc'):
             if not (previous / name).is_file():
                 raise RuntimeError(f'{previous} does not look like Mori source')
         source = Path(source).resolve()

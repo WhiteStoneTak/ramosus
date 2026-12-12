@@ -28,13 +28,13 @@ JOBS=${JOBS:-10}
 # Mori's sources are linked into the tree; linux/patches/*.patch hook them
 # into Chromium (the macOS paths are in the same patches, and 0025).
 apply_mori_patches() {
-    ln -sfn "${_mori}/linux/mori" "${_src}/chrome/browser/ui/views/mori"
+    ln -sfn "${_mori}/linux/ramosus" "${_src}/chrome/browser/ui/views/ramosus"
     # Patches are applied once per source tree, in order; later patches build on
     # earlier ones, so a per-patch "already applied" probe is unreliable. The hash
     # of the applied set is recorded; a changed set needs a fresh mac/fetch.sh tree.
     local marker="${_root}/build/mori-patches.sha256"
     local want
-    want="$(cat "${_mori}"/linux/patches/*.patch "${_mori}"/mac/patches/after-mori/*.patch "${_mori}/mac/tools/rebrand.py" | shasum -a 256 | cut -d' ' -f1)"
+    want="$(cat "${_mori}"/linux/patches/*.patch "${_mori}"/mac/patches/after-linux/*.patch "${_mori}/mac/tools/rebrand.py" | shasum -a 256 | cut -d' ' -f1)"
     if [ -f "${marker}" ]; then
         if [ "$(cat "${marker}")" = "${want}" ]; then
             return
@@ -49,7 +49,7 @@ apply_mori_patches() {
         patch -d "${_src}" -p1 -N -s --no-backup-if-mismatch < "${p}"
     done
     # Ramosus's macOS patches that build on Mori's.
-    for p in "${_mori}"/mac/patches/after-mori/*.patch; do
+    for p in "${_mori}"/mac/patches/after-linux/*.patch; do
         [ -e "${p}" ] || continue
         patch -d "${_src}" -p1 -N -s --no-backup-if-mismatch < "${p}"
     done

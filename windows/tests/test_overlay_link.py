@@ -16,26 +16,26 @@ class OverlayLinkTest(unittest.TestCase):
         source = root / 'engine/src'
         first, second = root / 'developer', root / 'ci'
         for repo in (first, second):
-            (repo / 'linux/mori').mkdir(parents=True)
-            for name in ('mori_sidebar.cc', 'mori_toolbar_layout.cc'):
-                (repo / 'linux/mori' / name).write_text('local source must survive')
+            (repo / 'linux/ramosus').mkdir(parents=True)
+            for name in ('ramosus_sidebar.cc', 'ramosus_toolbar_layout.cc'):
+                (repo / 'linux/ramosus' / name).write_text('local source must survive')
         link_mori_sources(first, source)
-        overlay = source / 'chrome/browser/ui/views/mori'
+        overlay = source / 'chrome/browser/ui/views/ramosus'
         with self.assertRaises(RuntimeError):
             link_mori_sources(second, source)
         link_mori_sources(second, source, allow_relink=True)
-        self.assertEqual(overlay.resolve(), (second / 'linux/mori').resolve())
+        self.assertEqual(overlay.resolve(), (second / 'linux/ramosus').resolve())
         archived = list((source.parent / 'mori-overlay-links').iterdir())
         self.assertEqual(len(archived), 1)
         self.assertTrue(archived[0].is_junction())
-        self.assertEqual(archived[0].resolve(), (first / 'linux/mori').resolve())
-        self.assertEqual((first / 'linux/mori/mori_sidebar.cc').read_text(),
+        self.assertEqual(archived[0].resolve(), (first / 'linux/ramosus').resolve())
+        self.assertEqual((first / 'linux/ramosus/ramosus_sidebar.cc').read_text(),
                          'local source must survive')
 
     def test_real_directory_is_never_replaced(self):
         root = Path(tempfile.mkdtemp(prefix='mori-ci-real-source-'))
         source = root / 'engine/src'
-        overlay = source / 'chrome/browser/ui/views/mori'
+        overlay = source / 'chrome/browser/ui/views/ramosus'
         overlay.mkdir(parents=True)
         marker = overlay / 'uncommitted.txt'
         marker.write_text('keep')

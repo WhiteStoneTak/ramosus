@@ -17,8 +17,8 @@ import unittest
 
 
 REPO = Path(__file__).resolve().parents[2]
-MORI = REPO / "linux/mori"
-PATCH = REPO / "mac/patches/after-mori/0006-ramosus-sidebar-tab-drop.patch"
+MORI = REPO / "linux/ramosus"
+PATCH = REPO / "mac/patches/after-linux/0006-ramosus-sidebar-tab-drop.patch"
 
 
 def read(name):
@@ -39,8 +39,8 @@ def function(source, signature):
 
 class LivingSpacesTest(unittest.TestCase):
     def test_space_icons_are_lucide(self):
-        table = set(re.findall(r'\{"([a-z0-9-]+)", k', read("mori_lucide_icons.inc")))
-        core = read("mori_spaces_core.h")
+        table = set(re.findall(r'\{"([a-z0-9-]+)", k', read("ramosus_lucide_icons.inc")))
+        core = read("ramosus_spaces_core.h")
         block = core[core.index("kSpaceIcons[] = {"):]
         icons = re.findall(r'"([a-z0-9-]+)"', block[:block.index("};")])
         self.assertEqual(len(icons), 40)
@@ -48,27 +48,27 @@ class LivingSpacesTest(unittest.TestCase):
         self.assertEqual(sorted(set(icons) - table), [])
 
     def test_light_is_kept_only_in_range(self):
-        core = read("mori_spaces_core.h")
+        core = read("ramosus_spaces_core.h")
         self.assertIn('if (space.light >= 0) {\n      dict.Set("light", space.light);', core)
         self.assertRegex(core, r'light && \*light >= 0 && \*light < kLightCount')
 
     def test_new_spaces_get_their_own_icon_and_light(self):
-        core = read("mori_spaces_core.h")
+        core = read("ramosus_spaces_core.h")
         create = function(core, "inline std::optional<std::string> Create(")
         self.assertIn("NextIcon(store)", create)
         self.assertIn("NextLight(store)", create)
 
     def test_editor_is_reachable(self):
-        tab_list = read("mori_tab_list.cc")
+        tab_list = read("ramosus_tab_list.cc")
         self.assertIn('u"Edit Space…"', tab_list)
         self.assertIn("ShowEditSpace(", tab_list)
-        self.assertIn("ShowEditSpace(", read("mori_spaces.cc"))
-        self.assertIn('"mori_space_editor.cc"', read("BUILD.gn"))
+        self.assertIn("ShowEditSpace(", read("ramosus_spaces.cc"))
+        self.assertIn('"ramosus_space_editor.cc"', read("BUILD.gn"))
 
 
 class LibraryTest(unittest.TestCase):
     def test_library_opens_in_the_sidebar(self):
-        library = read("mori_library.cc")
+        library = read("ramosus_library.cc")
         self.assertIn("ToggleSidebarLibrary(browser);", function(library, "void ToggleLibrary("))
         for section in ("Spaces", "Downloads", "History", "Bookmarks", "Archive"):
             self.assertIn(f'u"{section}"', library)
@@ -76,12 +76,12 @@ class LibraryTest(unittest.TestCase):
 
 class ClearUndoTest(unittest.TestCase):
     def test_cleared_tabs_reach_the_archive(self):
-        tab_list = read("mori_tab_list.cc")
+        tab_list = read("ramosus_tab_list.cc")
         archive = function(tab_list, "std::optional<tabs::TabHandle> ArchiveUnpinnedTabs(")
         self.assertIn("CLOSE_CREATE_HISTORICAL_TAB", archive)
 
     def test_undo_restores_and_removes_the_blank_tab(self):
-        tab_list = read("mori_tab_list.cc")
+        tab_list = read("ramosus_tab_list.cc")
         clear = function(tab_list, "  void Clear() {")
         self.assertIn('u"Undo"', clear)
         self.assertIn("IDC_RESTORE_TAB", clear)
@@ -92,7 +92,7 @@ class ClearUndoTest(unittest.TestCase):
 
 class CopyAsTest(unittest.TestCase):
     def test_three_formats(self):
-        toolbar = read("mori_toolbar_layout.cc")
+        toolbar = read("ramosus_toolbar_layout.cc")
         self.assertIn('text = u"[" + safe + u"](" + url + u")";', toolbar)
         self.assertIn('text = title + u" — " + url;', toolbar)
         self.assertIn('u"Copied as a Markdown link"', toolbar)
@@ -110,27 +110,27 @@ class TabDropTest(unittest.TestCase):
         self.assertRegex(patch, r"mori::SidebarTabDrag::kHeld\) \{\n\+\s+UpdateDragTarget\(nullptr, point_in_screen\);\n\+\s+return Liveness::kAlive;")
 
     def test_only_leaving_the_window_tears_off(self):
-        drop = read("mori_tab_drop.cc")
+        drop = read("ramosus_tab_drop.cc")
         update = function(drop, "SidebarTabDrag UpdateSidebarTabDrag(")
         outside = update.index("return SidebarTabDrag::kOutside;")
         self.assertIn("!browser_view->GetBoundsInScreen().Contains(point)", update[:outside])
         self.assertEqual(update.count("SidebarTabDrag::kOutside"), 1)
 
     def test_drop_and_lights_share_one_resolution(self):
-        folders = read("mori_folders.cc")
+        folders = read("ramosus_folders.cc")
         queue = function(folders, "void QueueSidebarTabDrop(")
         self.assertIn("QueueSplitDrop(browser, dragged, point)", queue)
         self.assertIn("ResolveSidebarDrop(browser, dragged, point)", queue)
-        self.assertIn("ResolveSidebarDrop(browser, tabs, point)", read("mori_tab_drop.cc"))
+        self.assertIn("ResolveSidebarDrop(browser, tabs, point)", read("ramosus_tab_drop.cc"))
 
     def test_space_header_drop_goes_to_the_top(self):
-        folders = read("mori_folders.cc")
+        folders = read("ramosus_folders.cc")
         queue = function(folders, "void QueueSidebarTabDrop(")
         self.assertIn("IndexAfterFolders(browser.get())", queue)
         self.assertIn('"MoriSpaceHeader"', function(folders, "std::optional<SidebarDrop> ResolveSidebarDrop("))
 
     def test_split_beside_the_page_you_were_on(self):
-        drop = read("mori_tab_drop.cc")
+        drop = read("ramosus_tab_drop.cc")
         split = function(drop, "void SplitBeside(")
         self.assertIn("split_tabs::SplitTabCreatedSource::kDragAndDropTab", split)
         # The page you were on is the split's pivot: activated first.
@@ -139,21 +139,21 @@ class TabDropTest(unittest.TestCase):
         self.assertIn("GetLastActiveTimeTicks()", drop)
 
     def test_lights_respect_reduced_motion(self):
-        drop = read("mori_tab_drop.cc")
+        drop = read("ramosus_tab_drop.cc")
         self.assertIn("gfx::Animation::RichAnimationDuration(duration)", drop)
         self.assertNotRegex(drop, r"SetSlideDuration\(base::Milliseconds")
 
 
 class SettingsTest(unittest.TestCase):
     def test_no_assistant_category(self):
-        settings = read("mori_settings.cc")
+        settings = read("ramosus_settings.cc")
         block = settings[settings.index("constexpr CategoryInfo kCategories[] = {"):]
         block = block[:block.index("};")]
         self.assertNotIn("Assistant", block)
         self.assertEqual(len(re.findall(r"\{Category::k\w+,", block)), 10)
 
     def test_tabs_fit_their_names(self):
-        settings = read("mori_settings.cc")
+        settings = read("ramosus_settings.cc")
         rail = function(settings, "  void BuildRail() {")
         self.assertIn("gfx::GetStringWidth(label, tab_font)", rail)
         # The tab's accessible name stays the full category name.

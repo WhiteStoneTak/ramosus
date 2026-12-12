@@ -88,7 +88,7 @@ to the page's edge. Dropping onto folders and favorites worked but gave no
 sign of where the tab would land, and the dragged row was drawn over the
 header it was dropped on.
 
-Built (`mori_tab_drop.{h,cc}`, after-mori patch 0006):
+Built (`ramosus_tab_drop.{h,cc}`, after-linux patch 0006):
 
 - **Nothing tears off inside the window.** The drag controller asks Ramosus
   where the pointer is: over the tab list Chromium moves the rows as before;
@@ -146,7 +146,7 @@ captures in `evidence/beyond-arc/`.
 | Past the sidebar's edge and back: no new window, reordering resumes | PASS | (dnd14 run) |
 | Split by drag: frosted halves, cards, split opens on the chosen side | PASS | 14, 15 |
 | Source contracts (`test_beyond_arc_contract.py`, 16) and all suites (49) | PASS | — |
-| `mori_spaces_tests` (icons and lights added) | PASS | — |
+| `ramosus_spaces_tests` (icons and lights added) | PASS | — |
 
 Not established: a real mouse (the test window is inactive, so synthetic
 presses go through UI DevTools instead of the window server), tearing a tab

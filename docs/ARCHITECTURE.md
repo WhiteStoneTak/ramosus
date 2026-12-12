@@ -3,11 +3,11 @@
 ## Desktop: Chromium Views
 
 The main desktop implementation compiles Mori's C++ interface into
-ungoogled-chromium's browser. `linux/mori/` is shared by Windows, Linux, and
+ungoogled-chromium's browser. `linux/ramosus/` is shared by Windows, Linux, and
 macOS despite its directory name.
 
 ```text
-linux/mori/               Mori sidebar, commands, folders, settings, themes,
+linux/ramosus/               Mori sidebar, commands, folders, settings, themes,
                           library, imports, PiP integration, and the film chrome
 linux/patches/            Chromium build hooks and shared browser adaptations
 windows/patches/          Windows-specific compatibility and window integration
@@ -21,33 +21,33 @@ Chromium owns browser windows, `TabStripModel`, tab interfaces, WebContents,
 sessions, and browser services. Mori uses those objects through Views and
 browser observers rather than embedding a second web engine.
 
-- `mori_toolbar_layout`, `mori_sidebar`, and `mori_tab_list` lay out the sidebar,
+- `ramosus_toolbar_layout`, `ramosus_sidebar`, and `ramosus_tab_list` lay out the sidebar,
   toolbar, and page surfaces. The region's public tab-strip accessor avoids
   depending on Chromium's internal child-view hierarchy.
-- `mori_command_bar`, `mori_commands`, and `mori_command_ids` route shortcuts,
+- `ramosus_command_bar`, `ramosus_commands`, and `ramosus_command_ids` route shortcuts,
   navigation, autocomplete, and named actions.
-- `mori_folders` and the folder session/tree helpers persist folder membership
+- `ramosus_folders` and the folder session/tree helpers persist folder membership
   and integrate tab close, unload, restore, and drag-and-drop behavior. An
   explicit removal is distinct from unloading a persistent tab's page.
-- `mori_settings`, `mori_themes`, and the colour mixer own Mori preferences and
+- `ramosus_settings`, `ramosus_themes`, and the colour mixer own Mori preferences and
   interface styling. Native browser services continue to enforce permissions.
-- `mori_picture_in_picture` observes pages and tabs, installs the video controls,
+- `ramosus_picture_in_picture` observes pages and tabs, installs the video controls,
   and uses Chromium's native video PiP API. Preferences control hover controls,
   automatic entry, and returning automatic players to their source tab.
-- Ramosus has no assistant (removed 2026-11-18). `mori_assistant.h` only answers
+- Ramosus has no assistant (removed 2026-11-18). `ramosus_assistant.h` only answers
   patched layout code that no panel is docked. The chrome's materials are in
-  `mori_film` and `mori_glass` (`docs/ramosus/FILM_CHROME.md`).
+  `ramosus_film` and `ramosus_glass` (`docs/ramosus/FILM_CHROME.md`).
 - Tab drags inside a window never tear off: Chromium's drag controller asks
-  `mori_tab_drop` (patch 0006) whether its tab list handles the point, the rows
+  `ramosus_tab_drop` (patch 0006) whether its tab list handles the point, the rows
   wait in place (headers, favorites, the page), or the pointer has left the
   window. The drop is resolved once, from the last point, by
-  `mori_folders` (`ResolveSidebarDrop`), which also drives the lights; a drop on
+  `ramosus_folders` (`ResolveSidebarDrop`), which also drives the lights; a drop on
   the page splits the tab beside the page shown before the drag
   (`docs/ramosus/BEYOND_ARC.md`).
 
 ### Build boundary
 
-First-party source stays in this repository. Host scripts link `linux/mori`
+First-party source stays in this repository. Host scripts link `linux/ramosus`
 into a separate Chromium checkout and apply the numbered patches. Chromium
 sources, downloaded tools, profiles, and build outputs remain local.
 

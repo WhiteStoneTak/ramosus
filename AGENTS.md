@@ -3,13 +3,13 @@
 ## Implementations
 
 - **Desktop Chromium Views** is the main desktop implementation. Shared C++
-  source lives in `linux/mori/`; `linux/patches/` hooks it into Chromium.
+  source lives in `linux/ramosus/`; `linux/patches/` hooks it into Chromium.
   `windows/` supplies the Windows checkout, compatibility patches, packaging,
   and tests. `linux/*.sh` and `mac/*.sh` are the other host build entry points.
 - **iOS** is the independent SwiftUI/WKWebView app in `ios/`.
 
 The desktop SwiftUI and Rust/CEF prototype implementations are retired. Keep
-shared artwork in `mac/assets/` and native macOS integration in `linux/mori/*.mm`.
+shared artwork in `mac/assets/` and native macOS integration in `linux/ramosus/*.mm`.
 
 ## Required
 
@@ -24,7 +24,7 @@ shared artwork in `mac/assets/` and native macOS integration in `linux/mori/*.mm
 - Read `BUILDING.md` for platform status, build, package, run, and test commands.
 - The shared patch baseline and Windows source/base revisions are pinned in
   `windows/chromium.json`. Use matching Chromium and ungoogled sources.
-- Keep first-party desktop behavior in `linux/mori`; keep changes to Chromium
+- Keep first-party desktop behavior in `linux/ramosus`; keep changes to Chromium
   in numbered patches. Windows compatibility patches belong in `windows/patches`.
 - Sync dependencies before applying patches. Applied patch hashes are recorded;
   do not silently rewrite a patch that is already applied to a build checkout.

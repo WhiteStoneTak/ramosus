@@ -60,7 +60,7 @@ The Codex-backed assistant is removed: its panel, sidebar button, menu item,
 command, Settings section, shortcut (now inert) and the command bar's *Ask
 Assistant* row and Tab behaviour (Tab now moves through the results). One
 stub remains because a Chromium patch still asks whether a panel is docked
-(`mori_assistant.h`, always "no").
+(`ramosus_assistant.h`, always "no").
 
 ## Typography and icons
 
@@ -70,7 +70,7 @@ Feather's MIT for the icons derived from it) is in `THIRD_PARTY_NOTICES.md`.
 
 ## Implementation
 
-- `mori_film.{h,cc}` — the ground. The silk is an analytic height field
+- `ramosus_film.{h,cc}` — the ground. The silk is an analytic height field
   (three folds, bent along their length) with its exact slope, lit by a
   diffuse and a specular lobe; colour comes from the welcome's
   `FilmFromPair`/`DefaultFilm`. It is computed once per palette and appearance
@@ -78,19 +78,19 @@ Feather's MIT for the icons derived from it) is in `THIRD_PARTY_NOTICES.md`.
   cubic resampling through an image shader (clamped beyond its edges), and
   cross-fades over 520 ms when the theme or appearance changes. Private
   windows get the same silk in silver. The page card gets a soft shadow.
-- `mori_glass.cc` — the three glass materials; `PaintGlassRect` paints them in
+- `ramosus_glass.cc` — the three glass materials; `PaintGlassRect` paints them in
   device pixels from DIP rects; `film::PaintSpectralRim` is the dispersion.
-- `mori_tab_list.cc` — Space header, divider/Clear, New Tab, empty favorites
-  well, footer. `mori_spaces.cc` — chips and the gliding lens.
-  `mori_toolbar_layout.cc` — Copy link inside the address pill.
-  `mori_sidebar.cc` — the edge (`SidebarEdge`, a `views::ResizeArea`).
-  `mori_toast.cc` — toasts as glass pills with an icon that glide in.
-  `mori_command_bar.cc` — the launcher as a slab of the same glass.
+- `ramosus_tab_list.cc` — Space header, divider/Clear, New Tab, empty favorites
+  well, footer. `ramosus_spaces.cc` — chips and the gliding lens.
+  `ramosus_toolbar_layout.cc` — Copy link inside the address pill.
+  `ramosus_sidebar.cc` — the edge (`SidebarEdge`, a `views::ResizeArea`).
+  `ramosus_toast.cc` — toasts as glass pills with an icon that glide in.
+  `ramosus_command_bar.cc` — the launcher as a slab of the same glass.
 - Chromium hooks, append-only patch
-  `mac/patches/after-mori/0005-ramosus-film-sidebar.patch`: the resize area is
+  `mac/patches/after-linux/0005-ramosus-film-sidebar.patch`: the resize area is
   Ramosus's, dragging never collapses, the default/min/max widths, and the
   favorites well. Recorded on an existing tree with
-  `mac/tools/append-after-mori-patches.py` (no applied patch is rewritten).
+  `mac/tools/append-after-linux-patches.py` (no applied patch is rewritten).
 - Reduced motion: no cross-fades, glides, morphs or toast glides; states
   change at once.
 

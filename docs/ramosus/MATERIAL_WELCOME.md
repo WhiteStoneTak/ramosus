@@ -9,7 +9,7 @@
 ## Verified baseline
 
 The macOS checkout pins Chromium **157.0.8103.78**, not the .38 version in the
-older build overview. Shared Views source is linked from `linux/mori` into the
+older build overview. Shared Views source is linked from `linux/ramosus` into the
 verification tree. The old welcome was a 760×540 browser-modal sheet requested
 from `SidebarBar::AddedToWidget`, then delayed 600 ms. Its 5.6-second sunrise
 had no product discovery or theme step; reduced motion omitted the opening.
@@ -96,8 +96,8 @@ and deliberate exports. “Start fresh” is always present.
 
 ## Shared system
 
-`linux/mori/mori_material.h` owns the palette, 140/240/680 ms motion durations,
-72 ms content stagger and 9-second ambient base duration. `mori_style.h`
+`linux/ramosus/ramosus_material.h` owns the palette, 140/240/680 ms motion durations,
+72 ms content stagger and 9-second ambient base duration. `ramosus_style.h`
 remains the semantic interface for foreground, muted, primary and corner
 geometry. Native browser controls keep platform behavior; material is not
 applied as a translucent panel everywhere. Reduced motion is checked at
@@ -122,7 +122,7 @@ commands are preserved in
 reliably green.
 
 Latest non-E2E verification for the installed-browser/profile/motion edits:
-`mac/build.sh` completes; the rebuilt `mori_import_tests` reports “Mori import
+`mac/build.sh` completes; the rebuilt `ramosus_import_tests` reports “Mori import
 regressions passed”; source/patch-safety tests pass; strict deep development
 signing verifies; and `git diff --check` is clean. These checks compile and test
 the new paths but do not exercise their runtime browser journeys. The paused

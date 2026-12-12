@@ -160,10 +160,10 @@ requests answer 409 while the server is unclaimed and 401 after.
 ## Code and tests
 
 - Server: [`sync/server`](../sync/server), Go standard library only. `go test ./...` there.
-- Mori: `linux/mori/mori_sync_core.h` (keys, encryption, versions, address check, order),
-  `mori_sync.cc` (state, requests, the sync loop), `mori_sync_sources.cc` (what syncs) and the Sync
-  page in `mori_settings.cc`. The state lives in the profile's `Mori Sync.json`.
-- `mori_sync_tests` (see [linux/README.md](../linux/README.md)) tests the core.
+- Mori: `linux/ramosus/ramosus_sync_core.h` (keys, encryption, versions, address check, order),
+  `ramosus_sync.cc` (state, requests, the sync loop), `ramosus_sync_sources.cc` (what syncs) and the Sync
+  page in `ramosus_settings.cc`. The state lives in the profile's `Mori Sync.json`.
+- `ramosus_sync_tests` (see [linux/README.md](../linux/README.md)) tests the core.
   `linux/tests/e2e/run.py -k sync` runs two isolated browsers against a local server: boosts and
   the theme reach the second device, bookmarks sync both ways while both run, and a first sync
   merges shared bookmarks without duplicates.

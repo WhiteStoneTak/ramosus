@@ -9,7 +9,7 @@
 | 入力 | 2026-11-18 オーナーのブレインストーミング「Ramosus 次世代ブラウザ構想 — 総合研究レポート」（チャットで共有。リポジトリ未収録。章ごとの対応は付録A） |
 | 前提文書 | `PRD.md`, `TECH_SPEC.md`, `BEYOND_ARC.md`, `FILM_CHROME.md`, `docs/SYNC.md`, リポジトリ直下 `AGENTS.md` |
 | 照合した実体 | リポジトリ `feat/material-welcome`（HEAD `1694ab4` と未コミットの Film / Beyond Arc 作業）、Chromium **157.0.8103.78** 検証ツリー `/Volumes/Development/ramosus-verify/root78/build/src` |
-| 対象 | macOS Apple Silicon。`linux/mori/` は共有コードなので Linux / Windows のビルドは壊さない（動作検証の対象外） |
+| 対象 | macOS Apple Silicon。`linux/ramosus/` は共有コードなので Linux / Windows のビルドは壊さない（動作検証の対象外） |
 
 ---
 
@@ -78,7 +78,7 @@
 
 - 画面の記録はテスト用インスタンスのウィンドウだけ（全画面のスクリーンショットは撮らない）。操作は PID を指定した AX で行い、キー入力は送らない。
 - 実在の Chrome / Arc / Mori のプロファイルは使わない。合成データと隔離プロファイルだけ。
-- 適用済みパッチは書き換えない。Chromium 側の変更は after-mori 0007 以降の新規パッチだけ（C9）。
+- 適用済みパッチは書き換えない。Chromium 側の変更は after-linux 0007 以降の新規パッチだけ（C9）。
 - ローカルのコミットは小さく戻せる単位で行う。push・リリース・main へのマージはしない。
 
 ---
@@ -132,23 +132,23 @@
 
 | 領域 | 現状 | 場所 |
 | --- | --- | --- |
-| Spaces | プロファイルごとに `Ramosus Spaces.json`（版 1）。表示中の Space のタブだけがウィンドウに生きていて、他の Space は **URL・タイトル・フォルダ連鎖・カスタム名だけ** のスナップショット。切り替え時は現在のタブを閉じ、行き先のタブを **未読み込みで 1 エントリだけ** 復元する（戻る／進むの履歴は失われる）。2 つのウィンドウで同じプロファイルを使うと「最後に切り替えた方が勝つ」 | `mori_spaces_core.h`, `mori_spaces.cc` の `Show()`, `Snapshot()`, `RestoreSavedTab()` |
-| Favorites | Chromium のピン留めタブ。全 Space 共通（ウィンドウごと） | `mori_spaces.h` の冒頭コメント |
-| フォルダ（Saved tabs） | 入れ子フォルダ。所属はタブごとのセッション extra data（`mori_folder`）に親連鎖ごと保存。**フォルダはタブが持っている間だけ存在する**（空フォルダは空白タブを中に置いて保つ）。フォルダのタブを閉じると破棄（Discard）だけで所属は残る | `mori_folders.h`, `mori_folder_session.h`, `mori_command_ids.cc` の `HandlePersistentTabClose()` |
-| Today | フォルダ区画の直後に新しいタブが入る（新しい順）。24 時間触られないタブは自動アーカイブ。Clear は Today のタブを `CLOSE_CREATE_HISTORICAL_TAB` で閉じ、トーストで Undo | `mori_tab_list.cc` の `IndexForNewTab()`, `ArchiveIdleTabs()`, `ArchiveUnpinnedTabs()` |
-| Archive | Library の Archive は Chromium の最近閉じたタブ（`TabRestoreService`）を表示する。**保持件数の上限は 25**（`kMaxEntries`）なので、30 枚を Clear すると古い分は Archive から消える | `mori_library.cc`, Chromium `tab_restore_service_helper.h:70` |
-| 最近使ったタブ | Ctrl+Tab の切り替えは `GetLastActiveTimeTicks()` の新しい順 | `mori_tab_switcher.cc` |
-| Peek | ⌥クリックで別の `WebContents` をカードに表示。「タブで開く」「分割で開く」は **同じ `WebContents` をタブ列へ移す**（`NavigateParams` に contents を渡す）ので再読み込みしない | `mori_peek.cc` の `Promote()` |
+| Spaces | プロファイルごとに `Ramosus Spaces.json`（版 1）。表示中の Space のタブだけがウィンドウに生きていて、他の Space は **URL・タイトル・フォルダ連鎖・カスタム名だけ** のスナップショット。切り替え時は現在のタブを閉じ、行き先のタブを **未読み込みで 1 エントリだけ** 復元する（戻る／進むの履歴は失われる）。2 つのウィンドウで同じプロファイルを使うと「最後に切り替えた方が勝つ」 | `ramosus_spaces_core.h`, `ramosus_spaces.cc` の `Show()`, `Snapshot()`, `RestoreSavedTab()` |
+| Favorites | Chromium のピン留めタブ。全 Space 共通（ウィンドウごと） | `ramosus_spaces.h` の冒頭コメント |
+| フォルダ（Saved tabs） | 入れ子フォルダ。所属はタブごとのセッション extra data（`mori_folder`）に親連鎖ごと保存。**フォルダはタブが持っている間だけ存在する**（空フォルダは空白タブを中に置いて保つ）。フォルダのタブを閉じると破棄（Discard）だけで所属は残る | `ramosus_folders.h`, `ramosus_folder_session.h`, `ramosus_command_ids.cc` の `HandlePersistentTabClose()` |
+| Today | フォルダ区画の直後に新しいタブが入る（新しい順）。24 時間触られないタブは自動アーカイブ。Clear は Today のタブを `CLOSE_CREATE_HISTORICAL_TAB` で閉じ、トーストで Undo | `ramosus_tab_list.cc` の `IndexForNewTab()`, `ArchiveIdleTabs()`, `ArchiveUnpinnedTabs()` |
+| Archive | Library の Archive は Chromium の最近閉じたタブ（`TabRestoreService`）を表示する。**保持件数の上限は 25**（`kMaxEntries`）なので、30 枚を Clear すると古い分は Archive から消える | `ramosus_library.cc`, Chromium `tab_restore_service_helper.h:70` |
+| 最近使ったタブ | Ctrl+Tab の切り替えは `GetLastActiveTimeTicks()` の新しい順 | `ramosus_tab_switcher.cc` |
+| Peek | ⌥クリックで別の `WebContents` をカードに表示。「タブで開く」「分割で開く」は **同じ `WebContents` をタブ列へ移す**（`NavigateParams` に contents を渡す）ので再読み込みしない | `ramosus_peek.cc` の `Promote()` |
 | 分割表示 | Chromium 157 のネイティブ分割。**1 つの分割は 2 タブまで**（`AddToNewSplit` は 1 か 2 の index だけを受け付ける CHECK）。配置は横並び `kSideBySide` か縦積み `kStacked`、比率 `split_ratio` を持つ | Chromium `split_tab_visual_data.h`, `tab_strip_model.cc:1981` |
-| ドラッグ＆ドロップ | ウィンドウ内では切り離さない。行き先の解決は `ResolveSidebarDrop` に一本化。ページ上へのドロップで分割 | `mori_tab_drop.cc`, after-mori パッチ 0006 |
-| 休止（Unload） | `TabLifecycleUnitExternal::DiscardTab(EXTERNAL)` | `mori_command_ids.cc` |
-| サイドバーの行 | 縦タブ列のレイアウトは `mori::GetFolderRows()` に行の並びを尋ねる（パッチ 0007-mori-sidebar-rows）。**Mori が作ったビュー（Space 見出し、区切り、フォルダ見出し）をタブでない行として差し込める** | `mori_folders.cc` の `GetFolderRows()`, `linux/patches/0007-mori-sidebar-rows.patch` |
+| ドラッグ＆ドロップ | ウィンドウ内では切り離さない。行き先の解決は `ResolveSidebarDrop` に一本化。ページ上へのドロップで分割 | `ramosus_tab_drop.cc`, after-linux パッチ 0006 |
+| 休止（Unload） | `TabLifecycleUnitExternal::DiscardTab(EXTERNAL)` | `ramosus_command_ids.cc` |
+| サイドバーの行 | 縦タブ列のレイアウトは `mori::GetFolderRows()` に行の並びを尋ねる（パッチ 0007-ramosus-sidebar-rows）。**Mori が作ったビュー（Space 見出し、区切り、フォルダ見出し）をタブでない行として差し込める** | `ramosus_folders.cc` の `GetFolderRows()`, `linux/patches/0007-ramosus-sidebar-rows.patch` |
 | 復元フック | `browser_tabrestore.cc` の `AddRestoredTab` 内で `mori::RestoreTabName()` と `mori::RestoreTabFolder()` が extra data を読む | Chromium `browser_tabrestore.cc:89-90`（Mori パッチ） |
-| ページの右クリックメニュー | `mori::RestylePageMenu()` と `mori::IsMoriMenuItem()` のフックがある（パッチ 0018） | `linux/patches/0018-mori-context-menus.patch` |
-| macOS のショートカット | `global_keyboard_shortcuts_mac.mm` の表をパッチで追加（0025, after-mori 0001） | `mac/patches/after-mori/0001-ramosus-space-shortcuts.patch` |
-| 同期 | Mori Sync: 自前サーバ（Tailscale 限定）、端末間 E2E 暗号化、ハイブリッド論理時計の版、項目ごとの後勝ち。コレクションは bookmarks / boosts / theme / settings。**タブ・Favorites・フォルダは未同期** | `docs/SYNC.md`, `mori_sync.h` の `SyncSource` |
-| 保存の部品 | `JsonFile`: バックグラウンドのシーケンスで読み、変更のたびに `ImportantFileWriter::WriteFileAtomically` で全体を書き直す | `mori_json_file.cc` |
-| テスト | ユニット: `linux/mori/tests/`（`//base` と `//url` だけに依存する単体実行ファイル）。契約: `mac/tests/test_*_contract.py`（ソースを読む）。E2E: `mac/tests/e2e/`（AX と DevTools で実アプリを操作。**オーナーの指示で一時停止中**） | `linux/mori/tests/BUILD.gn`, `mac/tests/` |
+| ページの右クリックメニュー | `mori::RestylePageMenu()` と `mori::IsMoriMenuItem()` のフックがある（パッチ 0018） | `linux/patches/0018-ramosus-context-menus.patch` |
+| macOS のショートカット | `global_keyboard_shortcuts_mac.mm` の表をパッチで追加（0025, after-linux 0001） | `mac/patches/after-linux/0001-ramosus-space-shortcuts.patch` |
+| 同期 | Mori Sync: 自前サーバ（Tailscale 限定）、端末間 E2E 暗号化、ハイブリッド論理時計の版、項目ごとの後勝ち。コレクションは bookmarks / boosts / theme / settings。**タブ・Favorites・フォルダは未同期** | `docs/SYNC.md`, `ramosus_sync.h` の `SyncSource` |
+| 保存の部品 | `JsonFile`: バックグラウンドのシーケンスで読み、変更のたびに `ImportantFileWriter::WriteFileAtomically` で全体を書き直す | `ramosus_json_file.cc` |
+| テスト | ユニット: `linux/ramosus/tests/`（`//base` と `//url` だけに依存する単体実行ファイル）。契約: `mac/tests/test_*_contract.py`（ソースを読む）。E2E: `mac/tests/e2e/`（AX と DevTools で実アプリを操作。**オーナーの指示で一時停止中**） | `linux/ramosus/tests/BUILD.gn`, `mac/tests/` |
 
 ### 2.2 設計を縛る制約
 
@@ -158,9 +158,9 @@
 | C2 | Space 切り替えでナビゲーション履歴が消える | ページの保存形式に戻る／進むの一覧を持たせ、Space 切り替えでも使う（§4.3, §6.6） |
 | C3 | フォルダはタブがあるときだけ存在する | Anchors（フォルダ）はタブ前提のまま残す。タブを持たない保存ページは新しいストアが持つ（§4.1） |
 | C4 | `GetFolderRows()` でタブでない行を差し込める | Activity の見出し、保存済みページの一覧、Resume 棚、Later 行は **Chromium パッチなし** で作れる |
-| C5 | 新しい extra data キーを復元時に読むにはフック行が要る | after-mori パッチ 0007 で 1 関数呼び出しを足す（§13.4） |
-| C6 | macOS のショートカットは Chromium 側の表にある | after-mori パッチ 0009 で追加（§14.1） |
-| C7 | `sql::Database` はタグをコンパイル時に検証する（`tools/metrics/histograms/metadata/sql/histograms.xml` の `DatabaseTag` 一覧） | after-mori パッチ 0008 でタグ `RamosusWorkspace` を追加（§13.4） |
+| C5 | 新しい extra data キーを復元時に読むにはフック行が要る | after-linux パッチ 0007 で 1 関数呼び出しを足す（§13.4） |
+| C6 | macOS のショートカットは Chromium 側の表にある | after-linux パッチ 0009 で追加（§14.1） |
+| C7 | `sql::Database` はタグをコンパイル時に検証する（`tools/metrics/histograms/metadata/sql/histograms.xml` の `DatabaseTag` 一覧） | after-linux パッチ 0008 でタグ `RamosusWorkspace` を追加（§13.4） |
 | C8 | Mori Sync は項目ごとの後勝ち | 同期は「ページ 1 件 = 1 項目」の細かい単位にして衝突を小さくする（§10.1） |
 | C9 | 適用済みパッチは書き換えない（追記専用） | 新しい Chromium 側の変更は 0007 以降の新規パッチだけ |
 | C10 | ネイティブ E2E は一時停止中 | 新しい E2E は書いておき、実行はオーナーの再開後。ユニット・契約テストと、AX だけの短い確認で進める（§17） |
@@ -283,7 +283,7 @@ Session（タブ） ←0..1→ Page item（ページ ID は extra data `ramosus_
 
 ### 3.6 ウィンドウと Space（NG-WS-10）
 
-- 【決定】ウィンドウごとに表示中の Space を持つ（D-17）。ウィンドウのセッション extra data `ramosus_space` に Space ID を書く（`SessionService::AddWindowExtraData`【確認済】）。復元時は after-mori パッチ 0007 のフック `mori::RestoreWindowWorkspace(browser, extra_data)` で読む（`session_restore.cc` の `CreateRestoredBrowser` は extra data を受け取っているが、Ramosus のキーを読む場所がないため）。
+- 【決定】ウィンドウごとに表示中の Space を持つ（D-17）。ウィンドウのセッション extra data `ramosus_space` に Space ID を書く（`SessionService::AddWindowExtraData`【確認済】）。復元時は after-linux パッチ 0007 のフック `mori::RestoreWindowWorkspace(browser, extra_data)` で読む（`session_restore.cc` の `CreateRestoredBrowser` は extra data を受け取っているが、Ramosus のキーを読む場所がないため）。
 - 1 つの Space を表示できるウィンドウは 1 つだけ。ウィンドウ 2 で、ウィンドウ 1 が表示中の Space S を選んだら、ウィンドウ 1 を前面に出し、トースト “S is open in another window” と操作 “Move Here” を出す。Move Here は S の生きたタブを、ウィンドウ間でタブを移す Chromium の仕組み（`TabStripModel::DetachTabAtForInsertion`【確認済】と挿入）でウィンドウ 2 へ移し（再読み込みしない）、ウィンドウ 1 は別の Space を表示する。
 - ウィンドウで開いている Activity の一覧（並び順つき）は window extra data `ramosus_activities`（ID の JSON 配列）に書く。
 - Favorites はこれまでどおり Chromium のピン留めタブ（ウィンドウごと）。全ウィンドウ共通の Favorites は本書の範囲外。
@@ -549,7 +549,7 @@ SidebarBusy() = ポインタがサイドバーの中 || タブのドラッグ中
 
 | 手段 | 動作 |
 | --- | --- |
-| ⌘⇧S（after-mori 0009） | 選択中のタブ（複数可）を Later へ |
+| ⌘⇧S（after-linux 0009） | 選択中のタブ（複数可）を Later へ |
 | タブの右クリック → “Save for Later” | 同上（`mori::ShowTabMenu` に追加） |
 | ドラッグして Later 行へ | 同上 |
 | ページの右クリック → リンク上で “Save Link for Later” | タブを開かずにリンクを Later へ（`mori::RestylePageMenu` に追加） |
@@ -561,7 +561,7 @@ SidebarBusy() = ポインタがサイドバーの中 || タブのドラッグ中
 
 **見る・出す**:
 
-- サイドバーの “Later · 5” 行（1 件以上のときだけ）を押すと、Library が “Later” の区画で開く（Library の区画行に Later を追加する。Library の既存の仕組み、`mori_library.cc` を使う）。
+- サイドバーの “Later · 5” 行（1 件以上のときだけ）を押すと、Library が “Later” の区画で開く（Library の区画行に Later を追加する。Library の既存の仕組み、`ramosus_library.cc` を使う）。
 - 一覧は保存した日で分ける（Today / Yesterday / This Week / Earlier）。行: favicon、タイトル、ドメイン、保存してからの時間。
 - 行の操作: クリック → Today の先頭にタブとして開く（戻る／進むの一覧つき）。⌥クリック → Peek。右クリック → Open, Open in Peek, Move to Activity ▸（開いている Activity、最近の Activity、New Activity…）, Remove（Archive へ）, Copy Link。⇧／⌘クリックで複数選択し、まとめて Move to Activity、Make Activity from Selection、Remove。
 - 自動では消さない。30 日【初期値】を過ぎたものは “Older than 30 days (14)” の見出しにまとめ、“Archive All” を出すだけ。
@@ -691,7 +691,7 @@ Resume(A, window W):
 
 ### 6.7 Activity カード（NG-ACT-09）
 
-見出しのダブルクリックか ⋯ → Edit で開く、ガラスのポップオーバー（`mori_space_editor.cc` と同じ作り）。
+見出しのダブルクリックか ⋯ → Edit で開く、ガラスのポップオーバー（`ramosus_space_editor.cc` と同じ作り）。
 
 - 名前欄、アイコンの格子（`mori::spaces::kSpaceIcons` と同じ 40 個）。
 - 数字: Kept / Loose / Saved の件数、作った日、最後に作業した日時。
@@ -747,22 +747,22 @@ Resume(A, window W):
 
 #### 6.8.5 守ること
 
-1. 見ているタブを閉じない・中身を替えない・選択を外さない。行の位置が変わるのは AU-01・AU-04 だけで、それも `SidebarBusy()` のあいだは待つ。いまの `SidebarBusy()` が見るのは「ポインタがサイドバーの上にある」「フォーカスがサイドバーの中にある（名前の編集を含む）」の 2 つ【確認済：`mori_recent_order.cc`】。ポインタがサイドバーの外にあるドラッグ中の判定はないので、段階 2 で足す【未確認：判定に使える API】。
+1. 見ているタブを閉じない・中身を替えない・選択を外さない。行の位置が変わるのは AU-01・AU-04 だけで、それも `SidebarBusy()` のあいだは待つ。いまの `SidebarBusy()` が見るのは「ポインタがサイドバーの上にある」「フォーカスがサイドバーの中にある（名前の編集を含む）」の 2 つ【確認済：`ramosus_recent_order.cc`】。ポインタがサイドバーの外にあるドラッグ中の判定はないので、段階 2 で足す【未確認：判定に使える API】。
 2. Favorites・フォルダ・Pinned・Kept のページを自動で動かさない（AU-06 は Loose → Kept の向きだけ）。
 3. 削除と完全削除（`DeleteActivity`, `PurgePages`）を自動の規則から呼ばない。
 4. シークレットとゲストでは動かない（`WorkspaceService` がないので自然にそうなる。§15.3 の契約テストで固定）。
 5. ネットワーク・LLM・ページ本文を使わない。判定に使うのは opener、選ばれた時刻と回数、コンテナ、URL の一致（AU-04）だけ。
-6. 判定は `mori_workspace_core.h` の純粋関数（入力は構造と時刻）にして、ユニットテストで固定する。
+6. 判定は `ramosus_workspace_core.h` の純粋関数（入力は構造と時刻）にして、ユニットテストで固定する。
 
 #### 6.8.6 実装と導入の順序
 
-- 新規 `linux/mori/mori_auto_rules.{h,cc}`: ウィンドウごとの観察者。`WindowTracker` が既に受けている出来事（タブの挿入と opener、選択、滞在 1 秒、取り外し、ウィンドウを閉じる）と 60 秒のタイマーで判定し、Op を `WorkspaceService::Apply` に渡し、トーストを出す。規則の判定は core の純粋関数 `ClusterToGroup`, `NameForActivity`, `PauseDue`, `MatchPausedPage`, `LaterInsteadOfArchive`, `KeepDue`, `FocusDue`, `AlternationDue`, `RestingActivities`。
+- 新規 `linux/ramosus/ramosus_auto_rules.{h,cc}`: ウィンドウごとの観察者。`WindowTracker` が既に受けている出来事（タブの挿入と opener、選択、滞在 1 秒、取り外し、ウィンドウを閉じる）と 60 秒のタイマーで判定し、Op を `WorkspaceService::Apply` に渡し、トーストを出す。規則の判定は core の純粋関数 `ClusterToGroup`, `NameForActivity`, `PauseDue`, `MatchPausedPage`, `LaterInsteadOfArchive`, `KeepDue`, `FocusDue`, `AlternationDue`, `RestingActivities`。
 - フラグ `RamosusAutoRules`（依存: Activities）。規則ごとのモードは設定で、フラグは全体のスイッチ。
 - 受け入れは C16（§17.5）。導入の順:
   - **段階 1**（S14a）: AU-02 名前、AU-05 Later へ、AU-03 一時停止、AU-04 再開、AU-09 休眠。
   - **段階 2**（S14b）: AU-01 まとめる、AU-06 Keep、AU-07 Focus。“Why is this here?”。
   - **段階 3**（S14c）: AU-08 横並びと、提案のチップ（§11.3 の表示を前倒しで作る）、昇格・降格。
-- 契約テスト（§17.3 に追加）: `mori_auto_rules.cc` が `DeleteActivity` / `PurgePages` / ネットワーク API を含まない、構造を変える経路がすべてトーストと Undo を通る、`SidebarBusy` を確かめてから並べ替える。
+- 契約テスト（§17.3 に追加）: `ramosus_auto_rules.cc` が `DeleteActivity` / `PurgePages` / ネットワーク API を含まない、構造を変える経路がすべてトーストと Undo を通る、`SidebarBusy` を確かめてから並べ替える。
 
 ---
 
@@ -788,7 +788,7 @@ Resume(A, window W):
 | --- | --- |
 | つかむ場所 | カード上端の 24 px の取っ手（ホバーで現れる細いガラスの帯）。いまの丸いボタン（閉じる・タブで開く・分割で開く）は残す |
 | 吸着帯 | ページ領域の左右それぞれ幅 22%、下 22%【初期値】 |
-| 吸着中の表示 | 対象の半分を曇らせ、ガラスのカード “Opens here” と “The page you were on” を出す（`mori_tab_drop.cc` の曇りガラスの半分を再利用） |
+| 吸着中の表示 | 対象の半分を曇らせ、ガラスのカード “Opens here” と “The page you were on” を出す（`ramosus_tab_drop.cc` の曇りガラスの半分を再利用） |
 | 放したとき | 左 → 左ペイン、右 → 右ペイン、下 → 縦積みの下ペイン |
 | 吸着帯の外で放す | カードが中央へ戻る（220 ms、ease-out）。何も変えない |
 | Esc | ドラッグを取り消し、カードは元へ |
@@ -821,7 +821,7 @@ Resume(A, window W):
 | 分割にフォーカス | ⌃⌘↑ | フォーカス中のペインを Peek に浮かせる（§7.3） |
 | 分割も Peek もない | ⌃⌘→ | 直前に見ていたタブと横並びにする（既存のドラッグ分割の「The page you were on」と同じ相手） |
 
-- これらのキーは after-mori 0009 で `global_keyboard_shortcuts_mac.mm` に足す。既存の割り当てと衝突しないことを契約テストで確かめる（§14.1）。
+- これらのキーは after-linux 0009 で `global_keyboard_shortcuts_mac.mm` に足す。既存の割り当てと衝突しないことを契約テストで確かめる（§14.1）。
 - Peek のカードには AX の操作 “Dock Left”, “Dock Right”, “Dock Bottom” を、分割のペインには “Float” を付ける。
 - 視差を減らす設定（NG-SCN-08）: ドッキング、引き剥がし、Focus、Peripheral Signals のすべてで、アニメーションなしで同じ結果になる（`gfx::Animation::PrefersReducedMotion()`。既存のコードと同じ判定）。
 
@@ -836,7 +836,7 @@ Resume(A, window W):
 ### 7.6 3 ペイン以上（Phase 2b、条件付き）
 
 - H3 が良好で、3 ペイン以上の要望が繰り返し出たときだけ着手する（D-12）。
-- `MultiContentsView` の `contents_container_views_` は可変長の配列だが、Chromium の分割は 2 枚を前提に書かれている【確認済: テスト補助が `[0]` と `[1]` だけを使い、`AddToNewSplit` は 2 枚までを CHECK】。新しい after-mori パッチで格子配置を足すか、Ramosus 独自の Scene ビューを作るかを、着手時に試作で比べる。本書ではデータ形式（`scene` に `panes` の配列を持てるよう版 2 で拡張）だけを予約する。
+- `MultiContentsView` の `contents_container_views_` は可変長の配列だが、Chromium の分割は 2 枚を前提に書かれている【確認済: テスト補助が `[0]` と `[1]` だけを使い、`AddToNewSplit` は 2 枚までを CHECK】。新しい after-linux パッチで格子配置を足すか、Ramosus 独自の Scene ビューを作るかを、着手時に試作で比べる。本書ではデータ形式（`scene` に `panes` の配列を持てるよう版 2 で拡張）だけを予約する。
 
 ### 7.7 Focus（Responsive Folding）（NG-SCN-06）
 
@@ -906,9 +906,9 @@ Resume(A, window W):
 
 ### 8.3 Rewind パネル（NG-RWD-02）
 
-- 入口: ⌘⌥Z（after-mori 0009）、Library の “Rewind”、Activity カードの “Rewind…”（その Activity に関係するチェックポイントだけを絞り込んで開く）。
+- 入口: ⌘⌥Z（after-linux 0009）、Library の “Rewind”、Activity カードの “Rewind…”（その Activity に関係するチェックポイントだけを絞り込んで開く）。
 - サイドバーの上にスライドするパネル（Library と同じ作り）。日ごとの縦の一覧。各行は時刻と要約（`label`）: “Cleared 12 tabs”, “Paused ‘Mac購入調査’”, “+3 pages in ‘Ramosus 開発’”。
-- 行を選ぶと、そのときと今の差分を出す: 「その後に消えたもの」（そのときあって今ないページ）、「その後に加わったもの」、「場所が変わったもの」。差分はページ ID で計算する（`mori_workspace_core.h` の純粋関数、ユニットテスト対象）。
+- 行を選ぶと、そのときと今の差分を出す: 「その後に消えたもの」（そのときあって今ないページ）、「その後に加わったもの」、「場所が変わったもの」。差分はページ ID で計算する（`ramosus_workspace_core.h` の純粋関数、ユニットテスト対象）。
 - 行の右クリック → “Keep This Point”（`keep = 1`、間引かない）。
 
 ### 8.4 戻し方（NG-RWD-03）
@@ -958,8 +958,8 @@ Rewind のパネルの下に、常にこの一文を出す:
 
 | ID | 内容 | 状態 |
 | --- | --- | --- |
-| NG-PTH-01 | Op `CreatePath` / `SwitchPath` / `ClosePath`（`mori_workspace_core.h`）。Main は閉じられない。開いている Path は 8 本まで。閉じると、その Path のページは Archive（`prior_activity_id` を残す）、Activity は一番近い開いている祖先へ。逆操作は `RestoreRecords`（Undo・Rewind） | 実装・ユニットテスト済み |
-| NG-PTH-02 | Explore Another Path: 現在のページのコピー（新しい ID、同じナビゲーション、Kept）で始まる。Main のページは動かさない | 実装済み（見出しの ⋯、タブの右クリック）。⌘⇧E は未割り当て（after-mori パッチが要るので後回し） |
+| NG-PTH-01 | Op `CreatePath` / `SwitchPath` / `ClosePath`（`ramosus_workspace_core.h`）。Main は閉じられない。開いている Path は 8 本まで。閉じると、その Path のページは Archive（`prior_activity_id` を残す）、Activity は一番近い開いている祖先へ。逆操作は `RestoreRecords`（Undo・Rewind） | 実装・ユニットテスト済み |
+| NG-PTH-02 | Explore Another Path: 現在のページのコピー（新しい ID、同じナビゲーション、Kept）で始まる。Main のページは動かさない | 実装済み（見出しの ⋯、タブの右クリック）。⌘⇧E は未割り当て（after-linux パッチが要るので後回し） |
 | NG-PTH-03 | Path の切り替え: 離れる Path は一時停止と同じ手順で保存、来る Path は再開と同じ手順（Path ごとのページと Scene） | 実装済み。**チップではなく見出しの ⋯ → “Paths” のサブメニュー**（v1。行の並びの改修が要るチップは後で）。見出しの名前は Main 以外の Path では “Activity · Path” と出す |
 | NG-PTH-04 | Keep in Main: Kept のコピーとして Main へ。同じ URL があれば “Already in Main” | 実装済み（タブの右クリック、トーストの Undo）。そのページの Evidence も Main のコピーに結び付けて写す（2026-12-12） |
 | NG-PTH-05 | Close Path: 先に保存（一時停止と同じ）してから `ClosePath`。トーストの Undo（`Close Path` の Undo を当てて開き直す）と Rewind で戻る | 実装済み。チェックポイントは破壊的な Op としてサービスが取る（理由は既存の値。専用の “merge” 理由は未追加） |
@@ -1060,7 +1060,7 @@ CREATE TABLE trail_edge (
 | ID | 内容 | 状態 |
 | --- | --- | --- |
 | NG-TRL-01 | `trail_edge` 表（上の定義。`CREATE TABLE IF NOT EXISTS` で、スキーマ版数は 2 のまま）。`event` 表は Trail に要らないので作っていない（Ready・Reflex の着手時に作る） | 実装・ストアのテスト済み |
-| NG-TRL-02 | 辺の更新: 同じウィンドウで 1 秒以上使ったページ A の後、10 分以内に B を使ったら `weight × 2^(−経過/7日) + 1`。キーは `scheme://host/path`（256 文字まで）。http(s) 以外と除外サイト（そのサブドメインを含む）は記録せず、そこで鎖が切れる | 実装・ユニットテスト済み（`mori_trails_core.h`） |
+| NG-TRL-02 | 辺の更新: 同じウィンドウで 1 秒以上使ったページ A の後、10 分以内に B を使ったら `weight × 2^(−経過/7日) + 1`。キーは `scheme://host/path`（256 文字まで）。http(s) 以外と除外サイト（そのサブドメインを含む）は記録せず、そこで鎖が切れる | 実装・ユニットテスト済み（`ramosus_trails_core.h`） |
 | NG-TRL-03 | コマンドバーを空で開いたとき、今のページからの重み 3 以上の行き先を上位 3 件まで先頭に出す（行には host と path）。押すと開く | 実装済み。行き先がこの Space の Later のページ（タブなし）なら、URL を読み込み直さず `OpenSavedPage` で履歴ごと開く（2026-12-12）。Activity の Saved ページは対象外（Activity から出してしまうため） |
 | NG-TRL-04 | 毎週、重み 0.5 未満の辺を消す。履歴の削除に追従する（全部→全部、期間→その期間に使った辺、ページ→そのページが端の辺） | 実装・契約テスト済み |
 | NG-TRL-05 | D-06 の設定（Settings → Privacy → “Learning”、`RamosusTrails` か `RamosusAutoRules` が有効なとき）: “Learn from how I use Ramosus (on this Mac only)”（既定 On）、“Don't Learn From These Sites…”（カンマ区切りのホスト）、“Forget Learned Routes and Suggestions”（辺、提案の回数、Keep の日数を消す）。Off のとき、Trail は記録も表示もせず、自動の規則の受け入れ・断り・Undo の回数（昇格・降格）と AU-06 の日数も数えない（断った提案を休ませる記録は残す） | 実装・契約テスト済み |
@@ -1078,7 +1078,7 @@ CREATE TABLE trail_edge (
 
 **前提**: Mori Sync が設定済み（Settings → Sync）。そのうえで新しいトグル “Sync Activities, Later and Scenes”（**既定オフ**）。Evidence は別のトグル “Include Evidence”（既定オフ）。
 
-**コレクション**（Mori Sync の `SyncSource` を実装する。`mori_sync_sources.cc` に追加）:
+**コレクション**（Mori Sync の `SyncSource` を実装する。`ramosus_sync_sources.cc` に追加）:
 
 | collection | id | value |
 | --- | --- | --- |
@@ -1109,7 +1109,7 @@ CREATE TABLE trail_edge (
 
 | ID | 内容 | 状態 |
 | --- | --- | --- |
-| NG-SYN-01 | 射影（`mori_workspace_sync_core.h`）: 上の表のとおりの値。並びは `prev`。ページは Activity と Later だけ、`file:` は送らない。ナビゲーション一覧・時刻・使った日数は送らない | 実装・ユニットテスト済み |
+| NG-SYN-01 | 射影（`ramosus_workspace_sync_core.h`）: 上の表のとおりの値。並びは `prev`。ページは Activity と Later だけ、`file:` は送らない。ナビゲーション一覧・時刻・使った日数は送らない | 実装・ユニットテスト済み |
 | NG-SYN-02 | 合流 `Merge()`: 受け取った値でモデルを組み直し、`sync::OrderSiblings` で並びを決め、差分を 1 つの `RestoreRecords` にする（`Apply` が全体を検査）。規則 1・4: 生きたタブのページへの変更は無視（この端末の値が新しい値として送り返される）。規則 3: 生きたページの削除はタブを Today の先頭へ。規則 2: 新しいページは Saved（ナビゲーションは URL とタイトルの 1 件で作る。Later と Archive の整合性規則のため） | 実装・ユニットテスト済み（往復、生きたタブ、並び） |
 | NG-SYN-03 | 規則 5: この端末で開いている Activity が他で消されたら、適用の前にチェックポイント（理由 9 `kReasonSyncDelete`）を取り、生きたタブは Today へ、その窓に “‘X’ was deleted on another device · Restore” | 実装済み。Restore はそのチェックポイントからその Activity を新しい Activity として開く（`OpenRewindPointAsActivity`。`Checkpoint()` が ID と本文のハッシュを返すようにした） |
 | NG-SYN-04 | Space は Space ストア（`Ramosus Spaces.json`）が正。`ApplyRemoteSpaces()` が名前・アイコン・光・並びを反映し、新しい Space を作る。どこかの窓で表示中の Space と最後の 1 つは消さない（消されなかった Space は次の同期で戻る） | 実装済み |
@@ -1140,7 +1140,7 @@ CREATE TABLE trail_edge (
 
    - **Save as HTML…**: スクリプトも外部資源も持たない静的な HTML（配置の説明とリンク一覧）。どのブラウザでも読める。
 
-**URL の消毒**（`mori_workspace_core.h` の純粋関数 `SanitizeForShare()`。ユニットテストで全規則を固定する）:
+**URL の消毒**（`ramosus_workspace_core.h` の純粋関数 `SanitizeForShare()`。ユニットテストで全規則を固定する）:
 
 | 規則 | 内容 |
 | --- | --- |
@@ -1170,7 +1170,7 @@ CREATE TABLE trail_edge (
 
 | ID | 内容 | 状態 |
 | --- | --- | --- |
-| NG-SHR-01 | `SanitizeForShare()`（上の表の全規則）と `CleanShareTitle()`。`mori_share_core.h` に置いた（`mori_workspace_core.h` ではなく。IP の判定に //net が要るため） | 実装・全規則のユニットテスト済み |
+| NG-SHR-01 | `SanitizeForShare()`（上の表の全規則）と `CleanShareTitle()`。`ramosus_share_core.h` に置いた（`ramosus_workspace_core.h` ではなく。IP の判定に //net が要るため） | 実装・全規則のユニットテスト済み |
 | NG-SHR-02 | 書き出し: Activity の ⋯ → “Share Scene” → Copy as Markdown／Save File…（`.ramosus-scene`）／Save as HTML…（スクリプトも外部資源もない。CSP `default-src 'none'`）。中身は今の Path の分割の 2 ページと Kept のページ。**Activity の名前とメモは入れない**（既定オフのまま、入れる選択肢は未実装）。共有できないページは除き、その件数をトーストで知らせる | 実装済み。仕様の「各 URL の送られる形を見せるダイアログ」は未実装（消毒はする）。消毒の後もクエリが残るリンクがあれば “check before sharing” のトーストを出す（2026-12-12） |
 | NG-SHR-03 | 読み込み: New… → “Open Scene File…”。64 KiB まで（`ReadFileToStringWithMaxSize`）、厳密な JSON、ペイン 2・ページ 50 まで、各 URL をもう一度消毒。確認ダイアログに `FormatUrlForSecurityDisplay` で 10 件まで表示し、“Open as New Activity” を押すまで何も読み込まない。押すと分割の 2 ページだけを開き、残りは Saved | 実装済み |
 | NG-SHR-04 | “Open Scene from Clipboard” | 実装済み（2026-12-12）。ただしこの版の `ui::Clipboard::ReadText` は非同期だけなので、「クリップボードに正しい Scene があるときだけ出す」はできない。ワークスペースが有効なら常にコマンドバーに出し、選んだときに読み、ファイルと同じ上限・読み方・確認ダイアログを通す（Scene でなければそう伝える） |
@@ -1246,7 +1246,7 @@ score(A) = 0.6 × recency + 0.3 × rhythm + 0.1 × unfinished          【初期
 
 | ID | 内容 | 状態 |
 | --- | --- | --- |
-| NG-INT-01 | Ready の順位（§11.2 の式どおり）と、H5 の再生: 過去の再開ごとに、その Space で一時停止中だった Activity を両方の並びで並べ、上位 3 件に入ったかを数える。20 回以上の再開があり、的中率が「最近一時停止した順」より 10 ポイント以上高いときだけ Resume 棚を Ready の順にする（`mori_ready_core.h`） | 実装・ユニットテスト済み |
+| NG-INT-01 | Ready の順位（§11.2 の式どおり）と、H5 の再生: 過去の再開ごとに、その Space で一時停止中だった Activity を両方の並びで並べ、上位 3 件に入ったかを数える。20 回以上の再開があり、的中率が「最近一時停止した順」より 10 ポイント以上高いときだけ Resume 棚を Ready の順にする（`ramosus_ready_core.h`） | 実装・ユニットテスト済み |
 | NG-INT-02 | `event` 表（§9.3 の定義。`CREATE TABLE IF NOT EXISTS`、スキーマ版数は 2 のまま）。記録するのは一時停止（kind 5）と再開（kind 4）と Activity・Space の ID だけ（URL は持たない）。`RamosusReflex` が有効で、学習が On のときだけ。90 日で消す。“Forget Learned Routes and Suggestions” で消える | 実装・ストアのテスト済み |
 | NG-INT-03 | Reflex: R1→AU-08、R2→AU-04、R3→AU-01 は §6.8 で実装済み。R4（Today が 15 枚以上で 2 時間使われていないタブが 5 枚以上）は、提案だけの規則 `kTidyToday`（設定 “Suggest saving idle tabs”: Ask First／Off）として、提案のチップに出す。昇格しない。押すと Save for Later | 実装・ユニットテスト済み。チップは自動の規則の仕組みなので、`RamosusAutoRules` と `RamosusReflex` の両方が要る |
 | NG-INT-04 | 言語モデル（Layer 3–4） | D-16 のとおり、オーナーの再承認まで実装しない |
@@ -1327,18 +1327,18 @@ score(A) = 0.6 × recency + 0.3 × rhythm + 0.1 × unfinished          【初期
 
 ```text
 UI（Views, UI スレッド）
-  mori_folders.cc の GetFolderRows() ──┬─ mori_activities.cc（見出し・Saved 一覧・Resume 棚・Later 行）
-  mori_tab_drop.cc / ResolveSidebarDrop ┤
-  mori_library.cc（Later・Activities・Archive・Rewind の区画）
-  mori_scenes.cc（ドッキング・引き剥がし・キーボード） ── mori_peek.cc（Adopt を追加）
-  mori_activity_card.cc（ガラスのポップオーバー）
+  ramosus_folders.cc の GetFolderRows() ──┬─ ramosus_activities.cc（見出し・Saved 一覧・Resume 棚・Later 行）
+  ramosus_tab_drop.cc / ResolveSidebarDrop ┤
+  ramosus_library.cc（Later・Activities・Archive・Rewind の区画）
+  ramosus_scenes.cc（ドッキング・引き剥がし・キーボード） ── ramosus_peek.cc（Adopt を追加）
+  ramosus_activity_card.cc（ガラスのポップオーバー）
              │  Apply(Op) を呼ぶ ／ ChangeSet を受け取る
-WorkspaceService（プロファイルごと、UI スレッド）  mori_workspace.{h,cc}
-  ├─ WorkspaceModel（純粋なモデル）           mori_workspace_core.h（ヘッダのみ、//base と //url だけ）
-  ├─ PageBinder（ウィンドウごと）               mori_page_binding.{h,cc}
-  ├─ RecentOrder（ウィンドウごと）              mori_recent_order.{h,cc}
+WorkspaceService（プロファイルごと、UI スレッド）  ramosus_workspace.{h,cc}
+  ├─ WorkspaceModel（純粋なモデル）           ramosus_workspace_core.h（ヘッダのみ、//base と //url だけ）
+  ├─ PageBinder（ウィンドウごと）               ramosus_page_binding.{h,cc}
+  ├─ RecentOrder（ウィンドウごと）              ramosus_recent_order.{h,cc}
   ├─ CheckpointScheduler
-  └─ base::SequenceBound<WorkspaceStore>        mori_workspace_store.{h,cc}（SQLite、バックグラウンド）
+  └─ base::SequenceBound<WorkspaceStore>        ramosus_workspace_store.{h,cc}（SQLite、バックグラウンド）
 Chromium:
   TabStripModel（タブの真実）, SessionService（extra data）, chrome::AddRestoredTab, 分割 API,
   TabLifecycleUnitExternal, PerformanceManager, HistoryService, TabRestoreService（⌘⇧T）
@@ -1348,40 +1348,40 @@ Chromium:
 
 | ファイル | 役割 | Phase |
 | --- | --- | --- |
-| `linux/mori/mori_workspace_core.h`（新規） | エンティティ、`Op` と `Apply`、整合性検査、Move-to-Front の方針、ライフサイクル遷移、チェックポイントの差分と間引き、`SanitizeForShare`、Ready の順位、Reflex の検出器。**ヘッダのみ、`//base` と `//url` だけに依存**（`mori_spaces_core.h` と同じ流儀） | 1 から順に追加 |
-| `linux/mori/mori_workspace_store.{h,cc}`（新規） | `sql::Database` のスキーマ、移行、読み書き、blob、掃除、バックアップ。**同期的なクラス**（スレッドは持たず、呼ぶ側が SequenceBound で包む） | 1 |
-| `linux/mori/mori_workspace.{h,cc}`（新規） | `WorkspaceService`: 読み込み、Undo、永続化キュー、観測者、ウィンドウの取り付け | 1 |
-| `linux/mori/mori_page_binding.{h,cc}`（新規） | `PageTag`（`WebContentsUserData`）、extra data `ramosus_page` の読み書き、挿入時のコンテナ割り当て（§3.5）、突き合わせ、`mori::RestoreTabWorkspace()` / `mori::RestoreWindowWorkspace()` | 1 |
-| `linux/mori/mori_recent_order.{h,cc}`（新規） | Move-to-Front（§5.2） | 1 |
-| `linux/mori/mori_activities.{h,cc}`（新規） | Activity の操作、サイドバーの行のビュー、Later 行 | 1 |
-| `linux/mori/mori_activity_card.cc`（新規） | Activity カード | 1 |
-| `linux/mori/mori_scenes.{h,cc}`（新規） | Scene の記録と復元、ドッキング、引き剥がし、キーボード | 2 |
-| `linux/mori/mori_rewind.{h,cc}`（新規） | Rewind パネル | 2 |
-| `linux/mori/mori_reflex.{h,cc}`（新規） | 提案チップ | 5a |
-| `linux/mori/mori_share.{h,cc}`（新規） | Scene・Recipe の書き出しと読み込み | 4 |
-| `linux/mori/mori_folders.cc`（変更） | `GetFolderRows()` に Activity・Later の行、正規化処理の拡張（D-11）、`ResolveSidebarDrop()` に `kActivity` と `kLater` | 1 |
-| `linux/mori/mori_spaces.cc`（変更） | ストア経由の保存・復元（ナビゲーション一覧つき）、ウィンドウごとの Space、二重書き | 1 |
-| `linux/mori/mori_tab_list.cc`（変更） | Clear と自動アーカイブを Archive（ストア）へ。`CreateSidebarBar()` で `WorkspaceService::AttachWindow()` | 1 |
-| `linux/mori/mori_library.cc`（変更） | Later・Activities・Archive（ストア）・Rewind の区画 | 1–2 |
-| `linux/mori/mori_peek.cc`（変更） | ドラッグできる取っ手、`Adopt(std::unique_ptr<content::WebContents>)`、元ページの記録 | 2 |
-| `linux/mori/mori_command_ids.{h,cc}`（変更） | 新しいコマンド ID（`kCommandQuit` の後に追加し、`kCommandLast` を更新）、Linux / Windows の割り当て | 1– |
-| `linux/mori/mori_commands.cc`（変更） | コマンドバーの名前つき操作（§14.2） | 1– |
-| `linux/mori/mori_menu.cc`（変更） | タブ・ページの右クリックメニュー（§14.3） | 1– |
-| `linux/mori/mori_settings.cc`（変更） | 設定項目（§14.4） | 1– |
-| `linux/mori/mori_sync_sources.cc`（変更） | `ws_*` コレクション | 4 |
-| `linux/mori/mori_lucide_icons.inc`（再生成） | 不足するアイコン（`quote`, `rows-2` など。§付録C）を `tools/gen_lucide.py` と lucide-static 1.75.0 で生成 | 必要時 |
-| `linux/mori/BUILD.gn`（変更） | ソースの追加。deps に `//sql` を追加。他の追加 deps（`//components/sessions` など）は `gn check` で確定【未確認】 | 1 |
-| `linux/mori/tests/mori_workspace_test.cc`（新規） | コアのユニットテスト | 1– |
-| `linux/mori/tests/mori_workspace_store_test.cc`（新規） | ストアのテスト（`sql::Database::OpenInMemory()`） | 1 |
-| `linux/mori/tests/BUILD.gn`（変更） | `mori_workspace_tests`（`//base`, `//url`）、`mori_workspace_store_tests`（`//sql` を追加） | 1 |
+| `linux/ramosus/ramosus_workspace_core.h`（新規） | エンティティ、`Op` と `Apply`、整合性検査、Move-to-Front の方針、ライフサイクル遷移、チェックポイントの差分と間引き、`SanitizeForShare`、Ready の順位、Reflex の検出器。**ヘッダのみ、`//base` と `//url` だけに依存**（`ramosus_spaces_core.h` と同じ流儀） | 1 から順に追加 |
+| `linux/ramosus/ramosus_workspace_store.{h,cc}`（新規） | `sql::Database` のスキーマ、移行、読み書き、blob、掃除、バックアップ。**同期的なクラス**（スレッドは持たず、呼ぶ側が SequenceBound で包む） | 1 |
+| `linux/ramosus/ramosus_workspace.{h,cc}`（新規） | `WorkspaceService`: 読み込み、Undo、永続化キュー、観測者、ウィンドウの取り付け | 1 |
+| `linux/ramosus/ramosus_page_binding.{h,cc}`（新規） | `PageTag`（`WebContentsUserData`）、extra data `ramosus_page` の読み書き、挿入時のコンテナ割り当て（§3.5）、突き合わせ、`mori::RestoreTabWorkspace()` / `mori::RestoreWindowWorkspace()` | 1 |
+| `linux/ramosus/ramosus_recent_order.{h,cc}`（新規） | Move-to-Front（§5.2） | 1 |
+| `linux/ramosus/ramosus_activities.{h,cc}`（新規） | Activity の操作、サイドバーの行のビュー、Later 行 | 1 |
+| `linux/ramosus/ramosus_activity_card.cc`（新規） | Activity カード | 1 |
+| `linux/ramosus/mori_scenes.{h,cc}`（新規） | Scene の記録と復元、ドッキング、引き剥がし、キーボード | 2 |
+| `linux/ramosus/ramosus_rewind.{h,cc}`（新規） | Rewind パネル | 2 |
+| `linux/ramosus/mori_reflex.{h,cc}`（新規） | 提案チップ | 5a |
+| `linux/ramosus/ramosus_share.{h,cc}`（新規） | Scene・Recipe の書き出しと読み込み | 4 |
+| `linux/ramosus/ramosus_folders.cc`（変更） | `GetFolderRows()` に Activity・Later の行、正規化処理の拡張（D-11）、`ResolveSidebarDrop()` に `kActivity` と `kLater` | 1 |
+| `linux/ramosus/ramosus_spaces.cc`（変更） | ストア経由の保存・復元（ナビゲーション一覧つき）、ウィンドウごとの Space、二重書き | 1 |
+| `linux/ramosus/ramosus_tab_list.cc`（変更） | Clear と自動アーカイブを Archive（ストア）へ。`CreateSidebarBar()` で `WorkspaceService::AttachWindow()` | 1 |
+| `linux/ramosus/ramosus_library.cc`（変更） | Later・Activities・Archive（ストア）・Rewind の区画 | 1–2 |
+| `linux/ramosus/ramosus_peek.cc`（変更） | ドラッグできる取っ手、`Adopt(std::unique_ptr<content::WebContents>)`、元ページの記録 | 2 |
+| `linux/ramosus/ramosus_command_ids.{h,cc}`（変更） | 新しいコマンド ID（`kCommandQuit` の後に追加し、`kCommandLast` を更新）、Linux / Windows の割り当て | 1– |
+| `linux/ramosus/ramosus_commands.cc`（変更） | コマンドバーの名前つき操作（§14.2） | 1– |
+| `linux/ramosus/ramosus_menu.cc`（変更） | タブ・ページの右クリックメニュー（§14.3） | 1– |
+| `linux/ramosus/ramosus_settings.cc`（変更） | 設定項目（§14.4） | 1– |
+| `linux/ramosus/ramosus_sync_sources.cc`（変更） | `ws_*` コレクション | 4 |
+| `linux/ramosus/ramosus_lucide_icons.inc`（再生成） | 不足するアイコン（`quote`, `rows-2` など。§付録C）を `tools/gen_lucide.py` と lucide-static 1.75.0 で生成 | 必要時 |
+| `linux/ramosus/BUILD.gn`（変更） | ソースの追加。deps に `//sql` を追加。他の追加 deps（`//components/sessions` など）は `gn check` で確定【未確認】 | 1 |
+| `linux/ramosus/tests/ramosus_workspace_test.cc`（新規） | コアのユニットテスト | 1– |
+| `linux/ramosus/tests/ramosus_workspace_store_test.cc`（新規） | ストアのテスト（`sql::Database::OpenInMemory()`） | 1 |
+| `linux/ramosus/tests/BUILD.gn`（変更） | `ramosus_workspace_tests`（`//base`, `//url`）、`ramosus_workspace_store_tests`（`//sql` を追加） | 1 |
 | `mac/tests/test_workspace_contract.py`（新規） | ソースの契約（§17.3） | 1– |
 | `mac/tests/e2e/test_workspace.py` ほか（新規） | 実機の道筋（§17.4）。実行は E2E の再開後 | 1– |
-| `mac/patches/after-mori/0007〜0009`（新規） | §13.4 | 1 |
+| `mac/patches/after-linux/0007〜0009`（新規） | §13.4 | 1 |
 
 ### 13.3 中心となるインターフェース（概略）
 
 ```cpp
-// mori_workspace_core.h — ブラウザなしでテストできる部分
+// ramosus_workspace_core.h — ブラウザなしでテストできる部分
 namespace mori::workspace {
 
 enum class Container : int { kFavorite = 1, kPinned, kActivity, kRecent, kLater, kArchive };
@@ -1456,7 +1456,7 @@ double ReadyScore(const Activity& activity, const std::vector<int64_t>& resumes,
 ```
 
 ```cpp
-// mori_workspace.h — プロファイルごとのサービス（UI スレッド）
+// ramosus_workspace.h — プロファイルごとのサービス（UI スレッド）
 namespace mori {
 class WorkspaceService : public ProfileObserver {
  public:
@@ -1492,9 +1492,9 @@ class WorkspaceService : public ProfileObserver {
 - サービスの寿命は既存の流儀（`SpaceStore::For(profile)` と同じく、プロファイルのパスを鍵にした静的な表）に合わせ、`ProfileObserver::OnProfileWillBeDestroyed`【確認済】で書き込みを流して DB を閉じる。`ProfileKeyedServiceFactory`【確認済】を使う案は、ファクトリを `EnsureBrowserContextKeyedServiceFactoriesBuilt()` に登録するためのパッチが要る見込みなので、Phase 1 では採らない【未確認: 遅延登録で足りるかは試さない】。
 - `PeekView::Adopt(std::unique_ptr<content::WebContents>)`: 既存の `Open()` と同じく delegate と WebView を設定し、`contents_` に持つ。`Promote()` はそのまま使える。
 
-### 13.4 Chromium 側のパッチ（after-mori、追記専用）
+### 13.4 Chromium 側のパッチ（after-linux、追記専用）
 
-既存の運用どおり、検証ツリーで変更し、`mac/tools/append-after-mori-patches.py` で記録する。記録したパッチは書き換えない（C9）。
+既存の運用どおり、検証ツリーで変更し、`mac/tools/append-after-linux-patches.py` で記録する。記録したパッチは書き換えない（C9）。
 
 | パッチ | 変更 | 根拠 |
 | --- | --- | --- |
@@ -1504,7 +1504,7 @@ class WorkspaceService : public ProfileObserver {
 | `0010-ramosus-split-separator.patch`（Phase 2、必要なら） | 分割の境目のダブルクリックで比率 0.5 | §7.5 |
 | Phase 2b / 4b | 3 ペイン以上の配置、`.ramosus-scene` のドロップの横取り | §7.6, §10.2 |
 
-Linux と Windows のショートカットは、`mori_command_ids.cc` の `ApplyMoriAccelerators()`（第一者のコード）に Ctrl 版を加える。macOS 以外での衝突確認は v1 の範囲外だが、ビルドは壊さない。
+Linux と Windows のショートカットは、`ramosus_command_ids.cc` の `ApplyMoriAccelerators()`（第一者のコード）に Ctrl 版を加える。macOS 以外での衝突確認は v1 の範囲外だが、ビルドは壊さない。
 
 ### 13.5 機能フラグ（NG-WS-11）
 
@@ -1529,7 +1529,7 @@ Linux と Windows のショートカットは、`mori_command_ids.cc` の `Apply
 
 ## 14. コマンド・ショートカット・メニュー・設定
 
-### 14.1 macOS のショートカット（after-mori 0009）
+### 14.1 macOS のショートカット（after-linux 0009）
 
 | キー | コマンド | Phase |
 | --- | --- | --- |
@@ -1544,7 +1544,7 @@ Linux と Windows のショートカットは、`mori_command_ids.cc` の `Apply
 - Pause、New Activity、Resume、Focus には既定のキーを付けない（⌥⌘W は macOS の慣習で「すべて閉じる」になりやすいので避ける）。コマンドバーから使う。
 - 契約テスト（§17.3）が、パッチの表と（検証ツリーがあれば）Chromium の表を読み、同じキーの二重割り当てがないことを確かめる。macOS 全体のショートカット（Mission Control の ⌃← など）とも重ねない。
 
-### 14.2 コマンドバーの名前つき操作（`mori_commands.cc`）
+### 14.2 コマンドバーの名前つき操作（`ramosus_commands.cc`）
 
 | 表示名 | 検索語 | Phase |
 | --- | --- | --- |
@@ -1620,7 +1620,7 @@ Linux と Windows のショートカットは、`mori_command_ids.cc` の `Apply
 
 ### 15.3 契約テストで固定するプライバシーの約束
 
-- NG-PRV-01: `mori_workspace*.cc`, `mori_page_binding.cc`, `mori_recent_order.cc`, `mori_activities.cc`, `mori_rewind.cc`, `mori_scenes.cc` に、ネットワーク API（`SimpleURLLoader`, `URLLoaderFactory`, `network::ResourceRequest` など）の参照がない。
+- NG-PRV-01: `ramosus_workspace*.cc`, `ramosus_page_binding.cc`, `ramosus_recent_order.cc`, `ramosus_activities.cc`, `ramosus_rewind.cc`, `ramosus_scenes.cc` に、ネットワーク API（`SimpleURLLoader`, `URLLoaderFactory`, `network::ResourceRequest` など）の参照がない。
 - NG-PRV-02: `WorkspaceService::For()` がシークレットとゲストで `nullptr` を返す分岐がある。
 - NG-PRV-03: ナビゲーションの保存が `EXCLUDE_PAGE_STATE` を使い、`has_post_data()` のエントリを捨てる。
 - NG-PRV-04: ラボ記録はスイッチ `--ramosus-lab-log` があるときだけ有効。テスト用の口（§17.4 の `--ramosus-test-hooks`）も同じ。
@@ -1662,9 +1662,9 @@ PRD の「決め打ちの閾値ではなく計測で」に従い、Phase 1 の�
 
 ## 17. テスト計画と受け入れ
 
-### 17.1 ユニットテスト `mori_workspace_tests`（`//base`, `//url`）
+### 17.1 ユニットテスト `ramosus_workspace_tests`（`//base`, `//url`）
 
-既存の `mori_spaces_tests` と同じ書き方（関数ごとに `CHECK`、最後に `main`）。
+既存の `ramosus_spaces_tests` と同じ書き方（関数ごとに `CHECK`、最後に `main`）。
 
 - `Apply` の各 Op: 正常・異常、逆操作で元に戻ること、`Validate` が空のままであること。
 - 整合性の規則（§4.2 の 1〜5）を壊す入力が拒否されること。
@@ -1676,7 +1676,7 @@ PRD の「決め打ちの閾値ではなく計測で」に従い、Phase 1 の�
 - `Ramosus Spaces.json` 版 1 からの移行の対応付け（フォルダありは pinned、なしは recent）。
 - （Phase 5a）`ReadyScore` と Reflex の検出器（R1〜R4 の境界値）。
 
-### 17.2 ストアのテスト `mori_workspace_store_tests`（`//sql` を追加）
+### 17.2 ストアのテスト `ramosus_workspace_store_tests`（`//sql` を追加）
 
 - `sql::Database::OpenInMemory()` で、スキーマの作成、版の記録、全表の読み書き。
 - トランザクションの途中失敗で何も残らないこと。
@@ -1691,7 +1691,7 @@ PRD の「決め打ちの閾値ではなく計測で」に従い、Phase 1 の�
 - §15.3 のプライバシーの約束。
 - 0007〜0009 のパッチがあり、記録済みのパッチを書き換えていないこと（パッチのハッシュの一覧と照合）。
 - §14.1 のキーの二重割り当てがないこと。
-- 使う Lucide のアイコン名がすべて `mori_lucide_icons.inc` にあること（既存の契約テストが過去に捕まえた失敗と同じ種類）。
+- 使う Lucide のアイコン名がすべて `ramosus_lucide_icons.inc` にあること（既存の契約テストが過去に捕まえた失敗と同じ種類）。
 - 全フラグの既定が `FEATURE_DISABLED_BY_DEFAULT` であること（受け入れで有効にするときは、このテストも同じ変更で直す）。
 - 正規化処理が 1 つだけであること（`MoveWebContentsAt` を呼ぶ第一者の場所が決めた関数の中だけ）。
 
@@ -1779,7 +1779,7 @@ VoiceOver（見出し・Saved 一覧・棚・チップ・パネルの読み上�
 | ステップ | Phase | 中身 | 主なファイル | 終わりの条件 |
 | --- | --- | --- | --- | --- |
 | S0 | 0 | Beyond Arc の未コミット作業をオーナーの確認後に記録。性能の基準値（§16.1） | — | 基準値を記録 |
-| S1 | 1 | `mori_workspace_core.h` とユニットテスト（Op、整合性、ライフサイクル、割り当て、MTF の方針、チェックポイント、移行の対応付け） | core, tests | `mori_workspace_tests` が通る |
+| S1 | 1 | `ramosus_workspace_core.h` とユニットテスト（Op、整合性、ライフサイクル、割り当て、MTF の方針、チェックポイント、移行の対応付け） | core, tests | `ramosus_workspace_tests` が通る |
 | S2 | 1 | ストア、パッチ 0008、ストアのテスト、`WorkspaceService` の骨組み、シークレットの除外、フラグ | store, workspace | ストアのテストと契約テスト |
 | S3 | 1 | ページの結び付け、extra data、パッチ 0007、突き合わせ | page_binding | J1, J2 の手動版 |
 | S4 | 1 | 自前の Archive（Clear、自動アーカイブ、⌘W）、Library の Archive、履歴の削除への追従 | tab_list, library | J3, J12 → C02 |
@@ -1834,7 +1834,7 @@ VoiceOver（見出し・Saved 一覧・棚・チップ・パネルの読み上�
 5. `VACUUM INTO` が Chromium の SQLite ビルドで使えるか（§4.5）。
 6. `history::DeletionInfo` から期間と URL 集合を取り出すアクセサ（§5.4）。
 7. `browser_live_tab_context.cc` の `CreateRestoredBrowser` の、フックを足す行（§13.4）。
-8. `linux/mori/BUILD.gn` に追加が要る deps の正確な一覧（`gn check`、§13.2）。
+8. `linux/ramosus/BUILD.gn` に追加が要る deps の正確な一覧（`gn check`、§13.2）。
 9. 分割の境目のダブルクリックにパッチが要るか（§7.5）。
 10. `subresource_filter` を全サイトで有効にする経路と、フィルタリストの利用許諾（§12.1）。
 11. `.ramosus-scene` をウィンドウへドロップしたとき、Chromium がページとして開く前に横取りする場所（§10.2）と、Finder 用の UTI 登録（§10.2）。
@@ -1990,9 +1990,9 @@ Chromium は `/Volumes/Development/ramosus-verify/root78/build/src`（157.0.8103
 | `components/subresource_filter/tools/{ruleset_converter, indexing_tool}` | 同名ディレクトリ | 広告ブロック調査の材料 |
 | Chromium の ⌘⇧ / ⌘⌥ の割り当て | `chrome/browser/ui/cocoa/accelerators_cocoa.mm` | §14.1 |
 | Ramosus の macOS の割り当て | `chrome/browser/global_keyboard_shortcuts_mac.mm:118-136` | §14.1 |
-| 縦タブ列の行の並び | `linux/patches/0007-mori-sidebar-rows.patch`（`unpinned_tab_container_view_layout.cc`） | タブでない行の差し込み |
-| ページ・タブの右クリックのフック | `linux/patches/0018-mori-context-menus.patch` | `RestylePageMenu`, `ShowTabMenu` |
-| Lucide の生成済みアイコン | `linux/mori/mori_lucide_icons.inc` | `layers`, `clock`, `history`, `rotate-ccw`, `route`, `inbox`, `archive`, `columns-2`, `share-2`, `lightbulb` あり。`quote`, `rows-2` なし（生成が要る） |
+| 縦タブ列の行の並び | `linux/patches/0007-ramosus-sidebar-rows.patch`（`unpinned_tab_container_view_layout.cc`） | タブでない行の差し込み |
+| ページ・タブの右クリックのフック | `linux/patches/0018-ramosus-context-menus.patch` | `RestylePageMenu`, `ShowTabMenu` |
+| Lucide の生成済みアイコン | `linux/ramosus/ramosus_lucide_icons.inc` | `layers`, `clock`, `history`, `rotate-ccw`, `route`, `inbox`, `archive`, `columns-2`, `share-2`, `lightbulb` あり。`quote`, `rows-2` なし（生成が要る） |
 
 ---
 
@@ -2031,4 +2031,4 @@ Chromium は `/Volumes/Development/ramosus-verify/root78/build/src`（157.0.8103
 | Resting · 8 tabs · about 1.2 GB returned | 休止中 8 枚 · 約 1.2 GB を解放 | §12.4 |
 | Ramosus couldn't read your Activities. A copy was kept. | アクティビティを読めませんでした。コピーを残しました | §4.5 |
 
-アイコン（Lucide、ストローク 1.75）: Activity `layers`、Later `clock`、Rewind `history`、Path `route`、Archive `archive`、提案 `lightbulb`、横並び `columns-2`、共有 `share-2`。**生成が要るもの**: Evidence `quote`、縦積み `rows-2`（`tools/gen_lucide.py` と lucide-static 1.75.0 で `mori_lucide_icons.inc` を再生成し、契約テストで存在を確かめる）。
+アイコン（Lucide、ストローク 1.75）: Activity `layers`、Later `clock`、Rewind `history`、Path `route`、Archive `archive`、提案 `lightbulb`、横並び `columns-2`、共有 `share-2`。**生成が要るもの**: Evidence `quote`、縦積み `rows-2`（`tools/gen_lucide.py` と lucide-static 1.75.0 で `ramosus_lucide_icons.inc` を再生成し、契約テストで存在を確かめる）。

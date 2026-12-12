@@ -1,0 +1,37 @@
+Ramosus: let the native welcome stage own first presentation. Do not briefly
+show conventional chrome behind it. Existing/non-regular profiles bypass it.
+The stage clears its ownership before resuming BrowserView::Show().
+
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_onboarding.h"
+ #include "chrome/browser/ui/views/ramosus/ramosus_little.h"
+ 
+ #include <algorithm>
+@@ -1642,6 +1643,12 @@
+     return;
+   }
+ 
++  // The welcome is a native application stage, not a tab or delayed sheet.
++  // While it owns presentation, repeat Show requests must not reveal chrome.
++  if (mori::MaybeShowOnboarding(browser())) {
++    return;
++  }
++
+   if (auto* manager = InitialWebUIManager::From(browser())) {
+     if (manager->RequestDeferShow(base::BindOnce(
+             &BrowserView::Show, weak_ptr_factory_.GetWeakPtr()))) {
+@@ -1702,6 +1709,9 @@
+ }
+ 
+ void BrowserView::ShowInactive() {
++  if (mori::MaybeShowOnboarding(browser())) {
++    return;
++  }
+   if (!browser_widget_->IsVisible()) {
+     browser_widget_->ShowInactive();
+   }

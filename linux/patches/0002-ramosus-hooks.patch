@@ -1,0 +1,182 @@
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -61,6 +61,12 @@
+ #include "chrome/browser/ui/actions/command_action_updater.h"
+ #include "chrome/browser/ui/browser_actions.h"
+ #include "chrome/browser/ui/browser_commands.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_command_bar.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_command_ids.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_library.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_menu.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_settings.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_sidebar.h"
+ #include "chrome/browser/ui/browser_element_identifiers.h"
+ #include "chrome/browser/ui/browser_select_file_dialog_controller.h"
+ #include "chrome/browser/ui/browser_window.h"
+@@ -540,6 +546,15 @@
+   }
+ #endif
+ 
++  // Mori: its window shortcuts work whatever the page does with the keys,
++  // as in Arc (Ctrl+S, Ctrl+Tab, Ctrl+/, Alt+1-9, ...).
++  if (mori::IsMoriCommand(command_id) ||
++      command_id == IDC_TOGGLE_VERTICAL_TABS ||
++      command_id == IDC_FOCUS_NEXT_TAB_GROUP ||
++      command_id == IDC_FOCUS_PREV_TAB_GROUP) {
++    return true;
++  }
++
+   return command_id == IDC_CLOSE_TAB || command_id == IDC_CLOSE_WINDOW ||
+          command_id == IDC_NEW_INCOGNITO_WINDOW ||
+          command_id == IDC_NEW_ISOLATED_WINDOW || command_id == IDC_NEW_TAB ||
+@@ -719,7 +734,9 @@
+       ToggleTabScrollButtonsPin(browser_);
+       break;
+     case IDC_TOGGLE_VERTICAL_TABS:
+-      ToggleVerticalTabs(browser_);
++      // Mori: tabs always live in the sidebar; this hides or shows it
++      // (Ctrl+S, as in Arc and Mori 3).
++      mori::ToggleSidebarHidden(browser_.get());
+       break;
+     case IDC_TOGGLE_VERTICAL_TABS_COLLAPSE:
+ #if !BUILDFLAG(IS_MAC)
+@@ -764,6 +781,10 @@
+       CloseWindow(browser_);
+       break;
+     case IDC_NEW_TAB: {
++      if (mori::ShowCommandBar(browser_.get(),
++                               mori::CommandBarMode::kNewTab)) {
++        break;
++      }
+       NewTab(browser_, NewTabTypes::kNewTabCommand);
+       break;
+     }
+@@ -945,7 +966,8 @@
+       SavePage(browser_);
+       break;
+     case IDC_BOOKMARK_THIS_TAB:
+-      BookmarkCurrentTab(browser_);
++      // Mori: Ctrl+D bookmarks or unbookmarks without a dialog (Mori 3).
++      mori::ToggleActiveTabBookmark(browser_.get());
+       break;
+     case IDC_BOOKMARK_ALL_TABS:
+       BookmarkAllTabs(browser_);
+@@ -1133,6 +1155,10 @@
+         break;
+       }
+       base::RecordAction(base::UserMetricsAction("Accel_Focus_Location"));
++      if (mori::ShowCommandBar(browser_.get(),
++                               mori::CommandBarMode::kCurrentTab)) {
++        break;
++      }
+       FocusLocationBar(browser_);
+       break;
+     case IDC_FOCUS_SEARCH:
+@@ -1295,6 +1321,11 @@
+       ShowAvatarMenu(browser_);
+       break;
+     case IDC_SHOW_HISTORY:
++      // Mori: the library popover (Mori 3), in its windows.
++      if (browser_->GetType() == BrowserWindowInterface::TYPE_NORMAL) {
++        mori::ToggleLibrary(browser_.get());
++        break;
++      }
+       ShowHistory(webui::GetBrowserForOpeningWebUi(browser_));
+       break;
+     case IDC_SHOW_HISTORY_CLUSTERS_SIDE_PANEL:
+@@ -1324,6 +1355,10 @@
+                           chrome::kPerformanceSubPage);
+       break;
+     case IDC_OPTIONS:
++      // Mori: Mori 3's settings sheet over the page.
++      if (mori::ShowSettings(browser_.get())) {
++        break;
++      }
+       ShowSettings(webui::GetBrowserForOpeningWebUi(browser_));
+       break;
+     case IDC_EDIT_SEARCH_ENGINES:
+@@ -1644,6 +1679,11 @@
+       break;
+     }
+     default:
++      // Mori: its own commands (menu items and shortcuts).
++      if (mori::IsMoriCommand(id)) {
++        mori::ExecuteMoriCommand(browser_.get(), id);
++        break;
++      }
+       LOG(WARNING) << "Received Unimplemented Command: " << id;
+       break;
+   }
+@@ -1789,6 +1829,11 @@
+     return;
+   }
+ 
++  // Mori: its own commands.
++  for (int id = mori::kCommandFirst; id <= mori::kCommandLast; ++id) {
++    command_updater_->UpdateCommandEnabled(id, true);
++  }
++
+   // Navigation commands
+   const bool can_reload = CanReload(browser_);
+   command_updater_->UpdateCommandEnabled(IDC_RELOAD, can_reload);
+--- a/chrome/browser/ui/accelerator_table.cc
++++ b/chrome/browser/ui/accelerator_table.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/accelerator_table.h"
+ 
++#include "chrome/browser/ui/views/ramosus/ramosus_command_ids.h"
++
+ #include <stddef.h>
+ 
+ #include <algorithm>
+@@ -352,6 +354,9 @@
+                          std::end(kTabGroupAcceleratorMap));
+ #endif  // !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_CHROMEOS)
+ 
++    // Mori: Mori 3's shortcuts (Ctrl+S, Alt+1-9, ...).
++    mori::ApplyMoriAccelerators(accelerators);
++
+     for (AcceleratorMapping& mapping : *accelerators) {
+       mapping.action_id = chrome::GetActionIdForCommandId(mapping.command_id);
+     }
+--- a/chrome/browser/ui/color/BUILD.gn
++++ b/chrome/browser/ui/color/BUILD.gn
+@@ -22,6 +22,8 @@
+     "chrome_color_mixer.h",
+     "chrome_color_mixers.cc",
+     "chrome_color_mixers.h",
++    "../views/ramosus/ramosus_color_mixer.cc",
++    "../views/ramosus/ramosus_color_mixer.h",
+     "chrome_color_provider_utils.cc",
+     "chrome_color_provider_utils.h",
+     "material_chrome_color_mixer.cc",
+--- a/chrome/browser/ui/color/chrome_color_mixers.cc
++++ b/chrome/browser/ui/color/chrome_color_mixers.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/ui/color/omnibox_color_mixer.h"
+ #include "chrome/browser/ui/color/product_specifications_color_mixer.h"
+ #include "chrome/browser/ui/color/tab_strip_color_mixer.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_color_mixer.h"
+ #include "ui/color/color_provider_utils.h"
+ 
+ namespace {
+@@ -87,6 +88,7 @@
+ 
+   // Must be the last one in order to override other mixer colors.
+   AddNativeChromeColorMixer(provider, key);
++  mori::AddMoriColorMixer(provider, key);
+ 
+   if (key.custom_theme) {
+     key.custom_theme->AddColorMixers(provider, key);
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -767,6 +767,8 @@
+     "//chrome/browser:browser_public_dependencies",
+   ]
+   deps = [
++    # Mori: its browser UI (linux/ramosus), linked into the browser here.
++    "//chrome/browser/ui/views/ramosus",
+     ":app_menu_button",
+     ":browser_frame_view",
+     ":browser_native_widget",

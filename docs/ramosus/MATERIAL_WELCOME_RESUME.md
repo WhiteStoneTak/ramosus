@@ -86,12 +86,12 @@ or add blind retries to make the suite green.
 
 1. Instrument `Stage::Present`, `Stage::Finish`, `Stage` destruction, the
    synchronous widget-close callback, widget hide/close, and browser
-   presentation in `linux/mori/mori_onboarding.cc`. Include the outcome, current
+   presentation in `linux/ramosus/ramosus_onboarding.cc`. Include the outcome, current
    ownership/finishing state, widget visibility/closed state, and a sequence
    number so repeated `BrowserView::Show()` / `ShowInactive()` calls can be
    correlated with the AX/CGWindow failure.
 2. Review the pre-show gate in
-   `mac/patches/after-mori/0004-ramosus-welcome-before-browser.patch` alongside
+   `mac/patches/after-linux/0004-ramosus-welcome-before-browser.patch` alongside
    those events. In particular, establish whether an unintended close/finish
    path ran; current evidence alone does not prove one.
 3. Rebuild and rerun the focused Arc scenario repeatedly. Preserve each failure

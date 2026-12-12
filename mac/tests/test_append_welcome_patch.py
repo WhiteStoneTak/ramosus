@@ -8,9 +8,9 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "mac/tools/append-welcome-patch.py"
-PATCH = REPO / "mac/patches/after-mori/0004-ramosus-welcome-before-browser.patch"
+PATCH = REPO / "mac/patches/after-linux/0004-ramosus-welcome-before-browser.patch"
 FILES = (sorted((REPO / "linux/patches").glob("*.patch")) +
-         sorted((REPO / "mac/patches/after-mori").glob("*.patch")) +
+         sorted((REPO / "mac/patches/after-linux").glob("*.patch")) +
          [REPO / "mac/tools/rebrand.py"])
 
 

@@ -20,7 +20,7 @@ If a file is missing, locate it or create a faithful replacement; record the sit
 - Working directory is intended as `/Volumes/Development/Projects/ramosus` on external SSD. Confirm with `pwd`/`git`.
 - Owner created local branch `build/macos-157`; it may not be pushed yet. Do not overwrite other branches or worktrees.
 - Outer repository requires Chromium **157.0.8103.38**, ungoogled **157.0.8103.38-1** as **development baseline**. Local macOS wrapper is **156.0.8078.79-1.1** with detached tag checkout. Version mismatch must be resolved properly before `mac/fetch.sh`.
-- Current desktop UI uses **Chromium Views in `linux/mori/`**, *not* SwiftUI. The iOS SwiftUI app is separate. Don't replace the engine/UI stack without strong evidence and a written decision.
+- Current desktop UI uses **Chromium Views in `linux/ramosus/`**, *not* SwiftUI. The iOS SwiftUI app is separate. Don't replace the engine/UI stack without strong evidence and a written decision.
 - Initial target is macOS Apple Silicon. Windows/iOS, paid AI, cloud sync and perfect extension compatibility are not v1 launch gates.
 - The user does **not** want a phase-by-phase conversation. Work independently and keep a persistent progress log.
 

@@ -20,9 +20,9 @@ def main():
     if os.environ.get("RAMOSUS_LOCKED_ROOT") != str(args.root):
         raise SystemExit("Run through mac/tools/with-build-lock.py for this checkout.")
     repo = Path(__file__).resolve().parents[2]
-    patch = repo / "mac/patches/after-mori/0004-ramosus-welcome-before-browser.patch"
+    patch = repo / "mac/patches/after-linux/0004-ramosus-welcome-before-browser.patch"
     files = (sorted((repo / "linux/patches").glob("*.patch")) +
-             sorted((repo / "mac/patches/after-mori").glob("*.patch")) +
+             sorted((repo / "mac/patches/after-linux").glob("*.patch")) +
              [repo / "mac/tools/rebrand.py"])
     digest = lambda paths: hashlib.sha256(b"".join(p.read_bytes() for p in paths)).hexdigest()
     marker = args.root / "build/mori-patches.sha256"

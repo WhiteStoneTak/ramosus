@@ -2,7 +2,7 @@
 
 Mori is a Chromium-based desktop browser with a compact sidebar, persistent
 favorites and folders, a command bar and themes.
-The desktop interface is built with Chromium's Views toolkit in `linux/mori/`.
+The desktop interface is built with Chromium's Views toolkit in `linux/ramosus/`.
 Windows, Linux, and macOS share that source and the patches in `linux/patches/`.
 
 The source targets **Chromium 157.0.8103.38** with the matching
@@ -28,7 +28,7 @@ SHA-256 checksums and build metadata; these preview installers are unsigned.
 
 | Implementation | Source | Status |
 | --- | --- | --- |
-| Desktop, Chromium Views | `linux/mori`, `linux/patches` | Main desktop implementation. Chromium 157 build and headless tests verified on Linux. |
+| Desktop, Chromium Views | `linux/ramosus`, `linux/patches` | Main desktop implementation. Chromium 157 build and headless tests verified on Linux. |
 | Windows build and installers | `windows` | Native per-user installer and visible setup wizard, with Mori branding and version checks. |
 | Linux and macOS Views builds | `linux/*.sh`, `mac/*.sh` | Host build scripts retained; use a matching upstream Chromium/ungoogled checkout. The Chromium 157 port is verified on Linux; macOS still needs validation. |
 | iOS app | `ios` | Independent SwiftUI/WKWebView application and Xcode project. |

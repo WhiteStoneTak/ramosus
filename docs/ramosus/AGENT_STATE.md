@@ -85,7 +85,7 @@
   (`RELEASE_READINESS.md`): public release BLOCKED.
 - Tests: `mac/tests/e2e/run.py` — 28 tests (core 5, spaces 4, folders 3, persistence 2, privacy 4, import 2, peek 2, accessibility 2);
   last full run 19/20 (one timing flake in `test_keyboard_switching`, passed on 7/8 reruns), later additions pass individually.
-  Unit: `out/Tests/mori_spaces_tests`, `mori_import_tests` pass.
+  Unit: `out/Tests/ramosus_spaces_tests`, `ramosus_import_tests` pass.
 - In progress: **fresh-tree full build on .78** in `/Volumes/Development/ramosus-verify/root78` (log `build78.log` there) via
   `RAMOSUS_VENDOR_ROOT=... mac/fetch.sh && mac/build.sh`. Fetch + all patches applied cleanly; compile was running.
 - Exact next steps: (1) when root78 finishes, run `RAMOSUS_APP=<root78>/build/src/out/Default/Ramosus.app mac/tests/e2e/run.py`
@@ -115,7 +115,7 @@
 - root78 (engine **157.0.8103.78**, fresh tree from scripts) linked with 0 failures; incremental rebuild applied `com.wovol.ramosus`
   (the first link still had the old id because BRANDING changed mid-build — fresh trees from `mac/fetch.sh && mac/build.sh` get it from the start).
 - Package copy `/Volumes/Development/ramosus-verify/pkg78/Ramosus.app` (ad-hoc + Hardened Runtime via `mac/release/sign.sh`, ad-hoc test mode adds
-  disable-library-validation): `verify.sh` → 0 FAIL (all bundles `com.wovol.ramosus*`, runtime on). Unit tests on .78: `mori_spaces_tests`, `mori_import_tests` pass.
+  disable-library-validation): `verify.sh` → 0 FAIL (all bundles `com.wovol.ramosus*`, runtime on). Unit tests on .78: `ramosus_spaces_tests`, `ramosus_import_tests` pass.
 - **E2E on .78 NOT run to completion — environmental blocker:** the Mac console is locked (`ioreg`: `IOConsoleLocked = Yes`), so System Events sees 0
   windows for *any* app (the old `dist/Ramosus.app` too) and all 24 GUI tests time out at "no window" (1/24 passes). This is not an app result.
   Resume point (after the owner unlocks the Mac and keeps it awake):
@@ -155,7 +155,7 @@
 ## Checkpoint 9 — 2026-11-18 (welcome remade: the welcome light)
 
 - Branch `feat/material-welcome`, committed locally on 2026-11-18 together with the previously uncommitted material-welcome work (not pushed). Verification tree `root78` (Chromium 157.0.8103.78), `mac/build.sh` exit 0 after every change.
-- New: `linux/mori/mori_welcome_shader.h` (SkSL), `mori_welcome_light.{h,cc}` (LightView, Tweened, films), `mori_welcome_mac.mm` (New York serif); `mori_onboarding.cc` rewritten (intro, five steps, appearance + theme ripples, Bring thread, card-to-window hand-over, compact window after intro, idle rest); `BUILD.gn` sources; `mac/tests/test_welcome_light_contract.py` (7 tests); `mac/tests/e2e/test_onboarding.py` updated to the new flow (not run).
+- New: `linux/ramosus/ramosus_welcome_shader.h` (SkSL), `ramosus_welcome_light.{h,cc}` (LightView, Tweened, films), `ramosus_welcome_mac.mm` (New York serif); `ramosus_onboarding.cc` rewritten (intro, five steps, appearance + theme ripples, Bring thread, card-to-window hand-over, compact window after intro, idle rest); `BUILD.gn` sources; `mac/tests/test_welcome_light_contract.py` (7 tests); `mac/tests/e2e/test_onboarding.py` updated to the new flow (not run).
 - Results: source contracts 18/18 OK. Scripted AX journeys on isolated profiles (finish with Start fresh; Skip Intro → Skip; reduced-motion → Skip) PASS with correct `Ramosus Welcome.json` (v2). Frames in `docs/ramosus/evidence/welcome-light/`; local showcase video `dist/welcome-showcase/ramosus-welcome.mp4` (ignored by Git).
 - Native E2E suite still paused at the owner's request; next step when resumed: `python3 mac/tests/e2e/run.py -k onboarding` against a fresh `mac/build.sh`.
 - Not established: VoiceOver, keyboard-only walkthrough, small/multiple displays, lower-end GPU performance, Linux/Windows.
@@ -163,19 +163,19 @@
 ## Checkpoint 10 — 2026-11-18 (browser chrome remade: the film)
 
 - Branch `feat/material-welcome`, **uncommitted** (the owner did not ask for a commit). Verification tree `root78`, `mac/build.sh` exit 0 after the last change (build 4 of this pass).
-- New: `linux/mori/mori_film.{h,cc}` (silk ground, sheets, cross-fade, spectral rim); `mac/patches/after-mori/0005-ramosus-film-sidebar.patch` (resize area hook, drag never collapses, 240px default / 182–412px, favorites well); `mac/tools/append-after-mori-patches.py` (append-only, records a patch already in the tree after a reverse dry run); `mac/tests/test_film_chrome_contract.py` (15 tests); `docs/ramosus/FILM_CHROME.md`; evidence `docs/ramosus/evidence/film-chrome/`.
-- Changed: glass materials, palette (13px UI text, Lucide stroke 1.75, `lucide-static` 1.75.0 table), sidebar rows/footer (Space header, Clear, New Tab, New… menu, gliding Space lens), Copy link, toast, command bar, new tab page, folder accent. Removed: the assistant and Codex client (sources deleted; `mori_assistant.h` stub for patch 0004; ⇧⌘K inert). Lucide ISC/Feather MIT notices added to `THIRD_PARTY_NOTICES.md`.
+- New: `linux/ramosus/ramosus_film.{h,cc}` (silk ground, sheets, cross-fade, spectral rim); `mac/patches/after-linux/0005-ramosus-film-sidebar.patch` (resize area hook, drag never collapses, 240px default / 182–412px, favorites well); `mac/tools/append-after-linux-patches.py` (append-only, records a patch already in the tree after a reverse dry run); `mac/tests/test_film_chrome_contract.py` (15 tests); `docs/ramosus/FILM_CHROME.md`; evidence `docs/ramosus/evidence/film-chrome/`.
+- Changed: glass materials, palette (13px UI text, Lucide stroke 1.75, `lucide-static` 1.75.0 table), sidebar rows/footer (Space header, Clear, New Tab, New… menu, gliding Space lens), Copy link, toast, command bar, new tab page, folder accent. Removed: the assistant and Codex client (sources deleted; `ramosus_assistant.h` stub for patch 0004; ⇧⌘K inert). Lucide ISC/Feather MIT notices added to `THIRD_PARTY_NOTICES.md`.
 - Results: source contracts 33/33 OK; AX-driven runs on isolated profiles PASS (see FILM_CHROME.md table); reduced-motion run PASS; demo `dist/film-chrome/ramosus-film-chrome.mp4` (ignored).
 - Not established: real mouse drag of the edge (synthetic presses ignored by the inactive window), VoiceOver, keyboard-only, multi-display, Linux/Windows. Native E2E still paused.
-- Next: if the owner approves, commit; any further Chromium-side change goes in a new after-mori patch (0006+), never by editing 0005.
+- Next: if the owner approves, commit; any further Chromium-side change goes in a new after-linux patch (0006+), never by editing 0005.
 
 ## Checkpoint 11 — 2026-11-18 (beyond Arc: Spaces, Library, drag and drop, Settings)
 
-- Branch `feat/material-welcome`, **uncommitted** (no commit requested). Verification tree `root78`; `mac/build.sh` exit 0 after the last change (build 9 of this pass); after-mori patch **0006** (`0006-ramosus-sidebar-tab-drop.patch`, drag controller hooks only) recorded with `mac/tools/append-after-mori-patches.py` (previous manifest kept as `mori-patches.before-0006-ramosus-sidebar-tab-drop.sha256`).
-- New: `linux/mori/mori_tab_drop.{h,cc}` (lights, ghost, frosted split halves, no tear-off inside the window), `linux/mori/mori_space_editor.cc` (Edit Space), `mac/tests/test_beyond_arc_contract.py` (16), `docs/ramosus/BEYOND_ARC.md` (brainstorm, design, verification), evidence `docs/ramosus/evidence/beyond-arc/` (15 JPGs). `mori_spaces_test.cc` covers icons and lights.
+- Branch `feat/material-welcome`, **uncommitted** (no commit requested). Verification tree `root78`; `mac/build.sh` exit 0 after the last change (build 9 of this pass); after-linux patch **0006** (`0006-ramosus-sidebar-tab-drop.patch`, drag controller hooks only) recorded with `mac/tools/append-after-linux-patches.py` (previous manifest kept as `mori-patches.before-0006-ramosus-sidebar-tab-drop.sha256`).
+- New: `linux/ramosus/ramosus_tab_drop.{h,cc}` (lights, ghost, frosted split halves, no tear-off inside the window), `linux/ramosus/ramosus_space_editor.cc` (Edit Space), `mac/tests/test_beyond_arc_contract.py` (16), `docs/ramosus/BEYOND_ARC.md` (brainstorm, design, verification), evidence `docs/ramosus/evidence/beyond-arc/` (15 JPGs). `ramosus_spaces_test.cc` covers icons and lights.
 - Changed: Spaces carry a Lucide icon and a light (footer without frames, gliding bead); Library inside the sidebar (Spaces, Downloads, History, Bookmarks, Archive); Clear closes with history entries, toast Undo restores and drops the unused blank tab; Settings tab row sized to names; drop resolution shared (`ResolveSidebarDrop`), Space-name drop.
 - Root cause found for "can't reorder / can't split": Chromium's vertical strip claims drags only inside its bounds, so straying past the sidebar tore the tab into a new window; the split target only existed for torn-off windows.
-- Results: contracts 49/49; `out/Tests/mori_spaces_tests` PASS; UI runs PASS per BEYOND_ARC.md. Test harness: `--enable-ui-devtools=9555 --enable-features=ui-debug-tools-enable-synthetic-events`, events into BrowserRootView (a stale test instance holding 9555 silently swallowed drags once; the scratch harness now refuses a busy port and always kills its instance).
+- Results: contracts 49/49; `out/Tests/ramosus_spaces_tests` PASS; UI runs PASS per BEYOND_ARC.md. Test harness: `--enable-ui-devtools=9555 --enable-features=ui-debug-tools-enable-synthetic-events`, events into BrowserRootView (a stale test instance holding 9555 silently swallowed drags once; the scratch harness now refuses a busy port and always kills its instance).
 - Not established: real mouse, tear-off by dragging out of the window, Copy as… end to end (would write the owner's clipboard), VoiceOver, light appearance of the drag lights.
 - Next: owner review; if approved, commit. Further Chromium-side changes go in 0007+.
 
@@ -186,22 +186,22 @@
 - Chromium APIs the design relies on were checked in the root78 tree (157.0.8103.78); file:line list in the spec's appendix B. Open items are listed in its §20.2 (13 unverified points, e.g. which side `NEW_SPLIT_VIEW` opens on, `VACUUM INTO`, `DeletionInfo` accessors).
 - Findings recorded there that matter beyond the spec: the Library Archive is capped at 25 entries (`TabRestoreServiceHelper::kMaxEntries`); Space switches drop back/forward history (one navigation entry per saved tab); Clear and the 24 h auto-archive close every tab that is neither a favorite nor in a folder.
 - Acceptance: new section "P2 — Next-gen" (C01–C15, all NOT RUN) in `ACCEPTANCE_MATRIX.md`.
-- Next: owner review of the spec (decisions D-01…D-18, especially D-06 local learning on by default and D-17 one window per Space). Implementation starts at S0 (record the Beyond Arc work once approved, take the performance baseline), then S1 `mori_workspace_core.h` + `mori_workspace_tests`. New Chromium-side changes go in after-mori 0007+ (append-only).
+- Next: owner review of the spec (decisions D-01…D-18, especially D-06 local learning on by default and D-17 one window per Space). Implementation starts at S0 (record the Beyond Arc work once approved, take the performance baseline), then S1 `ramosus_workspace_core.h` + `ramosus_workspace_tests`. New Chromium-side changes go in after-linux 0007+ (append-only).
 
 ## Checkpoint 13 — 2026-12-11 (next-gen: design fixed, Phase 1 under way)
 
 - Owner instruction (2026-12-11): "この方向性で、まず設計方針を固めて documenting し、その後自律して完成まで". Taken as approval of NEXT_GEN_SPEC 0.1. Spec is now **v1.0**, §0.3 records the fixed policy, the decisions, the definition of done for this run (**Phase 1–2 = S0–S14, C01–C10**; Phase 5b/LLM needs owner approval) and the model routing (Opus = design / Chromium boundary / unclear bugs; Sonnet subagents = clearly specified implementation, then verified here).
 - Commits (local, not pushed): `5f12a9f` film chrome + beyond-Arc + tab drop (S0, the previously uncommitted work); `9471075` spec v1.0.
-- S1 done: `linux/mori/mori_workspace_core.h` (header-only Ops/Apply/inverse/Validate, AssignContainer, MTF policy, checkpoints body/diff/retention, migration) + `tests/mori_workspace_test.cc` → `out/Tests/mori_workspace_tests` PASS.
-- S2 (in progress): `mori_workspace_store.{h,cc}` (schema v1, no UPSERT in Chromium's SQLite → INSERT OR REPLACE, corrupt file kept as `.corrupt-<t>`, VACUUM INTO backup works) + `tests/mori_workspace_store_test.cc` → `out/Tests/mori_workspace_store_tests` PASS. `mori_workspace.{h,cc}` = `WorkspaceService` (flags `kRamosusWorkspace`, `kRamosusMoveToFront`, both default OFF), Undo stacks, 200 ms batched writes, navigation blobs (Pickle, no page state, no POST), checkpoints, history-deletion follow-up.
-- S3: `mori_workspace_hooks.h` + after-mori **0007** (session hooks: tab `ramosus_page`, window `ramosus_space`/`ramosus_activities`, generic maps so no future patch) and **0008** (sql DatabaseTag `RamosusWorkspace`), both recorded in root78 with `append-after-mori-patches.py`. `mori_page_binding.{h,cc}`: PageTag, per-window `WindowTracker` (binds tabs → pages, archives closed tabs in one op per task, Later, reconcile container/url/title, dwell 1 s → Move-to-Front), `ScopedKeepPagesOnClose` used by Space switches, `OpenSavedPage`, `PagesIn`, `RemoveSavedPage`. Saved tabs in `Ramosus Spaces.json` now carry `page`.
-- S6: `mori_recent_order.{h,cc}` + setting "Sort Today by" (`Ramosus Settings.json` key `sort_today`).
-- Running: full `mac/build.sh` on root78 (log in session scratchpad `build1.log`); Sonnet subagent on Library Later/Archive sections + "Save for Later" command/menu (mori_library.cc, mori_commands.cc, mori_menu.cc).
+- S1 done: `linux/ramosus/ramosus_workspace_core.h` (header-only Ops/Apply/inverse/Validate, AssignContainer, MTF policy, checkpoints body/diff/retention, migration) + `tests/ramosus_workspace_test.cc` → `out/Tests/ramosus_workspace_tests` PASS.
+- S2 (in progress): `ramosus_workspace_store.{h,cc}` (schema v1, no UPSERT in Chromium's SQLite → INSERT OR REPLACE, corrupt file kept as `.corrupt-<t>`, VACUUM INTO backup works) + `tests/ramosus_workspace_store_test.cc` → `out/Tests/ramosus_workspace_store_tests` PASS. `ramosus_workspace.{h,cc}` = `WorkspaceService` (flags `kRamosusWorkspace`, `kRamosusMoveToFront`, both default OFF), Undo stacks, 200 ms batched writes, navigation blobs (Pickle, no page state, no POST), checkpoints, history-deletion follow-up.
+- S3: `ramosus_workspace_hooks.h` + after-linux **0007** (session hooks: tab `ramosus_page`, window `ramosus_space`/`ramosus_activities`, generic maps so no future patch) and **0008** (sql DatabaseTag `RamosusWorkspace`), both recorded in root78 with `append-after-linux-patches.py`. `ramosus_page_binding.{h,cc}`: PageTag, per-window `WindowTracker` (binds tabs → pages, archives closed tabs in one op per task, Later, reconcile container/url/title, dwell 1 s → Move-to-Front), `ScopedKeepPagesOnClose` used by Space switches, `OpenSavedPage`, `PagesIn`, `RemoveSavedPage`. Saved tabs in `Ramosus Spaces.json` now carry `page`.
+- S6: `ramosus_recent_order.{h,cc}` + setting "Sort Today by" (`Ramosus Settings.json` key `sort_today`).
+- Running: full `mac/build.sh` on root78 (log in session scratchpad `build1.log`); Sonnet subagent on Library Later/Archive sections + "Save for Later" command/menu (ramosus_library.cc, ramosus_commands.cc, ramosus_menu.cc).
 - Next: fix build errors → run app with `--enable-features=RamosusWorkspace,RamosusMoveToFront` on an isolated profile, AX-check Clear→Archive→restore, Later, MTF; then patch 0009 (⌘⇧S), sidebar "Later · N" row, then S8 Activities.
 
 ## Checkpoint 14 — 2026-12-11 (Phase 1 working in the real app)
 
-- Built on root78 (`mac/build.sh` exit 0, after-mori 0007/0008 recorded). New: `mori_activities.{h,cc}` (open list per window in `ramosus_activities`, header / Resume shelf / Later row views, New, Move to, Pause, Resume with split, Done, Rename, Delete), commands `kCommandSaveForLater … kCommandOpenLater` (app menu + footer New… “New Activity…”), Kept tabs rest on ⌘W, Clear/auto-archive/IndexForNewTab limited to Today, normaliser orders Folders → Activities (Kept, Loose) → Today. Library Later/Archive sections + command bar + tab menu (Sonnet subagent, reviewed and built here).
+- Built on root78 (`mac/build.sh` exit 0, after-linux 0007/0008 recorded). New: `ramosus_activities.{h,cc}` (open list per window in `ramosus_activities`, header / Resume shelf / Later row views, New, Move to, Pause, Resume with split, Done, Rename, Delete), commands `kCommandSaveForLater … kCommandOpenLater` (app menu + footer New… “New Activity…”), Kept tabs rest on ⌘W, Clear/auto-archive/IndexForNewTab limited to Today, normaliser orders Folders → Activities (Kept, Loose) → Today. Library Later/Archive sections + command bar + tab menu (Sonnet subagent, reviewed and built here).
 - Real-app check `mac/tests/workspace/check_phase1.py <out dir>` (isolated profile; AX on PID + DevTools; reads the DB): Later, New Activity, opener → Loose, Pause, Resume, Clear, relaunch all correct (run15). Evidence `docs/ramosus/evidence/next-gen/p1-*.jpg`.
 - Bugs found and fixed by those runs: discard swaps WebContents (page tag carried over on kReplaced); Pause overwrote was_live; Resume row deleted inside its own click (shelf rebuild now posted); dangling raw_ptr in a posted cleanup (address-only key); Clear's blank tab inherited the Activity through the opener (NTP excluded).
 - Environment: this Mac's proxy auto-detection stalls page loads >20 s; test runs pass `--no-proxy-server`. Debug switch `--ramosus-workspace-log` logs every model change (ids/places only).
@@ -209,7 +209,7 @@
 
 ## Checkpoint 15 — 2026-12-11 (Phase 2: Scenes, Gecko Docking, Rewind logic + UI)
 
-- New: after-mori **0010** (Ctrl+Cmd+←/→/↓ dock, ↑ float); `mori_peek` Dock Left/Right/Bottom (buttons, grip drag with 22% edge zones, Esc cancels), `FloatTabIntoPeek` (DetachWebContentsAtForInsertion → Peek::Adopt, no reload); Scene recording on `OnSplitTabChanged` + same-container join (`RecordActivityScenes`); tab menu: Float into Peek, Keep in Activity / Let Loose, Move to Activity; `mori_rewind.{h,cc}` (list, preview diff, Open as New Activity, Restore Here with before_restore checkpoint, bring back gone pages, Keep) + Library Rewind section (Sonnet, compiled; not yet driven).
+- New: after-linux **0010** (Ctrl+Cmd+←/→/↓ dock, ↑ float); `ramosus_peek` Dock Left/Right/Bottom (buttons, grip drag with 22% edge zones, Esc cancels), `FloatTabIntoPeek` (DetachWebContentsAtForInsertion → Peek::Adopt, no reload); Scene recording on `OnSplitTabChanged` + same-container join (`RecordActivityScenes`); tab menu: Float into Peek, Keep in Activity / Let Loose, Move to Activity; `ramosus_rewind.{h,cc}` (list, preview diff, Open as New Activity, Restore Here with before_restore checkpoint, bring back gone pages, Keep) + Library Rewind section (Sonnet, compiled; not yet driven).
 - Verified in the real app: `check_phase2_docking.py` run p2a — no-reload docking/floating, scene record, split restored by Resume.
 - Next: drive Rewind via AX (Library → Rewind); S14 Focus + Peripheral Signals; contract test; MTF check; performance baseline; then decide default-on for flags whose rows pass.
 
@@ -232,11 +232,11 @@
 
 - Owner: features should hook in and fire on their own, not wait for a menu button. Approved the design ("この案で書いて").
 - `NEXT_GEN_SPEC.md` 1.1: D-02 and D-07 revised (automatic is allowed when the trigger is the user's own action or elapsed time, deterministic, undone in one step, visible, and never moves the tab being viewed; guesses stay suggestions; delete/purge never automatic). New §6.8 Auto Rules AU-01…AU-09, flag `RamosusAutoRules`, steps S14a–S14c, row C16; done-definition now includes S14a–c / C16.
-- Next: implement S14a (AU-02 name, AU-05 Later, AU-03 pause, AU-04 resume, AU-09 resting) — pure decisions in `mori_workspace_core.h` with unit tests first, then `mori_auto_rules.{h,cc}`. Real-app checks still need the test window on the current macOS Space (Checkpoint 17).
+- Next: implement S14a (AU-02 name, AU-05 Later, AU-03 pause, AU-04 resume, AU-09 resting) — pure decisions in `ramosus_workspace_core.h` with unit tests first, then `ramosus_auto_rules.{h,cc}`. Real-app checks still need the test window on the current macOS Space (Checkpoint 17).
 
 ## Checkpoint 19 — 2026-12-12 (automatic rules, stage 1)
 
-- Built S14a behind `RamosusAutoRules` (off by default): `mori_auto_rules_core.h` (pure decisions + `tests/mori_auto_rules_test.cc`), `mori_auto_rules.{h,cc}` (per-window idle check, per-tab `PageWatcher`), AU-05 in `ArchiveIdleTabs`, `UnseenTag` in page binding, `ResumeActivity(keep_selection)` / `PauseActivity(show_toast)`, settings key `auto_rules` and Settings rows (Automatic / Off).
+- Built S14a behind `RamosusAutoRules` (off by default): `ramosus_auto_rules_core.h` (pure decisions + `tests/ramosus_auto_rules_test.cc`), `ramosus_auto_rules.{h,cc}` (per-window idle check, per-tab `PageWatcher`), AU-05 in `ArchiveIdleTabs`, `UnseenTag` in page binding, `ResumeActivity(keep_selection)` / `PauseActivity(show_toast)`, settings key `auto_rules` and Settings rows (Automatic / Off).
 - Verified: unit tests, contract tests, `mac/build.sh`, real app AU-02 + AU-04 (C16 PARTIAL). AX could see the test window this time.
 - Owner is researching APIs listed in `docs/ramosus/AUTO_RULES_RESEARCH.md` (Q1 window close vs quit, Q2 transition/URL normalisation, Q3 never-shown across restart, Q4 sleep time, Q5 drag in progress, Q6 search engine). Each has a conservative fallback already in code; swap in the answers when they arrive.
 - Next: S14b (AU-01 group, AU-06 Keep, AU-07 Focus, "Why is this here?", schema v2 columns). Then C05/C06/C10 checks via `check_phase2_more.py` while AX works.
@@ -262,7 +262,7 @@
 ## Checkpoint 23 — 2026-12-12 (download signal, one Space per window)
 
 - Owner: go on without waiting for the real-app checks (those run in the background once the Mac is idle 15 min; `run_when_idle.sh` in the session scratchpad).
-- Built: Peripheral Signals download dot (C10); per-window Space D-17 behind new flag `RamosusWorkspaceSpaces` (ChooseWindowSpace/FirstUnshown/NeighbourOf in `mori_spaces_core.h` with tests; Show refuses a Space shown elsewhere and offers Move Here; MoveSpaceHere moves live tabs without reload; EnsureWindowSpace in BindAll; SaveWindowSpaceOnClose on WillCloseAllTabs; ListSpaces/ShownSpaceLight per window).
+- Built: Peripheral Signals download dot (C10); per-window Space D-17 behind new flag `RamosusWorkspaceSpaces` (ChooseWindowSpace/FirstUnshown/NeighbourOf in `ramosus_spaces_core.h` with tests; Show refuses a Space shown elsewhere and offers Move Here; MoveSpaceHere moves live tabs without reload; EnsureWindowSpace in BindAll; SaveWindowSpaceOnClose on WillCloseAllTabs; ListSpaces/ShownSpaceLight per window).
 - Verified: unit tests (spaces, auto rules, workspace, store), Python tests (83), `mac/build.sh`. Not run in the real app.
 - Next: Phase 3 S15 Path (§9.1) — revise §9.1 numbering/requirements first, then core + tests.
 
@@ -274,33 +274,33 @@
 
 ## Checkpoint 25 — 2026-12-12 (Phase 3 S16: Evidence)
 
-- Built Evidence (§9.2, NG-EVD-01–06): `mori_evidence_core.h` (CleanQuote, TextFragmentFor, EvidenceLink, EvidenceMarkdown) + `mori_evidence_tests`; `evidence` table, WriteBatch.evidence, `WorkspaceStore::LoadEvidence` + store test; service EvidenceOf/PutEvidence/RemoveEvidence; page menu "Keep as Evidence in ‘X’" (after Copy); header "Evidence · N" submenu (open passage, Copy All as Markdown).
+- Built Evidence (§9.2, NG-EVD-01–06): `ramosus_evidence_core.h` (CleanQuote, TextFragmentFor, EvidenceLink, EvidenceMarkdown) + `ramosus_evidence_tests`; `evidence` table, WriteBatch.evidence, `WorkspaceStore::LoadEvidence` + store test; service EvidenceOf/PutEvidence/RemoveEvidence; page menu "Keep as Evidence in ‘X’" (after Copy); header "Evidence · N" submenu (open passage, Copy All as Markdown).
 - Verified: unit tests (evidence, workspace, store, auto rules, spaces), Python tests (90), `mac/build.sh`. Not run in the real app.
 - Remaining in S16: Conditions/Note editing, comparison table, ⌘⌥E, Trail (experimental). Then Phase 4 (S17 Sync) needs a local sync server for its checks.
 
 ## Checkpoint 26 — 2026-12-12 (S16 finished: Evidence editing, Trail, learning controls)
 
 - Evidence: per-item Open / Conditions… / Note… / Remove (Undo).
-- Trail (§9.3, flag `RamosusTrails` off): `mori_trails_core.h` + `mori_trails_tests`; `trail_edge` table + store test; service ReinforceTrail/TrailsFrom/ForgetTrails, weekly fade, history deletion; `mori_trails.{h,cc}` records on the 1 s dwell; command bar shows up to 3 "from here" rows.
+- Trail (§9.3, flag `RamosusTrails` off): `ramosus_trails_core.h` + `ramosus_trails_tests`; `trail_edge` table + store test; service ReinforceTrail/TrailsFrom/ForgetTrails, weekly fade, history deletion; `ramosus_trails.{h,cc}` records on the 1 s dwell; command bar shows up to 3 "from here" rows.
 - D-06 controls: Settings → Privacy → Learning (On by default), excluded sites, Forget Learned Routes and Suggestions; learning Off also stops suggestion counts and AU-06 day counting.
 - Verified: six unit suites, Python tests (96), `mac/build.sh`. Not run in the real app.
 - Next: Phase 4 (S17 Workspace Sync, §10.1) — needs the local Mori Sync server for checks; or the remaining Phase 3b items.
 
 ## Checkpoint 27 — 2026-12-12 (Phase 4 S17: Workspace Sync)
 
-- Built: `mori_workspace_sync_core.h` (Items projections, Merge with live-tab rules, FillNavigation, SpacesToAdopt/RenameSpace) + `mori_workspace_sync_tests`; `mori_workspace_sync.{h,cc}` (Hub per profile: overlay of waiting changes, batched apply, retry, checkpoint before deleting an open Activity; one SyncSource per ws_* collection); `ApplyRemoteSpaces` in Spaces; `ReloadSyncSources` in the engine; Settings → Sync → Activities toggles (off); flag `RamosusWorkspaceSync`; `kReasonSyncDelete = 9`; Evidence changes notify.
-- Verified: eight unit suites (incl. existing mori_sync_tests), Python tests (102), `mac/build.sh`. Not run with two browsers and a server.
+- Built: `ramosus_workspace_sync_core.h` (Items projections, Merge with live-tab rules, FillNavigation, SpacesToAdopt/RenameSpace) + `ramosus_workspace_sync_tests`; `ramosus_workspace_sync.{h,cc}` (Hub per profile: overlay of waiting changes, batched apply, retry, checkpoint before deleting an open Activity; one SyncSource per ws_* collection); `ApplyRemoteSpaces` in Spaces; `ReloadSyncSources` in the engine; Settings → Sync → Activities toggles (off); flag `RamosusWorkspaceSync`; `kReasonSyncDelete = 9`; Evidence changes notify.
+- Verified: eight unit suites (incl. existing ramosus_sync_tests), Python tests (102), `mac/build.sh`. Not run with two browsers and a server.
 - Next: S18 Share a Scene + Recipe (§10.2–10.3), or the two-browser sync check when real-app runs are allowed (build `sync/server`, two isolated profiles, `--enable-features=RamosusWorkspace,RamosusWorkspaceSync`).
 
 ## Checkpoint 28 — 2026-12-12 (Phase 4 S18: Share a Scene, Recipes)
 
-- Built: `mori_share_core.h` (SanitizeForShare with all §10.2 rules, CleanShareTitle, ToJson/ParseShared, ShareMarkdown/ShareHtml) + `mori_share_tests`; `recipe` table + store test + service API; `mori_share.{h,cc}` (SceneOf, Copy as Markdown, Save File/HTML via SelectFileDialog, Open Scene File with FormatUrlForSecurityDisplay preview, Save as Recipe, From Recipe); menus in the Activity ⋯ and New….
+- Built: `ramosus_share_core.h` (SanitizeForShare with all §10.2 rules, CleanShareTitle, ToJson/ParseShared, ShareMarkdown/ShareHtml) + `ramosus_share_tests`; `recipe` table + store test + service API; `ramosus_share.{h,cc}` (SceneOf, Copy as Markdown, Save File/HTML via SelectFileDialog, Open Scene File with FormatUrlForSecurityDisplay preview, Save as Recipe, From Recipe); menus in the Activity ⋯ and New….
 - Verified: nine unit suites, Python tests (107), `mac/build.sh`. Not run in the real app.
 - Phase 1–4 (S0–S18) now all built behind default-off flags; Phase 5a (S19 Ready/Reflex, Layer 2) is next if continuing; S20 needs owner approval (D-16). Real-app checks for everything since S14b are pending the owner's go-ahead.
 
 ## Checkpoint 29 — 2026-12-12 (Phase 5a S19: Ready and Reflex, no LLM)
 
-- Built: `mori_ready_core.h` (Score, RankByScore/RankByPause, ReplayResumes for H5, CrowdedTodayIdle) + `mori_ready_tests`; `event` table + store test + service RecordEvent/Events/ForgetEvents (90 days); `mori_ready.{h,cc}` (ReflexOn, notes on pause/resume, OrderForShelf); Reflex R4 as suggest-only rule `kTidyToday` in the chip; flag `RamosusReflex`.
+- Built: `ramosus_ready_core.h` (Score, RankByScore/RankByPause, ReplayResumes for H5, CrowdedTodayIdle) + `ramosus_ready_tests`; `event` table + store test + service RecordEvent/Events/ForgetEvents (90 days); `ramosus_ready.{h,cc}` (ReflexOn, notes on pause/resume, OrderForShelf); Reflex R4 as suggest-only rule `kTidyToday` in the chip; flag `RamosusReflex`.
 - Verified: ten unit suites, Python tests (112), `mac/build.sh`. Not run in the real app.
 - S0–S19 built behind default-off flags. S20 (Layer 3–4, LLM) waits for the owner (D-16). Outstanding: real-app checks since S14b (owner using the Mac), the two-browser sync check, Phase 3b/4b items, default-on decisions per C row (D-08).
 
@@ -308,7 +308,7 @@
 
 - Built: Keep in Main carries Evidence; Compare Paths ("Compare With ▸", plain tab, not a Scene); "Keep as Evidence in New Activity"; share parameter warning; "Open Scene from Clipboard" (async clipboard → always offered, same untrusted reader + preview); recipe Export/Rename/Remove; sync-delete toast "Restore" via `OpenRewindPointAsActivity` (`Checkpoint()` now returns id/at/body hash); Trail rows reopen Later pages with history.
 - Verified: ten unit suites, Python tests (118), `mac/build.sh`. Not run in the real app.
-- Still open (need visual/real-app work or a Chromium patch/packaging): Path chips, Evidence comparison table, ⌘⇧E/⌘⌥E (after-mori patch), per-URL share preview dialog, file drop + UTI (packaging), Pinned/folder sync, Peripheral Signal for sync-unbound pages, Trail visualisation.
+- Still open (need visual/real-app work or a Chromium patch/packaging): Path chips, Evidence comparison table, ⌘⇧E/⌘⌥E (after-linux patch), per-URL share preview dialog, file drop + UTI (packaging), Pinned/folder sync, Peripheral Signal for sync-unbound pages, Trail visualisation.
 
 ## Checkpoint 31 — 2026-12-12 (crash found by the idle-time run, fixed)
 
@@ -347,3 +347,8 @@
 - After RESULTS the instance crashed on quit (also in the 15:59 and 16:08 runs): `WindowTracker::SyncSpaces` ← `OnSpacesChanged` ← `SaveWindowSpaceOnClose` (second window closing), SEGV at 0xefefefefefeff027 (freed memory). The first window's tracker waited for DeleteSoon with live subscriptions. Fix: `WindowTracker::Shutdown()` (flush pending closed tabs, stop the dwell timer, drop subscriptions, invalidate weak pointers, stop observing, null the window) before DeleteSoon. Contract test; `mac/build.sh` PASS. Not yet rerun.
 - Sixth owner run (16:30, with 37647d6): 13/13 again; the instance quit cleanly with two windows open (no FATAL/signal in its log, no crash report after 16:18). Phase 3–5a real-app check done.
 - Still without real-app evidence: Workspace Sync, Share a Scene (clipboard; `--clipboard` exists), Ready / Reflex R4, hour/day auto rules (AU-03/05/06/07/09), peripheral signals, split restore on Resume.
+
+## Checkpoint 34 — 2026-12-12 (desktop files renamed from mori to ramosus)
+
+- Owner asked to remove "mori" from file names without breaking dependencies. Scope agreed: desktop + patches, file names and paths only (code identifiers such as `namespace mori`, `IsMoriMenuItem`, prefs keys, traffic annotation ids stay). 210 moves: `linux/mori/` → `linux/ramosus/` (`mori_*` → `ramosus_*`, GN target `ramosus`, tests `ramosus_*_tests`), `linux/patches/NNNN-mori-*` → `NNNN-ramosus-*` (order unchanged), `mac/patches/after-mori/` → `after-linux/`, `append-after-mori-patches.py` → `append-after-linux-patches.py`, `linux/tests/mori_*` → `ramosus_*`. References rewritten in 211 files (includes, GN labels incl. the relative `../views/ramosus/` in patch 0002, header guards, scripts, CI, docs). Kept: `mac/assets/mori-mark.svg` and `windows/assets/mori.ico` (Mori's own logo), `windows/patches/0013-mori-…`, iOS, sync server, `docs/archive/`, runtime names (Linux binary/profile `mori`, `build/mori-patches.sha256`).
+- Verify tree: the 167 Chromium files the patches touch got the same path rewrite (backup tar in the session scratchpad); proof: reversing the renamed patch set on them and reversing the original set on the pre-rename backup give byte-identical results (the same 3 patches fail to reverse in both — 0023/0025/0051, rewritten later by rebrand.py). Marker updated; old symlink unlinked, `chrome/browser/ui/views/ramosus` → `linux/ramosus`. `mac/build.sh` PASS (51 objects under the new path), 12 unit tests PASS, Python (mac 126, windows) PASS, markdown test PASS, `ci/checks.py` PASS. A fresh `mac/fetch.sh` tree would get the new names directly.

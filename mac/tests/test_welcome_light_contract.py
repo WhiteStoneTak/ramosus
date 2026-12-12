@@ -1,5 +1,5 @@
-"""Source-level contracts for the welcome's light (mori_welcome_shader.h and
-mori_welcome_light.cc); no browser or build checkout needed.
+"""Source-level contracts for the welcome's light (ramosus_welcome_shader.h and
+ramosus_welcome_light.cc); no browser or build checkout needed.
 
 Run: python3 -m unittest discover -s mac/tests -p 'test_*.py' -v
 
@@ -15,10 +15,10 @@ import unittest
 
 
 REPO = Path(__file__).resolve().parents[2]
-MORI = REPO / "linux/mori"
-SHADER = MORI / "mori_welcome_shader.h"
-LIGHT = MORI / "mori_welcome_light.cc"
-WELCOME = MORI / "mori_onboarding.cc"
+MORI = REPO / "linux/ramosus"
+SHADER = MORI / "ramosus_welcome_shader.h"
+LIGHT = MORI / "ramosus_welcome_light.cc"
+WELCOME = MORI / "ramosus_onboarding.cc"
 
 # cc::PaintShader::kMaxNumUniformsPerType in Chromium 157.
 MAX_PER_TYPE = 16
@@ -28,7 +28,7 @@ def sksl_source():
     text = SHADER.read_text()
     match = re.search(r'R"SKSL\((.*?)\)SKSL"', text, re.S)
     if not match:
-        raise AssertionError("no SkSL raw string in mori_welcome_shader.h")
+        raise AssertionError("no SkSL raw string in ramosus_welcome_shader.h")
     return match.group(1)
 
 

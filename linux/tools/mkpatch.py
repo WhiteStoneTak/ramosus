@@ -17,18 +17,18 @@ PATCHES = ROOT / "linux" / "patches"
 
 # Which Chromium files each patch covers.
 GROUPS = {
-    "0002-mori-hooks": [
+    "0002-ramosus-hooks": [
         "chrome/browser/ui/browser_command_controller.cc",
         "chrome/browser/ui/accelerator_table.cc",
         "chrome/browser/ui/BUILD.gn",
         "chrome/browser/ui/color/BUILD.gn",
         "chrome/browser/ui/color/chrome_color_mixers.cc",
     ],
-    "0003-mori-profile-and-policy-dirs": [
+    "0003-ramosus-profile-and-policy-dirs": [
         "chrome/common/chrome_paths_linux.cc",
         "components/policy/core/common/policy_paths.cc",
     ],
-    "0004-mori-window-layout": [
+    "0004-ramosus-window-layout": [
         "chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc",
         "chrome/browser/ui/views/toolbar/toolbar_view.cc",
         "chrome/browser/ui/views/frame/browser_frame_view_linux.cc",
@@ -37,7 +37,7 @@ GROUPS = {
         "chrome/browser/ui/layout_constants.cc",
         "chrome/browser/ui/views/chrome_typography.cc",
     ],
-    "0005-mori-default-prefs": [
+    "0005-ramosus-default-prefs": [
         "chrome/browser/ui/tabs/tab_strip_prefs.cc",
         "components/bookmarks/browser/bookmark_utils.cc",
         "components/search_engines/template_url_prepopulate_data.cc",
@@ -46,7 +46,7 @@ GROUPS = {
         "chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.h",
         "chrome/browser/profiles/profile.cc",
     ],
-    "0007-mori-sidebar-rows": [
+    "0007-ramosus-sidebar-rows": [
         "chrome/browser/ui/tabs/vertical_tab_strip_state.h",
         "chrome/browser/ui/views/tabs/common/tab_strip_view.cc",
         "chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc",
@@ -58,11 +58,11 @@ GROUPS = {
         "chrome/browser/ui/views/bookmarks/bookmark_page_action_controller.cc",
         "chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc",
     ],
-    "0008-mori-lucide-icons": [
+    "0008-ramosus-lucide-icons": [
         "ui/gfx/paint_vector_icon.cc",
         "ui/gfx/BUILD.gn",
     ],
-    "0009-mori-menus": [
+    "0009-ramosus-menus": [
         "ui/views/controls/menu/menu_config.cc",
         "chrome/browser/ui/toolbar/app_menu_model.cc",
         "ui/base/accelerators/accelerator.cc",
@@ -70,19 +70,19 @@ GROUPS = {
     "0011-capture-overlay-offset": [
         "chrome/browser/image_editor/screenshot_flow.cc",
     ],
-    "0013-mori-tab-names": [
+    "0013-ramosus-tab-names": [
         "chrome/browser/ui/tab_ui_helper.cc",
         "chrome/browser/ui/browser_tabrestore.cc",
         "chrome/browser/sessions/session_service_base.cc",
         "chrome/browser/ui/views/tabs/common/tab_view.cc",
     ],
-    "0014-mori-boosts": [
+    "0014-ramosus-boosts": [
         "chrome/browser/ui/tab_helpers.cc",
     ],
-    "0015-mori-theme-wash": [
+    "0015-ramosus-theme-wash": [
         "chrome/browser/ui/views/frame/themed_background.cc",
     ],
-    "0016-mori-links-from-other-apps": [
+    "0016-ramosus-links-from-other-apps": [
         "chrome/browser/ui/startup/startup_browser_creator_impl.cc",
     ],
     "0017-import-from-zen": [
@@ -91,24 +91,24 @@ GROUPS = {
     "0012-bubbles-stay-in-window": [
         "ui/views/bubble/bubble_dialog_delegate_view.cc",
     ],
-    "0010-mori-peek": [
+    "0010-ramosus-peek": [
         "third_party/blink/renderer/core/loader/navigation_policy.cc",
         "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc",
     ],
-    "0019-mori-overlay-scrollbars": [
+    "0019-ramosus-overlay-scrollbars": [
         "ui/native_theme/features/native_theme_features.cc",
     ],
-    "0020-mori-browser-view": [
+    "0020-ramosus-browser-view": [
         "chrome/browser/ui/views/frame/browser_view.cc",
     ],
-    "0021-mori-quiet-address-field": [
+    "0021-ramosus-quiet-address-field": [
         "chrome/browser/ui/views/location_bar/cookie_controls/cookie_controls_page_action_controller.cc",
         "chrome/browser/ui/views/omnibox/omnibox_view_views.cc",
     ],
-    "0022-mori-placeholder-favicon": [
+    "0022-ramosus-placeholder-favicon": [
         "chrome/browser/favicon/favicon_utils.cc",
     ],
-    "0023-mori-name-in-strings": [
+    "0023-ramosus-name-in-strings": [
         "chrome/app/access_code_cast_strings.grdp",
         "chrome/app/app_management_strings.grdp",
         "chrome/app/certificate_manager.grdp",
@@ -151,19 +151,19 @@ GROUPS = {
         "components/ssl_errors_strings.grdp",
         "components/components_chromium_strings.grd",
     ],
-    "0024-mori-default-profile-name": [
+    "0024-ramosus-default-profile-name": [
         "chrome/browser/profiles/profile_attributes_storage.cc",
     ],
-    "0025-mori-macos": [
+    "0025-ramosus-macos": [
         "chrome/browser/ui/cocoa/accelerators_cocoa.mm",
         "chrome/browser/global_keyboard_shortcuts_mac.mm",
         "chrome/common/chrome_paths_mac.mm",
         "chrome/app/app-Info.plist",
     ],
-    "0026-mori-windows": [
+    "0026-ramosus-windows": [
         "chrome/install_static/chromium_install_modes.h",
     ],
-    "0027-mori-web-store": [
+    "0027-ramosus-web-store": [
         "extensions/common/extension_urls.cc",
         "extensions/common/api/_api_features.json",
         "chrome/browser/resources/webstore_app/manifest.json",
@@ -171,23 +171,23 @@ GROUPS = {
         "extensions/browser/updater/extension_downloader.cc",
         "extensions/browser/webstore_installer.cc",
     ],
-    "0018-mori-context-menus": [
+    "0018-ramosus-context-menus": [
         "chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.cc",
         "chrome/browser/ui/views/frame/browser_widget.cc",
         "chrome/browser/renderer_context_menu/render_view_context_menu.cc",
         "chrome/browser/ui/views/renderer_context_menu/render_view_context_menu_views.cc",
     ],
-    "0028-mori-folders": [
+    "0028-ramosus-folders": [
         "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc",
         "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h",
     ],
-    "0030-mori-tab-animations": [
+    "0030-ramosus-tab-animations": [
         "chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc",
     ],
-    "0031-mori-favorites-grid": [
+    "0031-ramosus-favorites-grid": [
         "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc",
     ],
-    "0029-mori-smooth-corners": [
+    "0029-ramosus-smooth-corners": [
         "ui/gfx/canvas.cc",
         "ui/views/background.cc",
         "ui/views/painter.cc",

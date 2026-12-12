@@ -7,10 +7,10 @@ for the migration history. The shared patch baseline is Chromium 157.0.8103.38.
 It is built and tested on Linux; Windows and macOS builds of the 157 port are
 pending.
 
-- `mori/`: Mori's C++ (Views) sources. `build.sh` links this folder into the
-  Chromium tree as `chrome/browser/ui/views/mori`.
+- `ramosus/`: Mori's C++ (Views) sources. `build.sh` links this folder into the
+  Chromium tree as `chrome/browser/ui/views/ramosus`.
 - `patches/`: changes to Chromium files, applied by `build.sh`: the hooks that
-  call into `mori/`, and build fixes for ungoogled-chromium.
+  call into `ramosus/`, and build fixes for ungoogled-chromium.
 - `fetch.sh`, `build.sh`: download and build. They expect a clone of
   [ungoogled-chromium-portablelinux](https://github.com/ungoogled-software/ungoogled-chromium-portablelinux)
   (with submodules) in `../ungoogled-chromium-linux` (git-ignored).
@@ -66,9 +66,9 @@ The import parser regressions use the Chromium build's dependencies:
 
 ```sh
 cd ungoogled-chromium-linux/build/src
-out/Default/gn gen out/Default --root-target=//chrome/browser/ui/views/mori/tests
-ninja -C out/Default mori_import_tests
-out/Default/mori_import_tests
+out/Default/gn gen out/Default --root-target=//chrome/browser/ui/views/ramosus/tests
+ninja -C out/Default ramosus_import_tests
+out/Default/ramosus_import_tests
 ```
 
 On macOS, use `ungoogled-chromium-mac/build/src` instead.
@@ -125,12 +125,12 @@ Regression checks (use the macOS Chromium source directory on macOS):
 
 ```sh
 cd ungoogled-chromium-linux/build/src
-out/Default/gn gen out/Default --root-target=//chrome/browser/ui/views/mori/tests
-ninja -C out/Default mori_passkey_tests
-out/Default/mori_passkey_tests
+out/Default/gn gen out/Default --root-target=//chrome/browser/ui/views/ramosus/tests
+ninja -C out/Default ramosus_passkey_tests
+out/Default/ramosus_passkey_tests
 ```
 
-From the repository root, `python3 linux/tests/mori_passkey_prompt_test.py`
+From the repository root, `python3 linux/tests/ramosus_passkey_prompt_test.py`
 tests the actual production prompt probe with fake accounts through
 Playwright CLI. It covers native Enter, exact/default account selection,
 ambiguity, hidden/disabled controls, locked prompts, and unsupported labels.
@@ -147,7 +147,7 @@ on your devices through your own `mori-sync` server on Tailscale. See
 (cd sync/server && go test ./...)          # the server
 linux/tests/e2e/run.py -k sync             # two browsers and a local server
 cd ungoogled-chromium-linux/build/src      # keys, encryption, versions, order
-out/Default/gn gen out/Default --root-target=//chrome/browser/ui/views/mori/tests
-ninja -C out/Default mori_sync_tests
-out/Default/mori_sync_tests
+out/Default/gn gen out/Default --root-target=//chrome/browser/ui/views/ramosus/tests
+ninja -C out/Default ramosus_sync_tests
+out/Default/ramosus_sync_tests
 ```

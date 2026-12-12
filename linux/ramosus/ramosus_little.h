@@ -1,0 +1,103 @@
+// Little Mori (Arc's Little Arc, Mori's Little Mori): links handed over
+// by other apps open in a small window of their own, with a slim header of
+// navigation, a centred domain, and an "Open in Mori" window picker. Opening
+// the page in Mori moves it to the top of the last window's tabs.
+
+#ifndef CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_LITTLE_H_
+#define CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_LITTLE_H_
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "base/callback_list.h"
+#include "base/functional/callback_forward.h"
+
+class BrowserView;
+class BrowserWindowInterface;
+class GURL;
+class Profile;
+class ToolbarView;
+
+namespace gfx {
+class Point;
+}
+
+namespace mori {
+
+// Whether `url`, handed over by another app to `browser`'s profile, opens
+// in Little Mori (the setting is on).
+bool ShouldOpenInLittle(BrowserWindowInterface* browser, const GURL& url);
+
+// A new Little Mori window for `url`.
+void OpenLittle(Profile* profile, const GURL& url);
+
+// The setting (Mori's "Open links from other apps in"): Little Mori, or
+// a tab of the last window.
+bool LinksOpenInLittle(Profile* profile);
+void SetLinksOpenInLittle(Profile* profile, bool little);
+
+// Kept in the same file: hours a tab may sit unseen before Mori archives
+// (closes) it, Arc's auto-archive; 0 turns it off.
+int ArchiveAfterHours(Profile* profile);
+void SetArchiveAfterHours(Profile* profile, int hours);
+
+// Settings -> Tabs -> "Sort Today by" (NEXT_GEN_SPEC 5.2): recently used
+// (Move-to-Front, the default) or newest first.
+bool SortTodayByRecentUse(Profile* profile);
+void SetSortTodayByRecentUse(Profile* profile, bool by_use);
+
+// Settings -> Sync -> "Sync Activities, Later and Scenes" and "Include
+// Evidence" (NEXT_GEN_SPEC 10.1). Both off by default.
+bool SyncsWorkspace(Profile* profile);
+void SetSyncsWorkspace(Profile* profile, bool on);
+bool SyncsEvidence(Profile* profile);
+void SetSyncsEvidence(Profile* profile, bool on);
+
+// Settings -> Privacy -> "Learn from how I use Ramosus (on this Mac only)"
+// (NEXT_GEN_SPEC D-06, 14.4): On by default. The excluded sites are a
+// comma-separated list of hosts.
+bool LearnsFromUse(Profile* profile);
+void SetLearnsFromUse(Profile* profile, bool learns);
+std::string LearningExcludedSites(Profile* profile);
+void SetLearningExcludedSites(Profile* profile, std::string sites);
+
+// Settings -> Tabs -> "Automatic organizing" (NEXT_GEN_SPEC 6.8): a rule's
+// mode name ("off", "suggest", "auto"), nullopt while at its default.
+std::optional<std::string> GetAutoRuleSetting(Profile* profile,
+                                              std::string_view key);
+void SetAutoRuleSetting(Profile* profile,
+                        std::string_view key,
+                        std::string mode);
+
+// Runs `closure` once these settings of `profile` are read.
+void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure);
+// Runs `changed` whenever one of them changes (for Mori Sync).
+base::CallbackListSubscription AddMoriSettingsCallback(
+    Profile* profile,
+    base::RepeatingClosure changed);
+
+// Whether the tabs Mori kept in spaces (tab groups) came out of them.
+bool SpacesUngrouped(Profile* profile);
+void SetSpacesUngrouped(Profile* profile);
+
+// True only for Mori's disposable link windows, including during construction.
+bool IsLittleWindow(BrowserWindowInterface* browser);
+
+// Empty header space drags the window; buttons remain clickable.
+bool IsLittleHeaderCaption(BrowserView* browser_view, const gfx::Point& point);
+
+// Move the live tab into the last active regular window. False for other
+// windows.
+bool OpenLittleInMori(BrowserWindowInterface* browser);
+
+inline constexpr int kLittleHeaderHeight = 44;
+
+// Called as a popup window's toolbar is built: in a Little Mori window, adds
+// its header buttons.
+void MaybeAddLittleHeader(ToolbarView* toolbar, BrowserView* browser_view);
+
+}  // namespace mori
+
+#endif  // CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_LITTLE_H_

@@ -43,8 +43,8 @@ jobs:
       - name: Native Markdown regressions
         if: runner.os == 'Linux'
         run: |
-          c++ -std=c++20 -Wall -Wextra -pedantic linux/tests/mori_markdown_test.cc -o "$RUNNER_TEMP/mori-markdown-test"
-          "$RUNNER_TEMP/mori-markdown-test"
+          c++ -std=c++20 -Wall -Wextra -pedantic linux/tests/ramosus_markdown_test.cc -o "$RUNNER_TEMP/ramosus-markdown-test"
+          "$RUNNER_TEMP/ramosus-markdown-test"
       - name: Workflow lint
         if: runner.os == 'Linux'
         run: |

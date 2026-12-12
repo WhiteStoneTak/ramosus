@@ -36,7 +36,7 @@ applied immediately.
 
 ## Architecture
 
-- **One SkSL runtime shader** (`linux/mori/mori_welcome_shader.h`) draws the
+- **One SkSL runtime shader** (`linux/ramosus/ramosus_welcome_shader.h`) draws the
   entire stage: silk (procedural "matcap" lighting of an analytic height field;
   colour rings of a thin film around each highlight), day ground, glass
   ribbons, spark, seam, card (rounded-rect SDF with a dispersed glass rim,
@@ -44,12 +44,12 @@ applied immediately.
   thread. It is rasterised by the GPU process exactly like Glic's animated
   border (`cc::PaintShader::MakeSkSLCommand`, cached effect). The source is
   part of the binary; its only input is 27 numeric uniforms.
-- **`LightView`** (`mori_welcome_light.{h,cc}`) paints it, falls back to a
+- **`LightView`** (`ramosus_welcome_light.{h,cc}`) paints it, falls back to a
   still approximation when the UI is not GPU-rasterised (and follows GPU
   changes), and supplies `Tweened` values, film palettes and the display
   serif (New York via `NSFontDescriptorSystemDesignSerif` on macOS,
-  `mori_welcome_mac.mm`; Georgia elsewhere).
-- **`StageView`** (`mori_onboarding.cc`) is the frame clock
+  `ramosus_welcome_mac.mm`; Georgia elsewhere).
+- **`StageView`** (`ramosus_onboarding.cc`) is the frame clock
   (`ui::CompositorAnimationObserver`, active-duration check disabled because
   the stage is long-lived): the intro is a pure function of its own time, so
   "Skip Intro" (button or Return) fast-forwards the same light 7×, and Esc
@@ -64,7 +64,7 @@ applied immediately.
   disappearances (unverified until the suite is resumed). While another app is
   active the stage drops to normal window level (deactivations in the first
   1.5 s of a launch are ignored).
-- The pre-show gate (`mac/patches/after-mori/0004`) is unchanged:
+- The pre-show gate (`mac/patches/after-linux/0004`) is unchanged:
   `MaybeShowOnboarding` keeps the browser hidden while the stage owns it; a 3 s
   safety timer guarantees the browser is shown however the light ends.
 - Completion record `<profile>/Ramosus Welcome.json`, now `version: 2` with

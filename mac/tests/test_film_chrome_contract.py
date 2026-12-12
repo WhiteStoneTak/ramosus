@@ -14,8 +14,8 @@ import unittest
 
 
 REPO = Path(__file__).resolve().parents[2]
-MORI = REPO / "linux/mori"
-PATCH = REPO / "mac/patches/after-mori/0005-ramosus-film-sidebar.patch"
+MORI = REPO / "linux/ramosus"
+PATCH = REPO / "mac/patches/after-linux/0005-ramosus-film-sidebar.patch"
 
 
 def read(name):
@@ -34,7 +34,7 @@ def code(source):
 
 class LucideTest(unittest.TestCase):
     def test_every_named_icon_is_generated(self):
-        table = set(re.findall(r'\{"([a-z0-9-]+)", k', read("mori_lucide_icons.inc")))
+        table = set(re.findall(r'\{"([a-z0-9-]+)", k', read("ramosus_lucide_icons.inc")))
         used = set()
         for name, text in mori_sources().items():
             used |= set(re.findall(r'LucideIcon\("([a-z0-9-]+)"\)', text))
@@ -48,7 +48,7 @@ class LucideTest(unittest.TestCase):
             used |= set(re.findall(r'\{u"[^"]*", "([a-z0-9-]+)"\}', text))
             used |= set(re.findall(r'Category::k\w+, u"[^"]*", "([a-z0-9-]+)"\}', text))
         missing = sorted(used - table)
-        self.assertEqual(missing, [], f"not in mori_lucide_icons.inc: {missing}")
+        self.assertEqual(missing, [], f"not in ramosus_lucide_icons.inc: {missing}")
 
     def test_licence_is_recorded(self):
         notices = (REPO / "THIRD_PARTY_NOTICES.md").read_text()
@@ -59,22 +59,24 @@ class LucideTest(unittest.TestCase):
 
 class NoAssistantTest(unittest.TestCase):
     def test_assistant_and_codex_sources_are_gone(self):
-        for name in ("mori_assistant.cc", "mori_assistant_tools.cc",
-                     "mori_assistant_tools.h", "mori_codex.cc", "mori_codex.h"):
-            self.assertFalse((MORI / name).exists(), name)
-        build = read("BUILD.gn")
-        self.assertNotIn("mori_assistant.cc", build)
-        self.assertNotIn("mori_codex", build)
+        # Under either name (the files were mori_*, the folder is ramosus_*).
+        for prefix in ("mori_", "ramosus_"):
+            for name in ("assistant.cc", "assistant_tools.cc",
+                         "assistant_tools.h", "codex.cc", "codex.h"):
+                self.assertFalse((MORI / (prefix + name)).exists(), name)
+            build = read("BUILD.gn")
+            self.assertNotIn(prefix + "assistant.cc", build)
+            self.assertNotIn(prefix + "codex", build)
 
     def test_stub_never_docks_a_panel(self):
-        stub = code(read("mori_assistant.h"))
+        stub = code(read("ramosus_assistant.h"))
         self.assertRegex(stub, r"GetVisibleAssistantPanel\([^)]*\)\s*\{\s*return nullptr;\s*\}")
         self.assertNotIn("ToggleAssistant", stub)
         self.assertNotIn("AskAssistant", stub)
 
     def test_no_entry_point_remains(self):
         for name, text in mori_sources().items():
-            if name == "mori_assistant.h":
+            if name == "ramosus_assistant.h":
                 continue
             body = code(text)
             for symbol in ("ToggleAssistant(", "AskAssistant(", "IsAssistantOpen(",
@@ -82,7 +84,7 @@ class NoAssistantTest(unittest.TestCase):
                 self.assertNotIn(symbol, body, f"{symbol} in {name}")
             self.assertNotIn("Ask Assistant", text, name)
         # The retired command id stays only for patch 0025's key table.
-        ids = code(read("mori_command_ids.cc"))
+        ids = code(read("ramosus_command_ids.cc"))
         self.assertNotIn("kCommandToggleAssistant", ids)
 
 
@@ -102,7 +104,7 @@ class SidebarTest(unittest.TestCase):
         ]))
 
     def test_edge_line_follows_hover_and_drag(self):
-        edge = code(read("mori_sidebar.cc"))
+        edge = code(read("ramosus_sidebar.cc"))
         self.assertIn("class SidebarEdge : public views::ResizeArea", edge)
         for hook in ("OnMouseEntered", "OnMouseExited", "OnMousePressed",
                      "OnMouseReleased", "OnMouseCaptureLost", "OnPaint"):
@@ -113,7 +115,7 @@ class SidebarTest(unittest.TestCase):
         self.assertIn("PrefersReducedMotion", edge)
 
     def test_copy_link_copies_and_confirms(self):
-        toolbar = code(read("mori_toolbar_layout.cc"))
+        toolbar = code(read("ramosus_toolbar_layout.cc"))
         self.assertIn("class MoriCopyLinkButton", toolbar)
         self.assertIn("ScopedClipboardWriter", toolbar)
         self.assertIn("GetVisibleURL().spec()", toolbar)
@@ -124,21 +126,21 @@ class SidebarTest(unittest.TestCase):
         self.assertIn("BrowserWindowInterface::TYPE_NORMAL", toolbar)
 
     def test_rows_around_the_tabs(self):
-        rows = read("mori_tab_list.cc")
+        rows = read("ramosus_tab_list.cc")
         for piece in ("class MoriSpaceHeader", "class ClearButton", "class Divider",
                       "class NewTabRow", "class EmptyFavoritesHint", "class SidebarBar"):
             self.assertIn(piece, rows)
         self.assertNotIn("sparkles", rows)
-        folders = read("mori_folders.cc")
+        folders = read("ramosus_folders.cc")
         self.assertIn('"MoriSpaceHeader"', folders)
 
     def test_ui_text_is_13px(self):
-        self.assertRegex(read("mori_typography.h"), r"kUiFontSize = 13;")
+        self.assertRegex(read("ramosus_typography.h"), r"kUiFontSize = 13;")
 
 
 class FilmTest(unittest.TestCase):
     def test_ground_is_made_off_the_ui_thread(self):
-        film = code(read("mori_film.cc"))
+        film = code(read("ramosus_film.cc"))
         self.assertIn("base::ThreadPool::PostTaskAndReplyWithResult", film)
         self.assertIn("&MakeSheet", film)
         # Sheets are reused (one PaintImage per palette and appearance).
@@ -146,18 +148,18 @@ class FilmTest(unittest.TestCase):
         self.assertIn("std::map<Key, cc::PaintImage>", film)
 
     def test_only_normal_windows_stand_on_the_film(self):
-        film = code(read("mori_film.cc"))
+        film = code(read("ramosus_film.cc"))
         self.assertIn("BrowserWindowInterface::TYPE_NORMAL", film)
-        themes = code(read("mori_themes.cc"))
+        themes = code(read("ramosus_themes.cc"))
         self.assertIn("film::PaintGround(canvas, view, browser_view)", themes)
 
     def test_reduced_motion_skips_the_fades(self):
-        for name in ("mori_film.cc", "mori_toast.cc", "mori_spaces.cc",
-                     "mori_toolbar_layout.cc", "mori_sidebar.cc"):
+        for name in ("ramosus_film.cc", "ramosus_toast.cc", "ramosus_spaces.cc",
+                     "ramosus_toolbar_layout.cc", "ramosus_sidebar.cc"):
             self.assertIn("PrefersReducedMotion", read(name), name)
 
     def test_lens_has_the_spectral_rim(self):
-        glass = code(read("mori_glass.cc"))
+        glass = code(read("ramosus_glass.cc"))
         lens = glass[glass.index("case Glass::kLens"):]
         self.assertIn("film::PaintSpectralRim(canvas, path, dark, 1.0f)", lens)
 

@@ -1,0 +1,53 @@
+--- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/startup/startup_browser_creator_impl.h"
+ 
++#include "chrome/browser/ui/views/ramosus/ramosus_little.h"
++
+ #include <stddef.h>
+ 
+ #include <algorithm>
+@@ -370,6 +372,8 @@
+   CHECK(profile_);
+ 
+   bool first_tab = true;
++  bool opened_little = false;
++  bool opened_here = false;
+   bool process_headless_commands = headless::ShouldProcessHeadlessCommands();
+   custom_handlers::ProtocolHandlerRegistry* registry =
+       ProtocolHandlerRegistryFactory::GetForBrowserContext(profile_);
+@@ -422,6 +426,20 @@
+               std::move(profile_keepalive)));
+       continue;
+     }
++    // Mori: links from other apps open in Little Mori.
++    if (process_startup == chrome::startup::IsProcessStartup::kNo &&
++        !create_new_browser && mori::ShouldOpenInLittle(browser, tab.url)) {
++#if BUILDFLAG(IS_LINUX)
++      if (!startup_id.empty()) {
++        base::nix::SetActivationToken(startup_id);
++      }
++#endif
++      mori::OpenLittle(profile_, tab.url);
++      opened_little = true;
++      continue;
++    }
++    opened_here = true;
++
+     // Active tab overwrites apply only to one tab per launch, and can only
+     // happen if there is already a tab open to replace
+     if (first_tab && browser->GetTabStripModel()->count() &&
+@@ -478,6 +496,11 @@
+     }
+   }
+ 
++  // Mori: when every link went to Little Mori, that window comes up, not
++  // this one.
++  if (opened_little && !opened_here) {
++    return browser;
++  }
+ #if BUILDFLAG(IS_LINUX)
+   if (!create_new_browser && !startup_id.empty()) {
+     base::nix::SetActivationToken(startup_id);

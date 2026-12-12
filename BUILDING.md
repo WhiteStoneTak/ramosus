@@ -1,7 +1,7 @@
 # Building Mori Browser
 
 The main desktop browser uses Chromium Views. Its shared source is
-`linux/mori/`, with hooks in `linux/patches/` and host scripts in `windows/`,
+`linux/ramosus/`, with hooks in `linux/patches/` and host scripts in `windows/`,
 `linux/`, and `mac/`. The retired desktop SwiftUI overlay is no longer used.
 The iOS app is a separate WKWebView build.
 
@@ -193,7 +193,7 @@ suite passes on Linux; Windows and macOS builds of it are pending.
 
 ## macOS: Chromium Views (Ramosus)
 
-The macOS build uses the shared `linux/mori/` source plus macOS patches under `mac/patches/`. Upstream
+The macOS build uses the shared `linux/ramosus/` source plus macOS patches under `mac/patches/`. Upstream
 ungoogled-chromium-macos has no Chromium 157 wrapper yet, so `mac/fetch.sh` pairs the 156 wrapper checkout
 (`ungoogled-chromium-mac/`, pins in `mac/vendor.json`) with the 157.0.8103.38-1 core, drops the wrapper patches that
 are obsolete with Chromium's own clang/Rust toolchain, and applies `mac/patches/series.in` (curated wrapper patches plus
@@ -210,14 +210,14 @@ mac/package.sh                # dist/Ramosus.app, ad-hoc signed (not notarized)
 open -n dist/Ramosus.app --args --user-data-dir="$TMPDIR/RamosusTest" --no-first-run
 ```
 
-`mac/build.sh --setup-only` stops after `gn gen`. Mori's patches and Ramosus's `after-mori` patches are applied once per tree and
+`mac/build.sh --setup-only` stops after `gn gen`. Mori's patches and Ramosus's `after-linux` patches are applied once per tree and
 their hash is recorded in `build/mori-patches.sha256`; a changed patch set needs a fresh `mac/fetch.sh` tree
 (`RAMOSUS_VENDOR_ROOT=/other/dir` builds one elsewhere). Existing bundles go to the trash.
 
 Tests (all use isolated profiles under a run directory and localhost fixtures):
 
 ```sh
-ninja -C out/Tests mori_spaces_tests mori_import_tests   # after: gn gen out/Tests --root-target=//chrome/browser/ui/views/mori/tests
+ninja -C out/Tests ramosus_spaces_tests ramosus_import_tests   # after: gn gen out/Tests --root-target=//chrome/browser/ui/views/ramosus/tests
 mac/tests/e2e/run.py            # real app: needs Accessibility permission for the terminal; see mac/tests/e2e/README.md
 mac/tests/e2e/visual.py         # screenshots for design review
 ```

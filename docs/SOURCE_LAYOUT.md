@@ -4,7 +4,7 @@
 
 | Path | Responsibility |
 | --- | --- |
-| `linux/mori/` | Shared first-party desktop C++ and native macOS event adapter. |
+| `linux/ramosus/` | Shared first-party desktop C++ and native macOS event adapter. |
 | `linux/patches/` | Numbered patches connecting Mori to Chromium's browser and Views toolkit. |
 | `windows/` | Checkout preparation, build/version pins, Windows patches, branding, installers, and tests. |
 | `linux/*.sh`, `linux/harness/` | Linux Views build and isolated compositor harness. |
@@ -14,30 +14,30 @@
 
 The main desktop feature files are:
 
-- `mori_command_bar.*`, `mori_commands.*`, `mori_command_ids.*`: navigation,
+- `ramosus_command_bar.*`, `ramosus_commands.*`, `ramosus_command_ids.*`: navigation,
   autocomplete, commands, and keyboard bindings.
-- `mori_sidebar.*`, `mori_tab_list.*`, `mori_toolbar_layout.*`: window/sidebar
+- `ramosus_sidebar.*`, `ramosus_tab_list.*`, `ramosus_toolbar_layout.*`: window/sidebar
   layout, the sidebar's rows and footer, the resize edge, Copy link, and tab
   presentation.
-- `mori_session.*`: keeps the reopen-closed list consistent with session restore.
-- `mori_folders.*`, `mori_folder_tree.h`, `mori_folder_session.h`: persistent
+- `ramosus_session.*`: keeps the reopen-closed list consistent with session restore.
+- `ramosus_folders.*`, `ramosus_folder_tree.h`, `ramosus_folder_session.h`: persistent
   folders, tab membership, unload/removal behavior, and drag-and-drop targets.
-- `mori_settings.*`, `mori_themes.*`, `mori_color_mixer.*`, `mori_typography.h`:
+- `ramosus_settings.*`, `ramosus_themes.*`, `ramosus_color_mixer.*`, `ramosus_typography.h`:
   preferences, colours, themes, and shared UI type size.
-- `mori_menu.*`, `mori_app_menu.*`, `mori_library.*`, `mori_import*`: menus,
+- `ramosus_menu.*`, `ramosus_app_menu.*`, `ramosus_library.*`, `ramosus_import*`: menus,
   history/bookmarks, and importing existing browser data.
-- `mori_picture_in_picture.*`, `mori_picture_in_picture_script.h`: native video
+- `ramosus_picture_in_picture.*`, `ramosus_picture_in_picture_script.h`: native video
   PiP and page controls.
-- `mori_peek.*`, `mori_little.*`, `mori_boosts.*`: Peek, external-link windows,
+- `ramosus_peek.*`, `ramosus_little.*`, `ramosus_boosts.*`: Peek, external-link windows,
   and per-site customizations.
-- `mori_film.*`, `mori_glass.*`: the chrome's silk ground and glass materials.
-- `mori_tab_drop.*`: tab drag and drop with lines of light: destination
+- `ramosus_film.*`, `ramosus_glass.*`: the chrome's silk ground and glass materials.
+- `ramosus_tab_drop.*`: tab drag and drop with lines of light: destination
   lights, the ghost, and splitting by dragging a tab onto the page (driven by
-  after-mori patch 0006; `docs/ramosus/BEYOND_ARC.md`).
-- `mori_space_editor.cc`: the Edit Space popover (name, Lucide icon, light).
-- `mori_assistant.h`: a stub (there is no assistant; patched layout code asks).
-- `mori_sync*`: Mori Sync's keys and encryption, sync loop, and synced data.
-- `mori_window_events_mac.mm`: native macOS event integration for Views.
+  after-linux patch 0006; `docs/ramosus/BEYOND_ARC.md`).
+- `ramosus_space_editor.cc`: the Edit Space popover (name, Lucide icon, light).
+- `ramosus_assistant.h`: a stub (there is no assistant; patched layout code asks).
+- `ramosus_sync*`: Mori Sync's keys and encryption, sync loop, and synced data.
+- `ramosus_window_events_mac.mm`: native macOS event integration for Views.
 - `tests/`: native Chromium import/passkey/sync tests; `linux/tests/` has additional
   focused tests. Windows headless suites and tooling tests are in `windows/tests/`.
 

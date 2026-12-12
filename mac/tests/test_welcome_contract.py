@@ -14,9 +14,9 @@ import unittest
 
 
 REPO = Path(__file__).resolve().parents[2]
-WELCOME = REPO / "linux/mori/mori_onboarding.cc"
-HEADER = REPO / "linux/mori/mori_onboarding.h"
-PATCH = REPO / "mac/patches/after-mori/0004-ramosus-welcome-before-browser.patch"
+WELCOME = REPO / "linux/ramosus/ramosus_onboarding.cc"
+HEADER = REPO / "linux/ramosus/ramosus_onboarding.h"
+PATCH = REPO / "mac/patches/after-linux/0004-ramosus-welcome-before-browser.patch"
 
 
 def without_comments(source):
@@ -55,7 +55,7 @@ class WelcomeContractTest(unittest.TestCase):
         self.assertRegex(without_comments(inactive[0]),
                          r"void BrowserView::ShowInactive\(\)\s*\{\s*" + guard +
                          r"\s*if \(!browser_widget_->IsVisible\(\)\)")
-        self.assertIn('#include "chrome/browser/ui/views/mori/mori_onboarding.h"',
+        self.assertIn('#include "chrome/browser/ui/views/ramosus/ramosus_onboarding.h"',
                       "\n".join(hunks))
 
     def test_presentation_ownership_is_a_boolean_api(self):
@@ -77,8 +77,8 @@ class WelcomeContractTest(unittest.TestCase):
     def test_installed_browser_choices_are_independent(self):
         source = without_comments(WELCOME.read_text())
         importer = without_comments(
-            (REPO / "linux/mori/mori_import.cc").read_text())
-        mac_importer = (REPO / "linux/mori/mori_import_mac.mm").read_text()
+            (REPO / "linux/ramosus/ramosus_import.cc").read_text())
+        mac_importer = (REPO / "linux/ramosus/ramosus_import_mac.mm").read_text()
         self.assertNotIn("kOthers", source)
         for choice in ("kArc", "kChrome", "kSafari", "kZen", "kFirefox"):
             self.assertIn(f"Choice::{choice}", source)
@@ -95,12 +95,12 @@ class WelcomeContractTest(unittest.TestCase):
         self.assertIn("URLForApplicationWithBundleIdentifier", mac_importer)
 
     def test_arc_multi_import_creates_separate_ready_ramosus_profiles(self):
-        importer_source = (REPO / "linux/mori/mori_import.cc").read_text()
+        importer_source = (REPO / "linux/ramosus/ramosus_import.cc").read_text()
         importer = without_comments(importer_source)
         parser = without_comments(
-            (REPO / "linux/mori/mori_import_parser.h").read_text())
+            (REPO / "linux/ramosus/ramosus_import_parser.h").read_text())
         spaces = without_comments(
-            (REPO / "linux/mori/mori_spaces.cc").read_text())
+            (REPO / "linux/ramosus/ramosus_spaces.cc").read_text())
         self.assertIn("ShowMultiSelectionDialog", importer)
         self.assertIn("class MultiSelectionDialog", spaces)
         self.assertIn("std::make_unique<views::Checkbox>", spaces)
@@ -123,7 +123,7 @@ class WelcomeContractTest(unittest.TestCase):
 
     def test_welcome_consumes_defined_shared_material_tokens(self):
         source = without_comments(WELCOME.read_text())
-        material = without_comments((REPO / "linux/mori/mori_material.h").read_text())
+        material = without_comments((REPO / "linux/ramosus/ramosus_material.h").read_text())
         definitions = set(re.findall(r"\b(k\w+)\s*=", material))
         references = set(re.findall(r"\bmaterial::(k\w+)\b", source))
         self.assertTrue(references, "Welcome must consume the shared material palette")
