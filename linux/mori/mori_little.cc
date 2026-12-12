@@ -114,6 +114,17 @@ class Settings {
     Save();
   }
 
+  bool syncs_workspace() const { return syncs_workspace_; }
+  void set_syncs_workspace(bool on) {
+    syncs_workspace_ = on;
+    Save();
+  }
+  bool syncs_evidence() const { return syncs_evidence_; }
+  void set_syncs_evidence(bool on) {
+    syncs_evidence_ = on;
+    Save();
+  }
+
   bool learns() const { return learns_; }
   void set_learns(bool learns) {
     learns_ = learns;
@@ -170,6 +181,10 @@ class Settings {
         sort_today_by_use_ = *sort != "newest";
       }
       learns_ = value->GetDict().FindBool("learn_from_use").value_or(true);
+      syncs_workspace_ =
+          value->GetDict().FindBool("sync_workspace").value_or(false);
+      syncs_evidence_ =
+          value->GetDict().FindBool("sync_evidence").value_or(false);
       if (const std::string* sites =
               value->GetDict().FindString("learn_excluded_sites")) {
         learn_excluded_ = *sites;
@@ -200,6 +215,8 @@ class Settings {
         base::DictValue()
             .Set("auto_rules", std::move(rules))
             .Set("learn_from_use", learns_)
+            .Set("sync_workspace", syncs_workspace_)
+            .Set("sync_evidence", syncs_evidence_)
             .Set("learn_excluded_sites", learn_excluded_)
             .Set("external_links",
                  links_in_little_ ? "little_window" : "current_space")
@@ -220,6 +237,9 @@ class Settings {
   // D-06: learning from use on this Mac (Trails, suggestion counts, Keep
   // days). On by default; sites listed here are never learned from.
   bool learns_ = true;
+  // Workspace Sync (10.1): off by default; Evidence separately.
+  bool syncs_workspace_ = false;
+  bool syncs_evidence_ = false;
   std::string learn_excluded_;
   // Mori's spaces were tab groups; their tabs came out of them.
   bool spaces_ungrouped_ = false;
@@ -554,6 +574,22 @@ bool SortTodayByRecentUse(Profile* profile) {
 
 void SetSortTodayByRecentUse(Profile* profile, bool by_use) {
   Settings::For(profile)->set_sort_today_by_use(by_use);
+}
+
+bool SyncsWorkspace(Profile* profile) {
+  return Settings::For(profile)->syncs_workspace();
+}
+
+void SetSyncsWorkspace(Profile* profile, bool on) {
+  Settings::For(profile)->set_syncs_workspace(on);
+}
+
+bool SyncsEvidence(Profile* profile) {
+  return Settings::For(profile)->syncs_evidence();
+}
+
+void SetSyncsEvidence(Profile* profile, bool on) {
+  Settings::For(profile)->set_syncs_evidence(on);
 }
 
 bool LearnsFromUse(Profile* profile) {

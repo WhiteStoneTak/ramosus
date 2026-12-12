@@ -11,14 +11,16 @@
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_SPACES_H_
 
 #include <cstddef>
+#include <map>
 #include <memory>
-#include <string>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "base/callback_list.h"
 #include "base/functional/callback.h"
+#include "base/values.h"
 #include "chrome/browser/ui/views/mori/mori_spaces_core.h"
 #include "third_party/skia/include/core/SkColor.h"
 
@@ -138,6 +140,16 @@ void SaveWindowSpaceOnClose(BrowserWindowInterface* browser);
 // "Move Here": the Space `id` shown in another window moves into `target`
 // with its live tabs (no reload); the other window shows a free Space.
 void MoveSpaceHere(BrowserWindowInterface* target, const std::string& id);
+
+// Workspace Sync (NEXT_GEN_SPEC 10.1): Space records from another device.
+// `adopt` (local id → remote id) first: a first sync's "Home" becomes the
+// same Space everywhere. Then names, icons and lights; new Spaces; order
+// from the "prev" links. A Space shown in a window here (or the last one)
+// is not deleted.
+void ApplyRemoteSpaces(
+    Profile* profile,
+    const std::map<std::string, std::optional<base::Value>>& changes,
+    const std::map<std::string, std::string>& adopt);
 
 // The glass popover that edits a Space: its name, its Lucide icon and its
 // light. Changes apply as they are made; Esc or a click away closes it.

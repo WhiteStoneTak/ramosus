@@ -1074,7 +1074,7 @@ CREATE TABLE trail_edge (
 
 対応する構想: 7.6（Workspace Recipe）, 15 章（同期と共有）, 13.4, 3.2 の不満（別デバイスでの継続、Split View を共有できない）。
 
-### 10.1 Workspace Sync（NG-SYN-*）
+### 10.1 Workspace Sync（NG-SYN-01〜NG-SYN-08）
 
 **前提**: Mori Sync が設定済み（Settings → Sync）。そのうえで新しいトグル “Sync Activities, Later and Scenes”（**既定オフ**）。Evidence は別のトグル “Include Evidence”（既定オフ）。
 
@@ -1104,6 +1104,22 @@ CREATE TABLE trail_edge (
 7. 衝突は項目ごとの後勝ち（既存のハイブリッド論理時計）。ページを 1 項目にしているので、「片方が Activity にページを足し、もう片方が別のページを消した」は衝突しない。
 
 **プライバシー**: 中身は E2E 暗号化、ID は HMAC で隠れる（既存）。ただしサーバにはコレクション名、件数、大きさ、更新の時刻が見える。これは Settings の説明文に書く。
+
+**要件番号と実装（S17、2026-12-12）**
+
+| ID | 内容 | 状態 |
+| --- | --- | --- |
+| NG-SYN-01 | 射影（`mori_workspace_sync_core.h`）: 上の表のとおりの値。並びは `prev`。ページは Activity と Later だけ、`file:` は送らない。ナビゲーション一覧・時刻・使った日数は送らない | 実装・ユニットテスト済み |
+| NG-SYN-02 | 合流 `Merge()`: 受け取った値でモデルを組み直し、`sync::OrderSiblings` で並びを決め、差分を 1 つの `RestoreRecords` にする（`Apply` が全体を検査）。規則 1・4: 生きたタブのページへの変更は無視（この端末の値が新しい値として送り返される）。規則 3: 生きたページの削除はタブを Today の先頭へ。規則 2: 新しいページは Saved（ナビゲーションは URL とタイトルの 1 件で作る。Later と Archive の整合性規則のため） | 実装・ユニットテスト済み（往復、生きたタブ、並び） |
+| NG-SYN-03 | 規則 5: この端末で開いている Activity が他で消されたら、適用の前にチェックポイント（理由 9 `kReasonSyncDelete`）を取り、生きたタブは Today へ、その窓に “‘X’ was deleted on another device” | 実装済み。トーストの “Restore” は未実装（Rewind から戻せる） |
+| NG-SYN-04 | Space は Space ストア（`Ramosus Spaces.json`）が正。`ApplyRemoteSpaces()` が名前・アイコン・光・並びを反映し、新しい Space を作る。どこかの窓で表示中の Space と最後の 1 つは消さない（消されなかった Space は次の同期で戻る） | 実装済み |
+| NG-SYN-05 | 最初の同期で “Home” が 2 つにならない: 同名で一度も同期していない Space は、遠隔の ID を引き継ぐ（`SpacesToAdopt()` と `RenameSpace()` で、Activity とページの所属も移す） | 実装・ユニットテスト済み |
+| NG-SYN-06 | 1 回の取得で届いた全コレクションの変更をまとめて適用する（Activity は Path がないと成り立たない）。まだ適用できないもの（必要な記録がまだ届かない）は残して 30 秒後にやり直し、その間も項目として出す（出さないとエンジンが削除として送ってしまう） | 実装・契約テスト済み |
+| NG-SYN-07 | Settings → Sync → “Activities”: “Sync Activities, Later and Scenes”（既定 Off）と “Include Evidence”（既定 Off）。切り替えると `ReloadSyncSources()` で同期の対象を作り直し、最初から取り直して合流する（対象から外したコレクションはサーバでも消さない）。説明文にサーバから見えるもの（件数・大きさ・時刻）を書いた | 実装・契約テスト済み |
+| NG-SYN-08 | フラグ `RamosusWorkspaceSync`（既定無効） | 実装済み |
+
+- 2 台の隔離ブラウザとローカルの同期サーバでの往復（C13 の証拠）は、まだしていない（オーナーがこの Mac を使用中のため、実アプリの確認を止めている）。
+- Pinned（フォルダ）は Phase 4b まで同期しない（上のとおり）。規則 3 の Peripheral Signal は未実装。
 
 ### 10.2 Share a Scene（NG-SHR-*）
 

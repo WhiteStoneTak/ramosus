@@ -10,6 +10,7 @@ group("all") {
     ":mori_auto_rules_tests",
     ":mori_evidence_tests",
     ":mori_trails_tests",
+    ":mori_workspace_sync_tests",
     ":mori_workspace_tests",
     ":mori_workspace_store_tests",
     ":mori_sync_tests",
@@ -87,6 +88,18 @@ executable("mori_trails_tests") {
   sources = [ "mori_trails_test.cc" ]
   deps = [
     "//base",
+    "//url",
+  ]
+}
+
+executable("mori_workspace_sync_tests") {
+  testonly = true
+  sources = [ "mori_workspace_sync_test.cc" ]
+  deps = [
+    "//base",
+    "//components/base32",
+    "//crypto",
+    "//net",
     "//url",
   ]
 }

@@ -118,6 +118,9 @@ source_set("mori") {
     "mori_workspace_hooks.h",
     "mori_workspace_store.cc",
     "mori_workspace_store.h",
+    "mori_workspace_sync.cc",
+    "mori_workspace_sync.h",
+    "mori_workspace_sync_core.h",
   ]
   if (is_mac) {
     sources += [

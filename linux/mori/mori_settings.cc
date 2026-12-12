@@ -1530,6 +1530,39 @@ class SettingsSheet : public views::View {
     }()));
     Hint(sync, u"Turning sync off keeps your data, here and on the server.");
 
+    // Workspace Sync (NEXT_GEN_SPEC 10.1): off until chosen; Evidence apart.
+    if (base::FeatureList::IsEnabled(kRamosusWorkspaceSync) &&
+        WorkspaceService::IsEnabledFor(profile())) {
+      Card* workspace_sync = Section(column, u"Activities");
+      auto toggle = [&](bool on, void (*set)(Profile*, bool)) {
+        std::vector<std::pair<std::u16string, base::RepeatingClosure>> options;
+        for (bool value : {true, false}) {
+          options.emplace_back(
+              value ? u"On" : u"Off",
+              base::BindRepeating(
+                  [](Profile* p, void (*set)(Profile*, bool), bool value) {
+                    set(p, value);
+                    ReloadSyncSources(p);
+                  },
+                  profile(), set, value));
+        }
+        return Choice(std::move(options), on ? 0 : 1);
+      };
+      Field(workspace_sync, u"Sync Activities, Later and Scenes",
+            toggle(SyncsWorkspace(profile()), &SetSyncsWorkspace));
+      if (SyncsWorkspace(profile())) {
+        Field(workspace_sync, u"Include Evidence",
+              toggle(SyncsEvidence(profile()), &SetSyncsEvidence));
+      }
+      Hint(workspace_sync,
+           u"Spaces, Activities and their pages, Later and side-by-side "
+           u"layouts, encrypted like everything else. Today, the Archive, "
+           u"Rewind and what you learned stay on each device. Tabs open on a "
+           u"device are never closed or moved by a change from another. The "
+           u"server can see how many items there are, their sizes and when "
+           u"they change, but not what they are.");
+    }
+
     Card* device = Section(column, u"Add a device");
     Hint(device, u"On the other device, open Settings > Sync, choose "
                  u"“Already set up”, and enter this server and the sync key.");

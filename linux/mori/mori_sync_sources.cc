@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/views/mori/mori_boosts.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_sync.h"
+#include "chrome/browser/ui/views/mori/mori_workspace_sync.h"
 #include "chrome/browser/ui/views/mori/mori_sync_core.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "components/bookmarks/browser/bookmark_model.h"
@@ -482,6 +483,8 @@ std::vector<std::unique_ptr<SyncSource>> CreateSyncSources(Profile* profile) {
   sources.push_back(std::make_unique<BoostsSource>(profile));
   sources.push_back(std::make_unique<ThemeSource>(profile));
   sources.push_back(std::make_unique<SettingsSource>(profile));
+  // Workspace Sync (NEXT_GEN_SPEC 10.1), only when chosen.
+  AddWorkspaceSyncSources(profile, sources);
   return sources;
 }
 

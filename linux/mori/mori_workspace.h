@@ -54,6 +54,8 @@ BASE_DECLARE_FEATURE(kRamosusAutoRules);
 BASE_DECLARE_FEATURE(kRamosusWorkspaceSpaces);
 // Trails (9.3), an experiment.
 BASE_DECLARE_FEATURE(kRamosusTrails);
+// Workspace Sync (10.1): Activities, Later and Scenes through Mori Sync.
+BASE_DECLARE_FEATURE(kRamosusWorkspaceSync);
 
 // A saved navigation list (4.3): entries without page state or POST data,
 // and the selected one.
@@ -79,6 +81,8 @@ class WorkspaceService : public ProfileObserver,
     kReasonBeforeRewind = 6,
     kReasonManual = 7,
     kReasonQuit = 8,
+    // Before applying a synced change that deletes an Activity open here.
+    kReasonSyncDelete = 9,
   };
 
   // Null for incognito and guest profiles and while the feature is off
@@ -158,6 +162,7 @@ class WorkspaceService : public ProfileObserver,
   // Read once after load; kept outside the page model (no Op, no Rewind).
   std::vector<workspace::Evidence> EvidenceOf(const std::string& activity_id,
                                               const std::string& path_id) const;
+  std::vector<workspace::Evidence> AllEvidence() const;
   void PutEvidence(workspace::Evidence evidence);
   void RemoveEvidence(const std::string& id);
 

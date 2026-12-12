@@ -94,7 +94,8 @@ class FlagsTest(unittest.TestCase):
              ("kRamosusMoveToFront", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusTrails", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusWorkspace", "FEATURE_DISABLED_BY_DEFAULT"),
-             ("kRamosusWorkspaceSpaces", "FEATURE_DISABLED_BY_DEFAULT")])
+             ("kRamosusWorkspaceSpaces", "FEATURE_DISABLED_BY_DEFAULT"),
+             ("kRamosusWorkspaceSync", "FEATURE_DISABLED_BY_DEFAULT")])
 
 
 class PatchesTest(unittest.TestCase):
@@ -369,6 +370,56 @@ class LearningTest(unittest.TestCase):
         source = read("mori_trails.cc")
         for api in ("MoveWebContentsAt", "MovePage", "CloseWebContentsAt"):
             self.assertNotIn(api, source)
+
+
+class WorkspaceSyncTest(unittest.TestCase):
+    """NEXT_GEN_SPEC 10.1."""
+
+    def test_off_until_chosen(self):
+        little = read("mori_little.cc")
+        self.assertIn('FindBool("sync_workspace").value_or(false)', little)
+        self.assertIn('FindBool("sync_evidence").value_or(false)', little)
+        self.assertIn("bool syncs_workspace_ = false;", little)
+        body = function(read("mori_workspace_sync.cc"), "bool WorkspaceSyncOn(")
+        for part in ("kRamosusWorkspaceSync", "IsEnabledFor(profile)", "SyncsWorkspace(profile)"):
+            self.assertIn(part, body)
+        self.assertIn("SyncsEvidence(profile)",
+                      function(read("mori_workspace_sync.cc"), "void AddWorkspaceSyncSources("))
+
+    def test_only_activity_and_later_pages_leave_the_device(self):
+        core = read("mori_workspace_sync_core.h")
+        body = function(core, "inline bool PageSyncs(const Page& page)")
+        self.assertIn("Container::kActivity", body)
+        self.assertIn("Container::kLater", body)
+        self.assertIn("SchemeIsFile", body)
+        self.assertNotIn("nav_hash", function(core, "inline Items PageItems("))
+        self.assertNotIn("last_active", function(core, "inline Items PageItems("))
+
+    def test_remote_changes_never_touch_live_tabs(self):
+        body = function(read("mori_workspace_sync_core.h"), "inline MergeResult Merge(")
+        self.assertIn("continue;  // Rules 1 and 4", body)
+        self.assertIn("Container::kRecent", body)
+        sync = read("mori_workspace_sync.cc")
+        for api in ("CloseWebContentsAt", "MoveWebContentsAt", "Navigate(", "LoadURL"):
+            self.assertNotIn(api, sync)
+
+    def test_waiting_changes_still_count_as_present(self):
+        """Else the engine would push deletions of what has not applied yet."""
+        body = function(read("mori_workspace_sync.cc"),
+                        "ws::Items ItemsFor(const std::string& collection)")
+        self.assertIn("pending_.find(collection)", body)
+
+    def test_checkpoint_before_deleting_an_open_activity(self):
+        body = function(read("mori_workspace_sync.cc"), "void ApplyPending()")
+        self.assertLess(body.index("kReasonSyncDelete"), body.index("service->Apply(*merged.records)"))
+
+    def test_turning_on_reloads_instead_of_emptying(self):
+        """An unregistered collection is left alone; reload merges from the start."""
+        settings = read("mori_settings.cc")
+        self.assertIn("ReloadSyncSources(p)", settings)
+        reload = function(read("mori_sync.cc"), "void ReloadSources()")
+        self.assertIn("cursor_ = 0;", reload)
+        self.assertIn("merged_ = false;", reload)
 
 
 class OrderTest(unittest.TestCase):

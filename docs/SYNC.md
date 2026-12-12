@@ -15,6 +15,13 @@ that you run yourself, reachable only over [Tailscale](https://tailscale.com).
 - **Open source, nothing built in.** Mori ships with sync off and no server address. Anyone who
   wants sync runs their own server; nobody can use yours without your key and your tailnet.
 
+Ramosus can also sync **Spaces, Activities (with their paths, pages and side-by-side layouts) and
+Later**, and optionally **Evidence**, when you turn them on in Settings > Sync > Activities (off by
+default, and only with the `RamosusWorkspaceSync` feature). Today, the Archive, Rewind history and
+anything Ramosus learned stay on each device. A change from another device never closes, moves or
+reloads a tab that is open here. These use the collections `ws_spaces`, `ws_activities`,
+`ws_paths`, `ws_pages`, `ws_scenes` and `ws_evidence`; see docs/ramosus/NEXT_GEN_SPEC.md 10.1.
+
 Desktop Mori (Linux, Windows, macOS) syncs. The iOS app doesn't yet; the protocol below is what
 it will implement.
 

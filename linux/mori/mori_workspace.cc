@@ -33,6 +33,7 @@ BASE_FEATURE(kRamosusMoveToFront, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusAutoRules, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusWorkspaceSpaces, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusTrails, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kRamosusWorkspaceSync, base::FEATURE_DISABLED_BY_DEFAULT);
 
 namespace {
 
@@ -684,6 +685,14 @@ std::vector<workspace::Evidence> WorkspaceService::EvidenceOf(
   return out;
 }
 
+std::vector<workspace::Evidence> WorkspaceService::AllEvidence() const {
+  std::vector<workspace::Evidence> out;
+  for (const auto& [id, evidence] : evidence_) {
+    out.push_back(evidence);
+  }
+  return out;
+}
+
 void WorkspaceService::PutEvidence(workspace::Evidence evidence) {
   pending_.deleted_evidence.erase(evidence.id);
   std::erase_if(pending_.evidence, [&](const workspace::Evidence& e) {
@@ -692,6 +701,7 @@ void WorkspaceService::PutEvidence(workspace::Evidence evidence) {
   pending_.evidence.push_back(evidence);
   evidence_[evidence.id] = std::move(evidence);
   ScheduleFlush(false);
+  callbacks_.Notify(workspace::ChangeSet());  // For Workspace Sync.
 }
 
 void WorkspaceService::RemoveEvidence(const std::string& id) {
@@ -700,6 +710,7 @@ void WorkspaceService::RemoveEvidence(const std::string& id) {
                 [&](const workspace::Evidence& e) { return e.id == id; });
   pending_.deleted_evidence.insert(id);
   ScheduleFlush(false);
+  callbacks_.Notify(workspace::ChangeSet());
 }
 
 void WorkspaceService::ReinforceTrail(const std::string& from,

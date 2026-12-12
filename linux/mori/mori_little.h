@@ -48,6 +48,13 @@ void SetArchiveAfterHours(Profile* profile, int hours);
 bool SortTodayByRecentUse(Profile* profile);
 void SetSortTodayByRecentUse(Profile* profile, bool by_use);
 
+// Settings -> Sync -> "Sync Activities, Later and Scenes" and "Include
+// Evidence" (NEXT_GEN_SPEC 10.1). Both off by default.
+bool SyncsWorkspace(Profile* profile);
+void SetSyncsWorkspace(Profile* profile, bool on);
+bool SyncsEvidence(Profile* profile);
+void SetSyncsEvidence(Profile* profile, bool on);
+
 // Settings -> Privacy -> "Learn from how I use Ramosus (on this Mac only)"
 // (NEXT_GEN_SPEC D-06, 14.4): On by default. The excluded sites are a
 // comma-separated list of hosts.

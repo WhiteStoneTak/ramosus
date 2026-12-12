@@ -285,3 +285,9 @@
 - D-06 controls: Settings → Privacy → Learning (On by default), excluded sites, Forget Learned Routes and Suggestions; learning Off also stops suggestion counts and AU-06 day counting.
 - Verified: six unit suites, Python tests (96), `mac/build.sh`. Not run in the real app.
 - Next: Phase 4 (S17 Workspace Sync, §10.1) — needs the local Mori Sync server for checks; or the remaining Phase 3b items.
+
+## Checkpoint 27 — 2026-12-12 (Phase 4 S17: Workspace Sync)
+
+- Built: `mori_workspace_sync_core.h` (Items projections, Merge with live-tab rules, FillNavigation, SpacesToAdopt/RenameSpace) + `mori_workspace_sync_tests`; `mori_workspace_sync.{h,cc}` (Hub per profile: overlay of waiting changes, batched apply, retry, checkpoint before deleting an open Activity; one SyncSource per ws_* collection); `ApplyRemoteSpaces` in Spaces; `ReloadSyncSources` in the engine; Settings → Sync → Activities toggles (off); flag `RamosusWorkspaceSync`; `kReasonSyncDelete = 9`; Evidence changes notify.
+- Verified: eight unit suites (incl. existing mori_sync_tests), Python tests (102), `mac/build.sh`. Not run with two browsers and a server.
+- Next: S18 Share a Scene + Recipe (§10.2–10.3), or the two-browser sync check when real-app runs are allowed (build `sync/server`, two isolated profiles, `--enable-features=RamosusWorkspace,RamosusWorkspaceSync`).

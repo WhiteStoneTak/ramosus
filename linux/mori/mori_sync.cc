@@ -245,6 +245,20 @@ class SyncService : public base::SupportsUserData::Data,
     SetState(SyncStatus::State::kOff);
   }
 
+  void ReloadSources() {
+    if (!running_) {
+      return;  // Made fresh when sync next starts.
+    }
+    Stop();
+    source_subscriptions_.clear();
+    sources_.clear();
+    sources_ready_ = false;
+    cursor_ = 0;
+    merged_ = false;
+    start_requested_ = true;
+    MaybeRun();
+  }
+
   void SyncNow() {
     if (!running_) {
       return;
@@ -962,6 +976,12 @@ void TurnOffSync(Profile* profile) {
 std::string GetSyncKey(Profile* profile) {
   SyncService* service = SyncService::For(profile);
   return service ? service->FormattedKey() : std::string();
+}
+
+void ReloadSyncSources(Profile* profile) {
+  if (SyncService* service = SyncService::For(profile)) {
+    service->ReloadSources();
+  }
 }
 
 void SyncNow(Profile* profile) {

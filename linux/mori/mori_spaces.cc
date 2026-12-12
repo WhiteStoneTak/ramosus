@@ -41,6 +41,7 @@
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_activities.h"
+#include "chrome/browser/ui/views/mori/mori_sync_core.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "chrome/browser/ui/views/mori/mori_workspace_hooks.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
@@ -1079,6 +1080,84 @@ void SaveWindowSpaceOnClose(BrowserWindowInterface* browser) {
     space->selected = selected;
     spaces_store->Changed();
   }
+}
+
+void ApplyRemoteSpaces(
+    Profile* profile,
+    const std::map<std::string, std::optional<base::Value>>& changes,
+    const std::map<std::string, std::string>& adopt) {
+  SpaceStore* spaces_store = SpaceStore::For(profile);
+  if (!spaces_store->loaded()) {
+    return;
+  }
+  spaces::Store& store = spaces_store->store();
+  for (const auto& [from, to] : adopt) {
+    spaces::Space* space = spaces::Find(store, from);
+    if (!space || spaces::Find(store, to)) {
+      continue;
+    }
+    space->id = to;
+    if (store.active == from) {
+      store.active = to;
+    }
+    for (auto& [window, shown] : WindowSpaces()) {
+      if (window->GetProfile() == profile && shown == from) {
+        SetWindowSpace(window, store, to);
+      }
+    }
+  }
+  std::map<std::string, std::string> received_prev;
+  for (const auto& [id, value] : changes) {
+    if (!value) {
+      if (store.spaces.size() > 1 && !WindowShowing(profile, id, nullptr) &&
+          spaces::Find(store, id)) {
+        spaces::Remove(store, id);
+      }
+      continue;
+    }
+    const base::DictValue* dict = value->GetIfDict();
+    const std::string* name = dict ? dict->FindString("name") : nullptr;
+    if (!name) {
+      continue;
+    }
+    spaces::Space* space = spaces::Find(store, id);
+    if (!space) {
+      if (!spaces::Create(store, id, *name)) {
+        continue;  // At the limit.
+      }
+      space = spaces::Find(store, id);
+    } else if (space->name != *name) {
+      spaces::Rename(store, id, *name);
+    }
+    if (const std::string* icon = dict->FindString("icon")) {
+      space->icon = *icon;
+    }
+    space->light = std::clamp(dict->FindInt("light").value_or(-1), -1,
+                              spaces::kLightCount - 1);
+    if (const std::string* prev = dict->FindString("prev")) {
+      received_prev[id] = *prev;
+    }
+  }
+  // Order: received links for remote records, the current order for the
+  // rest (the same rebuild every device does).
+  std::vector<std::pair<std::string, std::string>> links;
+  std::string before;
+  for (const spaces::Space& space : store.spaces) {
+    auto it = received_prev.find(space.id);
+    links.emplace_back(space.id, it != received_prev.end() ? it->second : before);
+    before = space.id;
+  }
+  const std::vector<std::string> order = sync::OrderSiblings(links);
+  std::vector<spaces::Space> sorted;
+  for (const std::string& id : order) {
+    if (spaces::Space* space = spaces::Find(store, id)) {
+      sorted.push_back(std::move(*space));
+    }
+  }
+  if (sorted.size() == store.spaces.size()) {
+    store.spaces = std::move(sorted);
+  }
+  spaces_store->Changed();
 }
 
 void MoveSpaceHere(BrowserWindowInterface* target, const std::string& id) {

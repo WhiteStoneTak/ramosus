@@ -83,6 +83,11 @@ void TurnOffSync(Profile* profile);
 std::string GetSyncKey(Profile* profile);
 
 void SyncNow(Profile* profile);
+// The set of synced collections changed (Settings → Sync → Activities):
+// sources are made again and everything is pulled from the start. Items
+// already known keep their versions, so nothing is applied twice, and a
+// collection that was off is merged, not deleted.
+void ReloadSyncSources(Profile* profile);
 
 }  // namespace mori
 
