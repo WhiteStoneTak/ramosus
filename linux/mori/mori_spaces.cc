@@ -426,7 +426,7 @@ void Show(BrowserWindowInterface* browser,
       const int index =
           tab ? model->GetIndexOfTab(tab) : TabStripModel::kNoTab;
       if (index != TabStripModel::kNoTab) {
-        model->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
+        keep.Close(model, index, TabCloseTypes::CLOSE_NONE);
       }
     }
   }
@@ -1227,7 +1227,7 @@ void MoveSpaceHere(BrowserWindowInterface* target, const std::string& id) {
       tabs::TabInterface* tab = handle.Get();
       const int index = tab ? to->GetIndexOfTab(tab) : TabStripModel::kNoTab;
       if (index != TabStripModel::kNoTab) {
-        to->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
+        keep.Close(to, index, TabCloseTypes::CLOSE_NONE);
       }
     }
   }

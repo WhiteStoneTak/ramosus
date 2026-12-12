@@ -187,12 +187,32 @@ def step(name, body):
     print(f"{name}: {R[name]}", flush=True)
 
 
+ACTIVITY_PAGES = ("/source.html", "/elsewhere.html", "/alternative.html")
+
+
 def activity_tab():
-    """The Activity's page, whichever of its pages it shows now."""
-    for name in ("source", "elsewhere", "alternative"):
-        if any(t["title"] == name for t in app.tabs()):
-            return name
+    """The Activity's tab, by URL (a tab just restored may not have its
+    title yet)."""
+    for t in app.tabs():
+        if t.get("type") == "page" and any(n in t["url"]
+                                           for n in ACTIVITY_PAGES):
+            return t
     raise driver.DriverError("no Activity tab")
+
+
+def activate_tab(t):
+    ws = driver.CDP(app._json("/json/version")["webSocketDebuggerUrl"])
+    ws.call("Target.activateTarget", {"targetId": t["id"]})
+    ws.close()
+
+
+def open_pages_of(path_id):
+    """Pages of a path (not archived), and whether each has a tab open."""
+    urls = [u for (u,) in q(app.profile, "select url from page where "
+                            f"container = 3 and path_id = '{path_id}'")]
+    tabs = [t["url"] for t in app.tabs()]
+    return [(u, any(t.split("#")[0] == u.split("#")[0] for t in tabs))
+            for u in urls]
 
 
 fx = driver.Fixture()
@@ -274,20 +294,24 @@ try:
 
     # ---- C11 Paths ----------------------------------------------------------
     def explore():
-        activate(app, activity_tab())
+        activate_tab(activity_tab())
         time.sleep(1)
+        before = open_pages_of(main_path)
         menu(app, "Explore Another Path")
         time.sleep(2)
         paths = q(app.profile, "select id, parent_id, status from path "
                                f"where activity_id = '{activity[0]}'")
         current = q(app.profile, "select current_path_id from activity")[0][0]
+        time.sleep(2)  # A live tab finishes closing after its unload.
         print("   paths:", paths, "current:", current)
-        return len(paths) == 2 and current != main_path
+        print("   Main's pages before/after:", before, open_pages_of(main_path))
+        return len(paths) == 2 and current != main_path and \
+            len(open_pages_of(main_path)) == len(before)
     step("path_explored", explore)
 
     def diverge_and_compare():
         # The new path's page goes somewhere else; then compare with Main.
-        here = target(app, activity_tab())
+        here = activity_tab()
         navigate(app, here, fx.url("alternative"))
         app.wait(lambda: "alternative" in {t["title"] for t in app.tabs()},
                  30, "alternative loaded")
@@ -307,8 +331,10 @@ try:
     def switch_to_main():
         menu(app, "Paths", "Main")
         time.sleep(3)
+        pages = open_pages_of(main_path)
+        print("   Main's pages after switching to it:", pages)
         return q(app.profile, "select current_path_id from activity")[0][0] \
-            == main_path
+            == main_path and pages and all(o for _, o in pages)
     step("path_switch_to_main", switch_to_main)
 
     def close_path():
@@ -334,8 +360,12 @@ try:
         time.sleep(3)
         reopened = q(app.profile,
                      f"select status from path where id = '{other}'")
-        print("   after Undo: status", reopened)
-        return bool(reopened) and reopened[0][0] == 0
+        pages = open_pages_of(other)
+        print("   after Undo: status", reopened, "its pages:", pages,
+              "Main's pages:", open_pages_of(main_path))
+        # Back, with its tab open again, and Main still has its pages.
+        return bool(reopened) and reopened[0][0] == 0 and pages and \
+            all(o for _, o in pages) and open_pages_of(main_path)
     step("path_close_undo", close_path)
 
     # ---- C13 Recipes --------------------------------------------------------
@@ -422,7 +452,7 @@ try:
         print("   Move Here offered:", offered)
         if not offered:
             return False
-        act(app, "AXButton", "Move Here", tries=12)
+        act(app, "AXButton", "Move Here", tries=3)
         time.sleep(3)
         # Home (its page "today") is now in the second window.
         today_window = window_of(app, "today")

@@ -5,6 +5,7 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_PAGE_BINDING_H_
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_PAGE_BINDING_H_
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -27,6 +28,8 @@ class TabInterface;
 // session as `ramosus_page`. A per-window tracker gives new tabs their place,
 // keeps URL, title and container current, and records closed tabs in the
 // Archive (or Later) with their navigation list.
+class TabStripModel;
+
 namespace mori {
 
 // The page a tab is bound to, if any.
@@ -45,13 +48,19 @@ void AttachWorkspaceWindow(BrowserWindowInterface* browser);
 std::string WorkspaceSpaceOf(BrowserWindowInterface* browser);
 
 // While alive, tabs that close in `browser` are not archived: their pages
-// stay where they are, marked not live (Space switches).
+// stay where they are, marked not live (Space switches). A live page's tab
+// can finish closing later (after its unload handlers), when this scope is
+// gone: close through Close(), which marks the tab so its page is kept
+// whenever the removal arrives.
 class ScopedKeepPagesOnClose {
  public:
   explicit ScopedKeepPagesOnClose(BrowserWindowInterface* browser);
   ScopedKeepPagesOnClose(const ScopedKeepPagesOnClose&) = delete;
   ScopedKeepPagesOnClose& operator=(const ScopedKeepPagesOnClose&) = delete;
   ~ScopedKeepPagesOnClose();
+
+  // TabStripModel::CloseWebContentsAt, keeping the tab's page.
+  void Close(TabStripModel* model, int index, uint32_t close_types);
 
  private:
   BrowserWindowInterface* browser_;

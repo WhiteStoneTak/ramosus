@@ -596,3 +596,23 @@ class PageMenuTest(unittest.TestCase):
         hunk = hunk[:hunk.index("@@")]
         self.assertIn("mori::IsMoriMenuItem(id)", hunk)
         self.assertLess(hunk.index("IsMoriMenuItem"), hunk.index("enum_id"))
+
+
+class KeepPagesOnCloseTest(unittest.TestCase):
+    def test_kept_closes_survive_async_removal(self):
+        """A live page's tab finishes closing after its unload handlers,
+        possibly after ScopedKeepPagesOnClose is gone and the Activity is
+        open again (pause then resume: switch/close path, Explore). Closes
+        in a keep scope go through keep.Close, which marks the tab; the
+        binding honours the mark (real-app data loss 2026-12-12)."""
+        for name in ("mori_activities.cc", "mori_spaces.cc"):
+            source = read(name)
+            for scope in re.finditer(r"ScopedKeepPagesOnClose keep\(", source):
+                block = source[scope.start():source.index("\n  }", scope.start())]
+                self.assertNotIn("->CloseWebContentsAt(", block, name)
+                self.assertIn("keep.Close(", block, name)
+        binding = read("mori_page_binding.cc")
+        self.assertIn("contents->GetUserData(kKeepPageOnCloseKey)",
+                      function(binding, "void OnRemoved("))
+        self.assertIn("SetUserData(kKeepPageOnCloseKey",
+                      function(binding, "void ScopedKeepPagesOnClose::Close("))

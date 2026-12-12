@@ -95,6 +95,9 @@ RestoredWindowData() {
   return *data;
 }
 
+// On a tab closed by ScopedKeepPagesOnClose::Close.
+const char kKeepPageOnCloseKey[] = "mori_keep_page_on_close";
+
 std::map<BrowserWindowInterface*, int>& KeepOnClose() {
   static base::NoDestructor<std::map<BrowserWindowInterface*, int>> keep;
   return *keep;
@@ -467,6 +470,7 @@ class WindowTracker : public TabStripModelObserver {
     // A Space switch or a pause: the page stays put, saved, and keeps its
     // was_live (Resume reopens the pages that were tabs).
     if (KeepOnClose()[browser_] > 0 ||
+        contents->GetUserData(kKeepPageOnCloseKey) ||
         (page.container == Container::kActivity && !activity_open)) {
       page.nav_hash = service_->SaveNavigation(contents);
       // A Space switch: no longer a tab (an Activity keeps was_live, which
@@ -741,6 +745,16 @@ ScopedKeepPagesOnClose::~ScopedKeepPagesOnClose() {
   if (--KeepOnClose()[browser_] <= 0) {
     KeepOnClose().erase(browser_);
   }
+}
+
+void ScopedKeepPagesOnClose::Close(TabStripModel* model,
+                                   int index,
+                                   uint32_t close_types) {
+  if (content::WebContents* contents = model->GetWebContentsAt(index)) {
+    contents->SetUserData(kKeepPageOnCloseKey,
+                          std::make_unique<base::SupportsUserData::Data>());
+  }
+  model->CloseWebContentsAt(index, close_types);
 }
 
 int SaveTabsForLater(BrowserWindowInterface* browser,

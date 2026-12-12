@@ -2336,7 +2336,7 @@ void PauseActivity(BrowserWindowInterface* browser,
       tabs::TabInterface* tab = handle.Get();
       const int index = tab ? model->GetIndexOfTab(tab) : TabStripModel::kNoTab;
       if (index != TabStripModel::kNoTab) {
-        model->CloseWebContentsAt(index, TabCloseTypes::CLOSE_USER_GESTURE);
+        keep.Close(model, index, TabCloseTypes::CLOSE_USER_GESTURE);
       }
     }
   }
@@ -2616,8 +2616,7 @@ void PromptDeleteActivity(BrowserWindowInterface* browser,
                 const int index =
                     tab ? model->GetIndexOfTab(tab) : TabStripModel::kNoTab;
                 if (index != TabStripModel::kNoTab) {
-                  model->CloseWebContentsAt(index,
-                                            TabCloseTypes::CLOSE_USER_GESTURE);
+                  keep.Close(model, index, TabCloseTypes::CLOSE_USER_GESTURE);
                 }
               }
             }
