@@ -10,6 +10,8 @@ Checks, on a fresh isolated profile:
   empty_field_opens_bar   clicking the empty window's field opens the command
                           bar (its text field appears)
   settings_replaces_bar   opening Settings while the bar is open closes the bar
+  create_space_sheet      New… > New Space… shows the sheet with its accounts
+  create_space_made       Create Space (pre-filled name) adds a Space
 Screenshots for the eye: about.png (Settings > About's icon), empty.png.
 
 Not covered here (they need a real mouse; see the printed checklist): tab drag
@@ -105,6 +107,30 @@ try:
         (ROOT / "settings.ax.txt").write_text("\n".join(ax_names(app)) + f"\n{e}")
     time.sleep(1)
 
+    # New… > New Space…: the Create Space sheet, its accounts, and Create.
+    try:
+        act(app, "AXButton", "New…", tries=6)
+        time.sleep(0.8)
+        act(app, "AXMenuItem", "New Space", tries=6)
+        time.sleep(1.5)
+        app.screenshot(ROOT / "create-space.png")
+        sheet = ax_texts(app)
+        (ROOT / "create-space.txt").write_text(sheet)
+        R["create_space_sheet"] = ("Create Space" in sheet and
+                                   "Same accounts as" in sheet and
+                                   "Separate accounts" in sheet)
+        act(app, "AXButton", "Create Space", tries=4)
+        time.sleep(2)
+        spaces = json.loads((app.profile / "Default" / "Ramosus Spaces.json")
+                            .read_text()).get("spaces", [])
+        R["create_space_made"] = len(spaces) >= 2
+        print("spaces after Create:", [s.get("name") for s in spaces], flush=True)
+    except (driver.DriverError, FileNotFoundError, ValueError) as e:
+        R.setdefault("create_space_sheet", False)
+        R.setdefault("create_space_made", False)
+        (ROOT / "create-space.err.txt").write_text(str(e))
+    time.sleep(1)
+
     # Closing the only tab keeps the window, with a new tab.
     page = next(t for t in app.tabs() if t["title"] == "page")
     urllib.request.urlopen(f"http://127.0.0.1:{app.port}/json/close/{page['id']}").read()
@@ -155,7 +181,10 @@ By hand (a real mouse), please check:
      text, hints close to the row they explain (Settings > About shows the
      app icon).
   6. A site without an icon shows a globe. In dark mode a black site icon
-     turns light; colourful icons stay as they are.""")
+     turns light; colourful icons stay as they are.
+  7. New… > New Space…: try "Separate accounts" — a new profile window opens
+     with the Space (its only Space, named as you typed); with another
+     profile existing, "Accounts of …" opens the Space in that window.""")
     try:
         app.quit()
     except Exception:  # noqa: BLE001

@@ -166,3 +166,37 @@ class SecondRoundTest(unittest.TestCase):
     def test_low_contrast_site_icons_follow_the_theme(self):
         patch = added("0015-ramosus-favicons-follow-theme.patch")
         self.assertIn("!is_monochrome_favicon_", patch)
+
+
+class CreateSpaceTest(unittest.TestCase):
+    """The Create Space sheet and accounts (docs/ramosus/PROFILES_SPEC.md)."""
+
+    def test_new_space_opens_the_sheet_not_a_stock_dialog(self):
+        spaces = read("ramosus_spaces.cc")
+        prompt = spaces[spaces.index("void PromptNewSpace(BrowserWindowInterface* browser) {"):]
+        prompt = prompt[:prompt.index("\n}\n")]
+        self.assertIn("ShowCreateSpace(browser);", prompt)
+        self.assertNotIn("NameDialog", prompt)
+
+    def test_accounts_choices(self):
+        editor = read("ramosus_space_editor.cc")
+        for kind in ("kThisProfile", "kOtherProfile", "kNewProfile"):
+            self.assertIn(f"AccountsChoice::Kind::{kind}", editor)
+        self.assertIn("LoadProfileByPath", editor)
+        self.assertIn("CreateMultiProfileAsync", editor)
+        self.assertIn("OpenBrowserWindowForProfile", editor)
+        # The word the user sees is "accounts", not "profile", first.
+        self.assertIn('u"Separate accounts"', editor)
+
+    def test_new_profile_reuses_its_first_space(self):
+        editor = read("ramosus_space_editor.cc")
+        self.assertIn("/*use_lone_space=*/new_profile_", editor)
+        spaces = read("ramosus_spaces.cc")
+        create = spaces[spaces.index("std::optional<std::string> CreateSpaceWith("):]
+        self.assertIn("use_lone_space && store.spaces.size() == 1", create[:900])
+
+    def test_sheet_spacing_on_the_scale(self):
+        editor = read("ramosus_space_editor.cc")
+        for name, value in (("kSheetPadding", 24), ("kSheetCaptionGap", 8),
+                            ("kSheetGroupGap", 24)):
+            self.assertIn(f"constexpr int {name} = {value};", editor)

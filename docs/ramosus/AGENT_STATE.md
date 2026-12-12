@@ -386,3 +386,9 @@
 ## Checkpoint 38 — 2026-12-12 (Ramosus Studio design, no code)
 
 - Owner proposed a developer mode beyond Arc (Visual Inspector, Why Inspector, Agent collaboration, Responsive Canvas, Project Spaces, Timeline, State Simulator). Wrote `docs/ramosus/STUDIO_SPEC.md` v0.1 grounded in Chromium 157: in-process CDP via `DevToolsAgentHost::GetOrCreateFor` + `AttachClient` with a restricted `DevToolsAgentHostClient` (no remote port; IsTrusted/MayRead/WriteLocalFiles/AllowUnsafeOperations false), domains DOM/CSS/Overlay/Network/Fetch/Emulation/... present, `emulateNetworkConditions` deprecated → `ByRule`, `OTRProfileID::CreateUnique` for isolated panes, experimental `WebMCP` domain exists. Stages ST0–ST6; recommended first ST0→ST3. Four owner decisions listed in §9. Nothing built.
+
+## Checkpoint 39 — 2026-12-12 (Create Space sheet + accounts)
+
+- New Space no longer uses Chromium's stock NameDialog: a Ramosus glass sheet over the page card (`ShowCreateSpace` in `ramosus_space_editor.cc`) — name with a live chip preview, icon grid, light swatches, Accounts (same as this profile / accounts of another profile / separate accounts = new profile), Cancel / Create Space; Return/Esc; spacing on the SPACING.md scale.
+- Other profile: `LoadProfileByPath` → `OpenBrowserWindowForProfile` → wait for Spaces → `CreateSpaceWith`; new profile: `CreateMultiProfileAsync` (named after the Space) → its first Space becomes this one. Chromium windows keep one profile for life, so another Identity's Space opens in that profile's window (P1); single-window handoff is P2 in `docs/ramosus/PROFILES_SPEC.md` (Identity / Context / Mode).
+- `mac/build.sh` PASS; Python 155 PASS. Real app not run: `check_ux_round.py` now also checks the sheet (create_space_sheet, create_space_made) + manual item 7.

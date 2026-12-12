@@ -162,6 +162,23 @@ void ApplyRemoteSpaces(
     const std::map<std::string, std::optional<base::Value>>& changes,
     const std::map<std::string, std::string>& adopt);
 
+// Makes a Space with this name, icon and light in `browser`'s profile and
+// shows it there; returns its id. With `use_lone_space` (a profile made for
+// it), the profile's one untouched Space becomes it instead of a second one.
+// A name not yet used ("Space 3"), for the Create Space sheet.
+std::u16string SuggestedSpaceName(Profile* profile);
+
+std::optional<std::string> CreateSpaceWith(BrowserWindowInterface* browser,
+                                           const std::u16string& name,
+                                           const std::string& icon,
+                                           int light,
+                                           bool use_lone_space);
+
+// The sheet that creates a Space: name, icon, light, and whose accounts it
+// uses (this profile's, another's, or a new profile's). See
+// docs/ramosus/PROFILES_SPEC.md.
+void ShowCreateSpace(BrowserWindowInterface* browser);
+
 // The glass popover that edits a Space: its name, its Lucide icon and its
 // light. Changes apply as they are made; Esc or a click away closes it.
 void ShowEditSpace(BrowserWindowInterface* browser,

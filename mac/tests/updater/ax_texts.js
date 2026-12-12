@@ -8,7 +8,7 @@ function run(argv) {
     if (depth > 12) return;
     let r = ''; try { r = el.role(); } catch (e) {}
     if (r === 'AXWebArea') return;
-    if (['AXButton', 'AXStaticText', 'AXTextField', 'AXTextArea', 'AXProgressIndicator', 'AXHeading'].includes(r)) {
+    if (['AXButton', 'AXRadioButton', 'AXStaticText', 'AXTextField', 'AXTextArea', 'AXProgressIndicator', 'AXHeading'].includes(r)) {
       let n = '', v = '', d = '';
       try { n = el.name() || ''; } catch (e) {}
       try { v = String(el.value() ?? ''); } catch (e) {}

@@ -1396,6 +1396,47 @@ void NewSpace(BrowserWindowInterface* browser, const std::u16string& name) {
   Show(browser, spaces_store, *id);
 }
 
+std::u16string SuggestedSpaceName(Profile* profile) {
+  SpaceStore* spaces_store = SpaceStore::For(profile);
+  return spaces_store->loaded()
+             ? base::UTF8ToUTF16(spaces::UniqueName(spaces_store->store()))
+             : u"New Space";
+}
+
+std::optional<std::string> CreateSpaceWith(BrowserWindowInterface* browser,
+                                           const std::u16string& name,
+                                           const std::string& icon,
+                                           int light,
+                                           bool use_lone_space) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!Ready(browser, spaces_store)) {
+    return std::nullopt;
+  }
+  spaces::Store& store = spaces_store->store();
+  std::optional<std::string> id;
+  if (use_lone_space && store.spaces.size() == 1) {
+    id = store.spaces.front().id;
+    spaces::Rename(store, *id, base::UTF16ToUTF8(name));
+  } else {
+    id = spaces::Create(store, NewId(), base::UTF16ToUTF8(name));
+  }
+  if (!id) {
+    ShowToast(browser, u"That's as many Spaces as Ramosus keeps");
+    return std::nullopt;
+  }
+  if (spaces::Space* space = spaces::Find(store, *id)) {
+    if (icon.size() <= 32) {
+      space->icon = icon;
+    }
+    if (light >= -1 && light < spaces::kLightCount) {
+      space->light = light;
+    }
+  }
+  spaces_store->Changed();
+  Show(browser, spaces_store, *id);
+  return id;
+}
+
 void SwitchSpace(BrowserWindowInterface* browser, const std::string& id) {
   SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
   if (Ready(browser, spaces_store)) {
@@ -1427,23 +1468,8 @@ void PromptForName(BrowserWindowInterface* browser,
 }
 
 void PromptNewSpace(BrowserWindowInterface* browser) {
-  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
-  if (!Ready(browser, spaces_store)) {
-    return;
-  }
-  const std::u16string suggestion =
-      base::UTF8ToUTF16(spaces::UniqueName(spaces_store->store()));
-  ShowDialog(browser,
-             std::make_unique<NameDialog>(
-                 u"New Space", u"Create", suggestion,
-                 base::BindOnce(
-                     [](base::WeakPtr<BrowserWindowInterface> weak,
-                        std::u16string name) {
-                       if (BrowserWindowInterface* browser = weak.get()) {
-                         NewSpace(browser, name);
-                       }
-                     },
-                     browser->GetWeakPtr())));
+  // The Create Space sheet (ramosus_space_editor.cc).
+  ShowCreateSpace(browser);
 }
 
 void PromptRenameSpace(BrowserWindowInterface* browser, const std::string& id) {
