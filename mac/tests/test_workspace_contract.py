@@ -627,3 +627,18 @@ class KeepPagesOnCloseTest(unittest.TestCase):
         self.assertIn("IsClosingKeepingPage(",
                       function(read("mori_page_binding.cc"),
                                "tabs::TabInterface* TabForPage("))
+
+    def test_window_tracker_is_deaf_after_close(self):
+        """Quit with two windows: the second window's close notifies Spaces
+        changes while the first window's tracker waits for DeleteSoon; it
+        must not reach its freed window (real-app crash 2026-12-12,
+        WindowTracker::SyncSpaces at 0xefef…)."""
+        binding = read("mori_page_binding.cc")
+        close = binding[binding.index("close_subscription_ = browser->RegisterBrowserDidClose"):]
+        close = close[:close.index("}));")]
+        self.assertLess(close.index("tracker->Shutdown();"), close.index("DeleteSoon"))
+        shutdown = function(binding, "void Shutdown() {")
+        for part in ("spaces_subscription_ = {}", "changed_subscription_ = {}",
+                     "InvalidateWeakPtrs()", "browser_ = nullptr"):
+            self.assertIn(part, shutdown)
+

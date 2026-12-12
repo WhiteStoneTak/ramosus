@@ -164,6 +164,9 @@ class WindowTracker : public TabStripModelObserver {
           if (it != Trackers().end()) {
             std::unique_ptr<WindowTracker> tracker = std::move(it->second);
             Trackers().erase(it);
+            // Deaf from now on: another window closing in the same quit
+            // notifies Spaces changes, and this window is gone.
+            tracker->Shutdown();
             base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
                 FROM_HERE, std::move(tracker));
           }
@@ -191,6 +194,22 @@ class WindowTracker : public TabStripModelObserver {
                                         weak_factory_.GetWeakPtr()));
   }
   ~WindowTracker() override = default;
+
+  // The window closed: closed tabs still waiting are recorded now, then no
+  // callback, timer or posted task reaches this tracker again.
+  void Shutdown() {
+    if (flush_posted_) {
+      FlushClosed();
+    }
+    dwell_.Stop();
+    spaces_subscription_ = {};
+    changed_subscription_ = {};
+    weak_factory_.InvalidateWeakPtrs();
+    if (TabStripModel* model = browser_->GetTabStripModel()) {
+      model->RemoveObserver(this);
+    }
+    browser_ = nullptr;
+  }
 
   WorkspaceService* service() { return service_; }
 
