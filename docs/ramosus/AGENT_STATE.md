@@ -316,3 +316,13 @@
 - The third script (check_phase2_more) left no crash; its failure was not captured (the runner filtered output) — most likely the window-placement/AX problem.
 - Re-armed the idle-time runner with unfiltered output: `run_when_idle.sh` (session scratchpad), logs under `/tmp/ramosus-run2-*`.
 - Rerun with the fix (13:10–13:18): no crash in any instance; all three scripts stopped at "timed out waiting for: no window". `pmset -g log` shows the display turned off at 12:55, so idle-time runs cannot see the test window (display off / screen likely locked). Idle-triggered runs are not re-armed; real-app checks need the owner to leave the display on and unlocked (or to run the three commands themselves).
+
+## Checkpoint 32 — 2026-12-12 (AU-08 passes in the real app)
+
+- The owner ran `check_auto_stage3.py` themselves (display on, desktop Space). Fixes on the way, each from a real run:
+  - The script started each pair on the tab already active (only 3 of 4 switches); now starts on the other tab (8ba019c).
+  - A test window on another Space (behind a full-screen app) has no AX windows; the script now stops early saying so (8a5440d).
+  - SplitNow found tabs by page id; with a page open in several tabs (a reused profile restored them) it split background copies. Now splits the handles of the tab selected and the one just left, and shows the split if accepted from a third tab; the script uses a fresh profile per run (5781309).
+  - The automatic split ran inside OnTabStripModelChanged → `FATAL tab_strip_model.cc:143 Check failed: !*guard_flag`. Now posted as a task (6277961). Contract tests for both.
+- Final run 14:56: RESULTS 10/10 (chips, splits ×3, promoted to auto, auto split, Undo unsplits), no FATAL. Evidence: `evidence/next-gen/s15-au08-*.jpg`.
+- Still without real-app evidence: `check_phase2_more.py`, and the hour/day rules (AU-03/05/06/07/09). Next: owner runs `python3 mac/tests/workspace/check_phase2_more.py /tmp/ramosus-more` from a desktop Space.
