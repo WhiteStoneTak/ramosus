@@ -16,6 +16,9 @@ group("all") {
     ":ramosus_workspace_tests",
     ":ramosus_workspace_store_tests",
     ":ramosus_sync_tests",
+    ":ramosus_studio_tests",
+    ":ramosus_studio_why_tests",
+    ":ramosus_studio_handoff_tests",
   ]
 }
 
@@ -132,6 +135,33 @@ executable("ramosus_workspace_store_tests") {
     "//base",
     "//crypto",
     "//sql",
+    "//url",
+  ]
+}
+
+executable("ramosus_studio_tests") {
+  testonly = true
+  sources = [ "ramosus_studio_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_studio_why_tests") {
+  testonly = true
+  sources = [ "ramosus_studio_why_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_studio_handoff_tests") {
+  testonly = true
+  sources = [ "ramosus_studio_handoff_test.cc" ]
+  deps = [
+    "//base",
     "//url",
   ]
 }

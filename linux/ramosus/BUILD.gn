@@ -131,6 +131,17 @@ source_set("ramosus") {
     "ramosus_search_engines.cc",
     "ramosus_search_engines.h",
     "ramosus_app_icon.h",
+    "ramosus_studio.cc",
+    "ramosus_studio.h",
+    "ramosus_studio_core.h",
+    "ramosus_studio_handoff.cc",
+    "ramosus_studio_handoff.h",
+    "ramosus_studio_handoff_core.h",
+    "ramosus_studio_inspector.cc",
+    "ramosus_studio_inspector.h",
+    "ramosus_studio_why.cc",
+    "ramosus_studio_why.h",
+    "ramosus_studio_why_core.h",
   ]
   if (is_mac) {
     sources += [
