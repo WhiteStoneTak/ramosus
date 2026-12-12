@@ -53,6 +53,14 @@ def ax_names(app):
     return [line.split("\t")[1] for line in out.splitlines() if "\t" in line]
 
 
+def onscreen(app):
+    """The test instance has a window on the current Space (AX and window
+    capture see nothing of one elsewhere)."""
+    rows = subprocess.run([str(app._winid()), "Ramosus"], capture_output=True,
+                          text=True).stdout.split("\n")
+    return any(r.split()[1:2] == [str(app.proc.pid)] for r in rows if r.strip())
+
+
 def window_texts(app):
     try:
         return driver.osa(str(HERE / "ax_texts.js"), str(app.proc.pid),
@@ -96,6 +104,7 @@ def main():
     try:
         app.start(extra=["--ramosus-updater-test-no-relaunch",
                          "--no-proxy-server"])
+        print("Keep the test window's Space in front until RESULTS.", flush=True)
         time.sleep(3)
         R["menu_item"] = choose_check_for_updates(app.proc.pid)
         print("menu item chosen:", R["menu_item"], flush=True)
@@ -111,8 +120,13 @@ def main():
                 print("pressed an Install button", flush=True)
                 time.sleep(3)
             except driver.DriverError:
+                if not onscreen(app):
+                    print("   the test window is off screen (another Space): "
+                          "switch to it and stay until RESULTS", flush=True)
+                    time.sleep(5)
+                    continue
                 # What Sparkle shows meanwhile (progress, or an error).
-                if pressed and time.time() > snapshot:
+                if time.time() > snapshot:
                     snapshot = time.time() + 15
                     texts = window_texts(app)
                     (WORK / "sparkle-windows.txt").write_text(texts)
