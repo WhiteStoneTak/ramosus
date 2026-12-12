@@ -287,6 +287,10 @@ std::vector<tabs::TabInterface*> TabsOf(BrowserWindowInterface* browser,
   TabStripModel* model = browser->GetTabStripModel();
   for (int i = 0; i < model->count(); ++i) {
     tabs::TabInterface* tab = model->GetTabAtIndex(i);
+    // A paused tab still closing (unload handlers) is no longer its tab.
+    if (IsClosingKeepingPage(tab->GetContents())) {
+      continue;
+    }
     if (std::optional<ActivitySlot> slot = ActivitySlotOf(browser, tab);
         slot && slot->id == id) {
       tabs.push_back(tab);

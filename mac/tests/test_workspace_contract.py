@@ -616,3 +616,14 @@ class KeepPagesOnCloseTest(unittest.TestCase):
                       function(binding, "void OnRemoved("))
         self.assertIn("SetUserData(kKeepPageOnCloseKey",
                       function(binding, "void ScopedKeepPagesOnClose::Close("))
+
+
+    def test_closing_tabs_no_longer_count(self):
+        """Resume right after a pause: the paused tabs still in the strip
+        must not make the Activity look open, nor hold their pages."""
+        self.assertIn("IsClosingKeepingPage(",
+                      function(read("mori_activities.cc"),
+                               "std::vector<tabs::TabInterface*> TabsOf("))
+        self.assertIn("IsClosingKeepingPage(",
+                      function(read("mori_page_binding.cc"),
+                               "tabs::TabInterface* TabForPage("))

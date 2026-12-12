@@ -700,7 +700,8 @@ tabs::TabInterface* TabForPage(Profile* profile, const std::string& page_id) {
         TabStripModel* model = browser->GetTabStripModel();
         for (int i = 0; model && i < model->count(); ++i) {
           tabs::TabInterface* tab = model->GetTabAtIndex(i);
-          if (PageIdOf(tab->GetContents()) == page_id) {
+          if (PageIdOf(tab->GetContents()) == page_id &&
+              !IsClosingKeepingPage(tab->GetContents())) {
             found = tab;
             return false;
           }
@@ -745,6 +746,10 @@ ScopedKeepPagesOnClose::~ScopedKeepPagesOnClose() {
   if (--KeepOnClose()[browser_] <= 0) {
     KeepOnClose().erase(browser_);
   }
+}
+
+bool IsClosingKeepingPage(const content::WebContents* contents) {
+  return contents && contents->GetUserData(kKeepPageOnCloseKey);
 }
 
 void ScopedKeepPagesOnClose::Close(TabStripModel* model,

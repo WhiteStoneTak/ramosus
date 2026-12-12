@@ -39,6 +39,10 @@ void SetPageId(content::WebContents* contents, const std::string& page_id);
 // The tab bound to `page_id` in any window of `profile`.
 tabs::TabInterface* TabForPage(Profile* profile, const std::string& page_id);
 
+// A tab ScopedKeepPagesOnClose::Close asked to close: it may stay in the
+// strip a moment (unload handlers) but no longer holds its page.
+bool IsClosingKeepingPage(const content::WebContents* contents);
+
 // Starts tracking `browser`'s tabs (called from CreateSidebarBar). Does
 // nothing while the workspace is off.
 void AttachWorkspaceWindow(BrowserWindowInterface* browser);
