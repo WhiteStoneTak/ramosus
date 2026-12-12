@@ -52,6 +52,8 @@ BASE_DECLARE_FEATURE(kRamosusMoveToFront);
 BASE_DECLARE_FEATURE(kRamosusAutoRules);
 // One Space per window (3.6, D-17), with the workspace on.
 BASE_DECLARE_FEATURE(kRamosusWorkspaceSpaces);
+// Trails (9.3), an experiment.
+BASE_DECLARE_FEATURE(kRamosusTrails);
 
 // A saved navigation list (4.3): entries without page state or POST data,
 // and the selected one.
@@ -159,6 +161,12 @@ class WorkspaceService : public ProfileObserver,
   void PutEvidence(workspace::Evidence evidence);
   void RemoveEvidence(const std::string& id);
 
+  // Trails (9.3), on this Mac only. Keys are workspace::TrailKeyOf values.
+  void ReinforceTrail(const std::string& from, const std::string& to);
+  std::vector<workspace::TrailEdge> TrailsFrom(const std::string& from) const;
+  // "Forget Learned Routes and Suggestions": every edge goes.
+  void ForgetTrails();
+
   // ProfileObserver:
   void OnProfileWillBeDestroyed(Profile* profile) override;
   // history::HistoryServiceObserver:
@@ -197,6 +205,8 @@ class WorkspaceService : public ProfileObserver,
   workspace::WriteBatch pending_;
   std::map<std::string, std::string> meta_cache_;
   std::map<std::string, workspace::Evidence> evidence_;
+  std::map<workspace::TrailKey, workspace::TrailEdge> trails_;
+  int64_t last_trail_sweep_ = 0;
   // Blobs not yet written, so a load right after a save finds them.
   std::map<std::string, std::string> unwritten_blobs_;
   // Encoded navigation lists kept for synchronous restores (Spaces).

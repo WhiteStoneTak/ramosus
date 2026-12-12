@@ -16,6 +16,7 @@
 
 #include "base/files/file_path.h"
 #include "chrome/browser/ui/views/mori/mori_evidence_core.h"
+#include "chrome/browser/ui/views/mori/mori_trails_core.h"
 #include "chrome/browser/ui/views/mori/mori_workspace_core.h"
 
 namespace sql {
@@ -56,6 +57,11 @@ struct WriteBatch {
   // Evidence (9.2): rows to upsert and ids to delete.
   std::vector<Evidence> evidence;
   std::set<std::string> deleted_evidence;
+  // Trails (9.3): edges to upsert or delete; `clear_trails` empties the
+  // table first ("Forget Learned Routes", all history deleted).
+  std::vector<TrailEdge> trail_edges;
+  std::set<TrailKey> deleted_trail_edges;
+  bool clear_trails = false;
 
   bool empty() const;
 };
@@ -95,6 +101,8 @@ class WorkspaceStore {
   std::optional<Model> Load();
   // Evidence rows (9.2), in (activity, path, pos) order.
   std::optional<std::vector<Evidence>> LoadEvidence();
+  // Trail edges (9.3).
+  std::optional<std::vector<TrailEdge>> LoadTrails();
   std::optional<std::string> GetMeta(const std::string& key);
 
   // All of `batch` or nothing.

@@ -238,7 +238,8 @@ void Offer(BrowserWindowInterface* browser,
 void NoteUndone(BrowserWindowInterface* browser, Rule rule) {
   Profile* profile = browser->GetProfile();
   WorkspaceService* service = LoadedService(profile);
-  if (!service || !autorules::Promotable(rule)) {
+  // No counting while learning is off (D-06, 6.8.4).
+  if (!service || !autorules::Promotable(rule) || !LearnsFromUse(profile)) {
     return;
   }
   autorules::Stats stats = LoadStats(service);
@@ -944,7 +945,8 @@ class WindowRules : public TabStripModelObserver {
     }
     std::optional<ActivitySlot> slot = ActivitySlotOf(browser_, tab);
     focus_.Note(slot ? slot->id : std::string(), Now());
-    if (AutoRuleOn(profile, Rule::kKeep)) {
+    // AU-06 counts days only while learning is on (D-06).
+    if (AutoRuleOn(profile, Rule::kKeep) && LearnsFromUse(profile)) {
       auto page = service->model().pages.find(*page_id);
       if (page != service->model().pages.end()) {
         Page used = autorules::WithUse(page->second, LocalDay());
@@ -1083,8 +1085,8 @@ void AcceptSuggestion(BrowserWindowInterface* browser) {
   std::move(pending.accept).Run();
   Profile* profile = browser->GetProfile();
   WorkspaceService* service = LoadedService(profile);
-  if (!service) {
-    return;
+  if (!service || !LearnsFromUse(profile)) {
+    return;  // No counting while learning is off (D-06, 6.8.4).
   }
   const Rule rule = pending.suggestion.rule;
   autorules::Stats stats = LoadStats(service);
@@ -1120,7 +1122,9 @@ void DismissSuggestion(BrowserWindowInterface* browser) {
   SuggestionCallbacks().Notify();
   if (WorkspaceService* service = LoadedService(browser->GetProfile())) {
     autorules::Stats stats = LoadStats(service);
-    autorules::Record(stats.rules[suggestion.rule].dismissed, Now());
+    if (LearnsFromUse(browser->GetProfile())) {
+      autorules::Record(stats.rules[suggestion.rule].dismissed, Now());
+    }
     const std::string key =
         autorules::SnoozeKey(suggestion.rule, suggestion.key);
     stats.snoozes[key] = autorules::AfterDismiss(stats.snoozes[key], Now());

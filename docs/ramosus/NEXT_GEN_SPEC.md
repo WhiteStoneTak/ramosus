@@ -1015,11 +1015,11 @@ CREATE TABLE evidence (
 | NG-EVD-04 | ページへ戻る道: テキストフラグメント | **引用から作る**（短ければ全文、長ければ最初と最後の 4 語を `textStart,textEnd` に。`-`・`,`・`&` は符号化）。仕様の `TextFragmentReceiver` によるレンダラーでの生成はしていない。同じ文が何度も出るページでは最初の箇所に飛ぶことがある |
 | NG-EVD-05 | 見る: 見出しの ⋯ → “Evidence · N”（今の Path のもの）。押すと、その箇所を強調したページを Activity の新しいタブで開く | 実装済み（Activity カードの “Evidence” タブと Peek での表示は未実装） |
 | NG-EVD-06 | 書き出し “Copy All as Markdown”（上の形式。日付は端末の地方時） | 実装・テスト済み |
-| NG-EVD-07 | Conditions・Note の編集、比較表（Phase 3b）、Keep in Main での Evidence の結び付け | 未実装（列は保存済み） |
+| NG-EVD-07 | Conditions・Note の編集と削除 | 実装済み（“Evidence · N” の各項目に Open／Conditions…／Note…／Remove。削除はトーストの Undo。Conditions と Note は 1 行 500 文字まで） |
+| NG-EVD-08 | 比較表（Phase 3b）、Keep in Main での Evidence の結び付け、⌘⌥E、開いている Activity がないときの行き先の選択 | 未実装 |
 
-Trail（§9.3、実験）は S16 の残りとして未着手。
 
-### 9.3 Trail — よく通る道（実験。NG-TRL-*）
+### 9.3 Trail — よく通る道（実験。NG-TRL-01〜NG-TRL-06）
 
 フラグ `RamosusTrails`（既定無効）。粘菌とアリの「繰り返し通る経路が太くなり、使われない経路は細る」（構想 8.1, 8.6）を、ナビゲーションの補助としてだけ使う。**タブの配置は変えない。**
 
@@ -1054,6 +1054,19 @@ CREATE TABLE trail_edge (
 - 記録しないもの: シークレット／ゲスト（ストア自体がない）、利用者の除外リストのサイト、`file:`、新しいタブ以外の `chrome:`。
 - 保持: `event` は 90 日【初期値】。辺は毎週、重み 0.5 未満を消す。履歴の削除に追従する（§5.4）。
 - 可視化（粘菌のような図）は Phase 3b で検討。v1 は一覧だけ。
+
+**要件番号と実装（S16、2026-12-12）**
+
+| ID | 内容 | 状態 |
+| --- | --- | --- |
+| NG-TRL-01 | `trail_edge` 表（上の定義。`CREATE TABLE IF NOT EXISTS` で、スキーマ版数は 2 のまま）。`event` 表は Trail に要らないので作っていない（Ready・Reflex の着手時に作る） | 実装・ストアのテスト済み |
+| NG-TRL-02 | 辺の更新: 同じウィンドウで 1 秒以上使ったページ A の後、10 分以内に B を使ったら `weight × 2^(−経過/7日) + 1`。キーは `scheme://host/path`（256 文字まで）。http(s) 以外と除外サイト（そのサブドメインを含む）は記録せず、そこで鎖が切れる | 実装・ユニットテスト済み（`mori_trails_core.h`） |
+| NG-TRL-03 | コマンドバーを空で開いたとき、今のページからの重み 3 以上の行き先を上位 3 件まで先頭に出す（行には host と path）。押すと開く | 実装済み。Saved のページを復元する動きは未実装（URL を開く） |
+| NG-TRL-04 | 毎週、重み 0.5 未満の辺を消す。履歴の削除に追従する（全部→全部、期間→その期間に使った辺、ページ→そのページが端の辺） | 実装・契約テスト済み |
+| NG-TRL-05 | D-06 の設定（Settings → Privacy → “Learning”、`RamosusTrails` か `RamosusAutoRules` が有効なとき）: “Learn from how I use Ramosus (on this Mac only)”（既定 On）、“Don't Learn From These Sites…”（カンマ区切りのホスト）、“Forget Learned Routes and Suggestions”（辺、提案の回数、Keep の日数を消す）。Off のとき、Trail は記録も表示もせず、自動の規則の受け入れ・断り・Undo の回数（昇格・降格）と AU-06 の日数も数えない（断った提案を休ませる記録は残す） | 実装・契約テスト済み |
+| NG-TRL-06 | フラグ `RamosusTrails`（既定無効） | 実装済み |
+
+**オーナーへの報告（§0.3 の D-06）**: 学習の既定値は **On**（D-06 のまま）。ただし Trail 自体は実験フラグ `RamosusTrails` が無効なので、今は何も記録しない。学習の設定は Settings → Privacy → Learning で見る・止める・消すことができる。
 
 ---
 

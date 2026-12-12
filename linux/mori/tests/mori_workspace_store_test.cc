@@ -311,6 +311,28 @@ void TestEvidence() {
   CHECK_EQ(store.LoadEvidence()->size(), 1u);
 }
 
+void TestTrails() {
+  WorkspaceStore store;
+  CHECK(store.OpenInMemory());
+  WriteBatch batch;
+  batch.trail_edges = {{"https://a/", "https://b/", 2.5, 3, 77},
+                       {"https://a/", "https://c/", 1.0, 1, 78}};
+  CHECK(store.Write(batch));
+  std::optional<std::vector<TrailEdge>> edges = store.LoadTrails();
+  CHECK(edges && edges->size() == 2u);
+  WriteBatch drop;
+  drop.deleted_trail_edges = {{"https://a/", "https://b/"}};
+  CHECK(store.Write(drop));
+  CHECK_EQ(store.LoadTrails()->size(), 1u);
+  CHECK(store.LoadTrails()->front() ==
+        (TrailEdge{"https://a/", "https://c/", 1.0, 1, 78}));
+  WriteBatch clear;
+  clear.clear_trails = true;
+  CHECK(!clear.empty());
+  CHECK(store.Write(clear));
+  CHECK(store.LoadTrails()->empty());
+}
+
 }  // namespace
 }  // namespace mori::workspace
 
@@ -323,6 +345,7 @@ int main() {
   mori::workspace::TestFileRecovery();
   mori::workspace::TestMigrationFromV1();
   mori::workspace::TestEvidence();
+  mori::workspace::TestTrails();
   std::printf("mori_workspace_store_tests: all passed\n");
   return 0;
 }

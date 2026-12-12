@@ -55,6 +55,9 @@
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
 #include "chrome/browser/ui/views/mori/mori_sync.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
+#include "chrome/browser/ui/views/mori/mori_spaces.h"
+#include "chrome/browser/ui/views/mori/mori_trails.h"
+#include "chrome/browser/ui/views/mori/mori_trails_core.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
@@ -1276,6 +1279,49 @@ class SettingsSheet : public views::View {
                  BoolPref(prefs::kHttpsOnlyModeEnabled)));
     Hint(tracking, u"Pages load over HTTPS, and Ramosus asks before opening a "
                    u"site that doesn't support it.");
+
+    // D-06 (NEXT_GEN_SPEC 14.4): what Ramosus learns, on this Mac only.
+    if ((base::FeatureList::IsEnabled(kRamosusTrails) ||
+         base::FeatureList::IsEnabled(kRamosusAutoRules)) &&
+        WorkspaceService::IsEnabledFor(profile())) {
+      Card* learning = Section(column, u"Learning");
+      const bool learns = LearnsFromUse(profile());
+      std::vector<std::pair<std::u16string, base::RepeatingClosure>> on_off;
+      on_off.emplace_back(
+          u"On", base::BindRepeating(&SetLearnsFromUse, profile(), true));
+      on_off.emplace_back(
+          u"Off", base::BindRepeating(&SetLearnsFromUse, profile(), false));
+      Field(learning, u"Learn from how I use Ramosus (on this Mac only)",
+            Choice(std::move(on_off), learns ? 0 : 1));
+      Hint(learning, u"Which pages you go between, and which suggestions you "
+                     u"take, so it can offer the next step. Never sent "
+                     u"anywhere. Not in private windows.");
+      learning->AddChildView(Buttons([&] {
+        std::vector<std::unique_ptr<views::View>> buttons;
+        buttons.push_back(TextButton(
+            u"Don't Learn From These Sites…", false,
+            base::BindRepeating(
+                [](BrowserWindowInterface* b) {
+                  PromptForName(
+                      b, u"Don't learn from these sites", u"Save",
+                      base::UTF8ToUTF16(LearningExcludedSites(b->GetProfile())),
+                      base::BindOnce(
+                          [](Profile* profile, std::u16string text) {
+                            const std::vector<std::string> sites =
+                                workspace::ParseExcludedSites(
+                                    base::UTF16ToUTF8(text));
+                            SetLearningExcludedSites(
+                                profile, base::JoinString(sites, ", "));
+                          },
+                          b->GetProfile()));
+                },
+                browser())));
+        buttons.push_back(TextButton(
+            u"Forget Learned Routes and Suggestions", false,
+            base::BindRepeating(&ForgetLearning, browser())));
+        return buttons;
+      }()));
+    }
 
     Card* clear = Section(column, u"Clear browsing data");
     Hint(clear, u"History, cookies, cached files and more, for a time range.");

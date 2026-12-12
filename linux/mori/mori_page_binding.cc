@@ -37,6 +37,7 @@
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "chrome/browser/ui/views/mori/mori_trails.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "chrome/browser/ui/views/mori/mori_workspace_hooks.h"
 #include "components/sessions/content/session_tab_helper.h"
@@ -566,6 +567,7 @@ class WindowTracker : public TabStripModelObserver {
     service_->PutPage(page);
     MoveRecentToFront(browser_, tab);
     NoteTabUsed(browser_, tab);
+    NoteTrailUse(browser_, tab->GetContents());
   }
 
   void ScheduleReconcile() {

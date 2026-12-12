@@ -277,3 +277,11 @@
 - Built Evidence (§9.2, NG-EVD-01–06): `mori_evidence_core.h` (CleanQuote, TextFragmentFor, EvidenceLink, EvidenceMarkdown) + `mori_evidence_tests`; `evidence` table, WriteBatch.evidence, `WorkspaceStore::LoadEvidence` + store test; service EvidenceOf/PutEvidence/RemoveEvidence; page menu "Keep as Evidence in ‘X’" (after Copy); header "Evidence · N" submenu (open passage, Copy All as Markdown).
 - Verified: unit tests (evidence, workspace, store, auto rules, spaces), Python tests (90), `mac/build.sh`. Not run in the real app.
 - Remaining in S16: Conditions/Note editing, comparison table, ⌘⌥E, Trail (experimental). Then Phase 4 (S17 Sync) needs a local sync server for its checks.
+
+## Checkpoint 26 — 2026-12-12 (S16 finished: Evidence editing, Trail, learning controls)
+
+- Evidence: per-item Open / Conditions… / Note… / Remove (Undo).
+- Trail (§9.3, flag `RamosusTrails` off): `mori_trails_core.h` + `mori_trails_tests`; `trail_edge` table + store test; service ReinforceTrail/TrailsFrom/ForgetTrails, weekly fade, history deletion; `mori_trails.{h,cc}` records on the 1 s dwell; command bar shows up to 3 "from here" rows.
+- D-06 controls: Settings → Privacy → Learning (On by default), excluded sites, Forget Learned Routes and Suggestions; learning Off also stops suggestion counts and AU-06 day counting.
+- Verified: six unit suites, Python tests (96), `mac/build.sh`. Not run in the real app.
+- Next: Phase 4 (S17 Workspace Sync, §10.1) — needs the local Mori Sync server for checks; or the remaining Phase 3b items.

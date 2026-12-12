@@ -32,6 +32,7 @@ BASE_FEATURE(kRamosusWorkspace, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusMoveToFront, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusAutoRules, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusWorkspaceSpaces, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kRamosusTrails, base::FEATURE_DISABLED_BY_DEFAULT);
 
 namespace {
 
@@ -193,6 +194,23 @@ void WorkspaceService::OnOpened(WorkspaceStore::OpenResult result,
             },
             weak_factory_.GetWeakPtr(), std::string(key)));
   }
+  // Trails (9.3).
+  store_.AsyncCall(&WorkspaceStore::LoadTrails)
+      .Then(base::BindOnce(
+          [](base::WeakPtr<WorkspaceService> self,
+             std::optional<std::vector<workspace::TrailEdge>> edges) {
+            if (!self || !edges) {
+              return;
+            }
+            for (workspace::TrailEdge& edge : *edges) {
+              const workspace::TrailKey key(edge.from, edge.to);
+              if (!self->trails_.contains(key) &&
+                  !self->pending_.clear_trails) {
+                self->trails_[key] = std::move(edge);
+              }
+            }
+          },
+          weak_factory_.GetWeakPtr()));
   // Evidence (9.2); rows whose Activity is gone are dropped.
   store_.AsyncCall(&WorkspaceStore::LoadEvidence)
       .Then(base::BindOnce(
@@ -684,6 +702,34 @@ void WorkspaceService::RemoveEvidence(const std::string& id) {
   ScheduleFlush(false);
 }
 
+void WorkspaceService::ReinforceTrail(const std::string& from,
+                                      const std::string& to) {
+  const workspace::TrailKey key(from, to);
+  auto it = trails_.find(key);
+  workspace::TrailEdge edge = workspace::Reinforce(
+      it == trails_.end() ? nullptr : &it->second, from, to, Now());
+  trails_[key] = edge;
+  pending_.deleted_trail_edges.erase(key);
+  std::erase_if(pending_.trail_edges, [&](const workspace::TrailEdge& e) {
+    return e.from == from && e.to == to;
+  });
+  pending_.trail_edges.push_back(std::move(edge));
+  ScheduleFlush(false);
+}
+
+std::vector<workspace::TrailEdge> WorkspaceService::TrailsFrom(
+    const std::string& from) const {
+  return workspace::FromHere(trails_, from, Now());
+}
+
+void WorkspaceService::ForgetTrails() {
+  trails_.clear();
+  pending_.trail_edges.clear();
+  pending_.deleted_trail_edges.clear();
+  pending_.clear_trails = true;
+  ScheduleFlush(false);
+}
+
 void WorkspaceService::SetMeta(const std::string& key, std::string value) {
   meta_cache_[key] = value;
   pending_.meta[key] = std::move(value);
@@ -860,6 +906,14 @@ void WorkspaceService::LoadCheckpointBody(
 
 void WorkspaceService::DailyCleanup() {
   const int64_t now = Now();
+  // Trails (9.3): once a week, edges that faded below 0.5 go.
+  if (now - last_trail_sweep_ >= 7 * workspace::kTrailMicrosPerDay) {
+    last_trail_sweep_ = now;
+    for (const workspace::TrailKey& key : workspace::FadedEdges(trails_, now)) {
+      trails_.erase(key);
+      pending_.deleted_trail_edges.insert(key);
+    }
+  }
   const int64_t cutoff = now - kArchiveRetention.InMicroseconds();
   // Drop archived pages from the model first, so it matches the store.
   ChangeSet changes;
@@ -920,6 +974,28 @@ void WorkspaceService::OnHistoryDeletions(
   if (deletion_info.restrict_urls()) {
     urls.insert(deletion_info.restrict_urls()->begin(),
                 deletion_info.restrict_urls()->end());
+  }
+  // Trails follow too: all history → none; a time range → edges used in
+  // it; pages → edges that start or end on them.
+  if (all) {
+    ForgetTrails();
+  } else {
+    std::set<std::string> keys;
+    for (const GURL& url : urls) {
+      keys.insert(workspace::TrailKeyOf(url));
+    }
+    for (auto it = trails_.begin(); it != trails_.end();) {
+      const workspace::TrailEdge& edge = it->second;
+      const bool in_range =
+          range.IsValid() && edge.last >= ToMicros(range.begin()) &&
+          (range.end().is_null() || edge.last <= ToMicros(range.end()));
+      if (in_range || keys.contains(edge.from) || keys.contains(edge.to)) {
+        pending_.deleted_trail_edges.insert(it->first);
+        it = trails_.erase(it);
+      } else {
+        ++it;
+      }
+    }
   }
   std::vector<std::string> purge;
   for (const auto& [id, page] : model_.pages) {

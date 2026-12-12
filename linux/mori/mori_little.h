@@ -48,6 +48,14 @@ void SetArchiveAfterHours(Profile* profile, int hours);
 bool SortTodayByRecentUse(Profile* profile);
 void SetSortTodayByRecentUse(Profile* profile, bool by_use);
 
+// Settings -> Privacy -> "Learn from how I use Ramosus (on this Mac only)"
+// (NEXT_GEN_SPEC D-06, 14.4): On by default. The excluded sites are a
+// comma-separated list of hosts.
+bool LearnsFromUse(Profile* profile);
+void SetLearnsFromUse(Profile* profile, bool learns);
+std::string LearningExcludedSites(Profile* profile);
+void SetLearningExcludedSites(Profile* profile, std::string sites);
+
 // Settings -> Tabs -> "Automatic organizing" (NEXT_GEN_SPEC 6.8): a rule's
 // mode name ("off", "suggest", "auto"), nullopt while at its default.
 std::optional<std::string> GetAutoRuleSetting(Profile* profile,

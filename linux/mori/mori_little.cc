@@ -114,6 +114,17 @@ class Settings {
     Save();
   }
 
+  bool learns() const { return learns_; }
+  void set_learns(bool learns) {
+    learns_ = learns;
+    Save();
+  }
+  const std::string& learn_excluded() const { return learn_excluded_; }
+  void set_learn_excluded(std::string sites) {
+    learn_excluded_ = std::move(sites);
+    Save();
+  }
+
   std::optional<std::string> auto_rule(std::string_view key) const {
     auto it = auto_rules_.find(std::string(key));
     return it == auto_rules_.end() ? std::nullopt
@@ -158,6 +169,11 @@ class Settings {
       if (const std::string* sort = value->GetDict().FindString("sort_today")) {
         sort_today_by_use_ = *sort != "newest";
       }
+      learns_ = value->GetDict().FindBool("learn_from_use").value_or(true);
+      if (const std::string* sites =
+              value->GetDict().FindString("learn_excluded_sites")) {
+        learn_excluded_ = *sites;
+      }
       if (const base::DictValue* rules =
               value->GetDict().FindDict("auto_rules")) {
         for (const auto [key, mode] : *rules) {
@@ -183,6 +199,8 @@ class Settings {
     file_.Write(base::Value(
         base::DictValue()
             .Set("auto_rules", std::move(rules))
+            .Set("learn_from_use", learns_)
+            .Set("learn_excluded_sites", learn_excluded_)
             .Set("external_links",
                  links_in_little_ ? "little_window" : "current_space")
             .Set("archive_after_hours", archive_after_hours_)
@@ -199,6 +217,10 @@ class Settings {
   // Automatic rules (NEXT_GEN_SPEC 6.8): rule key -> "off"/"suggest"/"auto",
   // only the ones changed from their default.
   std::map<std::string, std::string> auto_rules_;
+  // D-06: learning from use on this Mac (Trails, suggestion counts, Keep
+  // days). On by default; sites listed here are never learned from.
+  bool learns_ = true;
+  std::string learn_excluded_;
   // Mori's spaces were tab groups; their tabs came out of them.
   bool spaces_ungrouped_ = false;
   bool loaded_ = false;
@@ -532,6 +554,22 @@ bool SortTodayByRecentUse(Profile* profile) {
 
 void SetSortTodayByRecentUse(Profile* profile, bool by_use) {
   Settings::For(profile)->set_sort_today_by_use(by_use);
+}
+
+bool LearnsFromUse(Profile* profile) {
+  return Settings::For(profile)->learns();
+}
+
+void SetLearnsFromUse(Profile* profile, bool learns) {
+  Settings::For(profile)->set_learns(learns);
+}
+
+std::string LearningExcludedSites(Profile* profile) {
+  return Settings::For(profile)->learn_excluded();
+}
+
+void SetLearningExcludedSites(Profile* profile, std::string sites) {
+  Settings::For(profile)->set_learn_excluded(std::move(sites));
 }
 
 std::optional<std::string> GetAutoRuleSetting(Profile* profile,

@@ -80,6 +80,10 @@ CREATE TABLE IF NOT EXISTS evidence (
   conditions TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
   captured INTEGER NOT NULL, pos INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS evidence_place ON evidence(activity_id, path_id, pos);
+CREATE TABLE IF NOT EXISTS trail_edge (
+  from_key TEXT NOT NULL, to_key TEXT NOT NULL, weight REAL NOT NULL,
+  count INTEGER NOT NULL, last INTEGER NOT NULL,
+  PRIMARY KEY (from_key, to_key));
 CREATE TABLE IF NOT EXISTS checkpoint_ref (
   checkpoint_id TEXT NOT NULL, hash TEXT NOT NULL,
   PRIMARY KEY (checkpoint_id, hash));
@@ -153,7 +157,8 @@ bool WriteBatch::empty() const {
          deleted_activities.empty() && deleted_paths.empty() &&
          deleted_pages.empty() && deleted_scenes.empty() && blobs.empty() &&
          checkpoints.empty() && deleted_checkpoints.empty() && meta.empty() &&
-         evidence.empty() && deleted_evidence.empty();
+         evidence.empty() && deleted_evidence.empty() && trail_edges.empty() &&
+         deleted_trail_edges.empty() && !clear_trails;
 }
 
 WorkspaceStore::WorkspaceStore() = default;
@@ -633,7 +638,56 @@ bool WorkspaceStore::Write(const WriteBatch& batch) {
                   batch.deleted_evidence)) {
     return false;
   }
+  if (batch.clear_trails && !db_->Execute("DELETE FROM trail_edge")) {
+    return false;
+  }
+  for (const TrailEdge& edge : batch.trail_edges) {
+    sql::Statement s(db_->GetCachedStatement(
+        SQL_FROM_HERE,
+        "INSERT OR REPLACE INTO trail_edge (from_key, to_key, weight, count, "
+        "last) VALUES (?,?,?,?,?)"));
+    s.BindString(0, edge.from);
+    s.BindString(1, edge.to);
+    s.BindDouble(2, edge.weight);
+    s.BindInt64(3, edge.count);
+    s.BindInt64(4, edge.last);
+    if (!s.Run()) {
+      return false;
+    }
+  }
+  for (const TrailKey& key : batch.deleted_trail_edges) {
+    sql::Statement s(db_->GetCachedStatement(
+        SQL_FROM_HERE,
+        "DELETE FROM trail_edge WHERE from_key = ? AND to_key = ?"));
+    s.BindString(0, key.first);
+    s.BindString(1, key.second);
+    if (!s.Run()) {
+      return false;
+    }
+  }
   return transaction.Commit();
+}
+
+std::optional<std::vector<TrailEdge>> WorkspaceStore::LoadTrails() {
+  if (!is_open()) {
+    return std::nullopt;
+  }
+  sql::Statement s(db_->GetUniqueStatement(
+      "SELECT from_key, to_key, weight, count, last FROM trail_edge"));
+  std::vector<TrailEdge> edges;
+  while (s.Step()) {
+    TrailEdge edge;
+    edge.from = s.ColumnString(0);
+    edge.to = s.ColumnString(1);
+    edge.weight = s.ColumnDouble(2);
+    edge.count = static_cast<int>(s.ColumnInt64(3));
+    edge.last = s.ColumnInt64(4);
+    edges.push_back(std::move(edge));
+  }
+  if (!s.Succeeded()) {
+    return std::nullopt;
+  }
+  return edges;
 }
 
 std::optional<std::vector<Evidence>> WorkspaceStore::LoadEvidence() {

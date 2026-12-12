@@ -20,7 +20,7 @@ WORKSPACE_SOURCES = [
     "mori_workspace.cc", "mori_workspace_store.cc", "mori_page_binding.cc",
     "mori_recent_order.cc", "mori_activities.cc", "mori_rewind.cc",
     "mori_workspace_core.h", "mori_auto_rules.cc", "mori_auto_rules_core.h",
-    "mori_evidence_core.h",
+    "mori_evidence_core.h", "mori_trails.cc", "mori_trails_core.h",
 ]
 
 
@@ -92,6 +92,7 @@ class FlagsTest(unittest.TestCase):
             sorted(flags),
             [("kRamosusAutoRules", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusMoveToFront", "FEATURE_DISABLED_BY_DEFAULT"),
+             ("kRamosusTrails", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusWorkspace", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusWorkspaceSpaces", "FEATURE_DISABLED_BY_DEFAULT")])
 
@@ -328,6 +329,46 @@ class EvidenceTest(unittest.TestCase):
         body = function(read("mori_evidence_core.h"), "inline std::string EvidenceMarkdown(")
         for part in ('"> "', '"— ["', '"), accessed "', '" Conditions: "'):
             self.assertIn(part, body)
+
+
+class LearningTest(unittest.TestCase):
+    """D-06 / 9.3: learning on this Mac only, visible, stoppable, erasable."""
+
+    def test_trails_need_learning_on(self):
+        body = function(read("mori_trails.cc"), "bool TrailsOn(Profile* profile)")
+        self.assertIn("kRamosusTrails", body)
+        self.assertIn("LearnsFromUse(profile)", body)
+        self.assertIn("IsEnabledFor(profile)", body)
+
+    def test_suggestion_counts_need_learning_on(self):
+        source = read("mori_auto_rules.cc")
+        self.assertIn("LearnsFromUse", function(source, "void NoteUndone("))
+        self.assertIn("LearnsFromUse", function(source, "void AcceptSuggestion("))
+        self.assertIn("LearnsFromUse", function(source, "void TabUsed(tabs::TabInterface* tab)"))
+
+    def test_excluded_and_internal_pages_are_not_learned(self):
+        core = read("mori_trails_core.h")
+        start = core.index("inline std::string TrailKeyOf(")
+        body = core[start:core.index("\n}\n", start)]
+        self.assertIn("SchemeIsHTTPOrHTTPS", body)
+        self.assertIn("excluded", body)
+        self.assertIn("ParseExcludedSites(LearningExcludedSites(profile))",
+                      function(read("mori_trails.cc"), "void NoteTrailUse("))
+
+    def test_forget_clears_everything_learned(self):
+        body = function(read("mori_trails.cc"), "void ForgetLearning(")
+        for part in ("ForgetTrails()", '"auto_rule_stats"', "use_days = 0"):
+            self.assertIn(part, body)
+
+    def test_history_deletion_reaches_trails(self):
+        body = function(read("mori_workspace.cc"), "void WorkspaceService::OnHistoryDeletions(")
+        self.assertIn("ForgetTrails()", body)
+        self.assertIn("deleted_trail_edges", body)
+
+    def test_trails_never_move_tabs(self):
+        source = read("mori_trails.cc")
+        for api in ("MoveWebContentsAt", "MovePage", "CloseWebContentsAt"):
+            self.assertNotIn(api, source)
 
 
 class OrderTest(unittest.TestCase):

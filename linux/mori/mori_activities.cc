@@ -692,12 +692,11 @@ class ActivityHeader : public views::View,
       return;
     }
     if (command_id >= kEvidenceBase) {
-      const size_t index = static_cast<size_t>(command_id - kEvidenceBase);
+      const size_t index =
+          static_cast<size_t>((command_id - kEvidenceBase) / 4);
+      const int action = (command_id - kEvidenceBase) % 4;
       if (index < evidence_.size()) {
-        // The passage, highlighted, as a tab of this Activity.
-        PlaceNextNewTabInActivity(browser_, id_);
-        chrome::AddTabAt(browser_, GURL(workspace::EvidenceLink(evidence_[index])),
-                         -1, /*foreground=*/true);
+        EvidenceAction(evidence_[index], action);
       }
       return;
     }
@@ -809,6 +808,61 @@ class ActivityHeader : public views::View,
         u"Activity " + title_ + u", " + base::NumberToString16(live) +
         u" open, " + base::NumberToString16(saved) + u" saved");
     SchedulePaint();
+  }
+
+  // 0 open (the passage, highlighted, as a tab of this Activity),
+  // 1 conditions, 2 note, 3 remove (with Undo).
+  void EvidenceAction(workspace::Evidence evidence, int action) {
+    WorkspaceService* service = ServiceFor(browser_);
+    if (!service) {
+      return;
+    }
+    switch (action) {
+      case 0:
+        PlaceNextNewTabInActivity(browser_, id_);
+        chrome::AddTabAt(browser_, GURL(workspace::EvidenceLink(evidence)), -1,
+                         /*foreground=*/true);
+        return;
+      case 1:
+      case 2: {
+        const bool conditions = action == 1;
+        PromptForName(
+            browser_, conditions ? u"Conditions" : u"Note", u"Save",
+            base::UTF8ToUTF16(conditions ? evidence.conditions : evidence.note),
+            base::BindOnce(
+                [](base::WeakPtr<BrowserWindowInterface> weak,
+                   workspace::Evidence evidence, bool conditions,
+                   std::u16string text) {
+                  WorkspaceService* service = ServiceFor(weak.get());
+                  if (!service) {
+                    return;
+                  }
+                  std::string value(base::TrimWhitespaceASCII(
+                      base::UTF16ToUTF8(text), base::TRIM_ALL));
+                  if (value.size() > 500) {
+                    value.resize(500);
+                  }
+                  (conditions ? evidence.conditions : evidence.note) =
+                      workspace::CleanQuote(value);
+                  service->PutEvidence(evidence);
+                },
+                browser_->GetWeakPtr(), evidence, conditions));
+        return;
+      }
+      case 3:
+        service->RemoveEvidence(evidence.id);
+        ShowToastWithAction(
+            browser_, u"Removed Evidence", "trash", u"Undo",
+            base::BindOnce(
+                [](base::WeakPtr<BrowserWindowInterface> weak,
+                   workspace::Evidence evidence) {
+                  if (WorkspaceService* service = ServiceFor(weak.get())) {
+                    service->PutEvidence(evidence);
+                  }
+                },
+                browser_->GetWeakPtr(), evidence));
+        return;
+    }
   }
 
   void SetHovered(bool hovered) {
@@ -931,12 +985,34 @@ class ActivityHeader : public views::View,
         service->EvidenceOf(id_, activity->current_path_id);
     if (!evidence.empty()) {
       evidence_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+      evidence_item_menus_.clear();
       for (size_t i = 0; i < evidence.size() && i < 30; ++i) {
         evidence_.push_back(evidence[i]);
-        evidence_menu_->AddItem(
-            kEvidenceBase + static_cast<int>(i),
+        // Each quote: open it, say under which conditions, a note, remove.
+        auto item = std::make_unique<ui::SimpleMenuModel>(this);
+        const int base_id = kEvidenceBase + static_cast<int>(i) * 4;
+        item->AddItemWithIcon(base_id, u"Open", icon("eye"));
+        item->AddItemWithIcon(
+            base_id + 1,
+            evidence[i].conditions.empty()
+                ? std::u16string(u"Conditions…")
+                : u"Conditions: " + workspace::autorules::ShortName(
+                                        base::UTF8ToUTF16(evidence[i].conditions)),
+            icon("pencil"));
+        item->AddItemWithIcon(
+            base_id + 2,
+            evidence[i].note.empty()
+                ? std::u16string(u"Note…")
+                : u"Note: " + workspace::autorules::ShortName(
+                                  base::UTF8ToUTF16(evidence[i].note)),
+            icon("pencil"));
+        item->AddItemWithIcon(base_id + 3, u"Remove", icon("trash"));
+        evidence_menu_->AddSubMenu(
+            0,
             workspace::autorules::ShortName(
-                base::UTF8ToUTF16("“" + evidence[i].quote + "”")));
+                base::UTF8ToUTF16("“" + evidence[i].quote + "”")),
+            item.get());
+        evidence_item_menus_.push_back(std::move(item));
       }
       evidence_menu_->AddSeparator(ui::NORMAL_SEPARATOR);
       evidence_menu_->AddItemWithIcon(kCopyEvidence, u"Copy All as Markdown",
@@ -976,6 +1052,7 @@ class ActivityHeader : public views::View,
   std::unique_ptr<ui::SimpleMenuModel> paths_menu_;
   std::vector<std::string> paths_;
   std::unique_ptr<ui::SimpleMenuModel> evidence_menu_;
+  std::vector<std::unique_ptr<ui::SimpleMenuModel>> evidence_item_menus_;
   std::vector<workspace::Evidence> evidence_;
   std::unique_ptr<views::MenuRunner> runner_;
   base::CallbackListSubscription workspace_subscription_;

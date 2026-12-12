@@ -33,6 +33,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/mori/mori_commands.h"
+#include "chrome/browser/ui/views/mori/mori_trails.h"
 #include "chrome/browser/ui/views/mori/mori_corners.h"
 #include "chrome/browser/ui/views/mori/mori_film.h"
 #include "chrome/browser/ui/views/mori/mori_glass.h"
@@ -606,8 +607,21 @@ class CommandBar : public views::View,
       return a->GetContents()->GetLastActiveTimeTicks() >
              b->GetContents()->GetLastActiveTimeTicks();
     });
+    // Trails (NEXT_GEN_SPEC 9.3): where people go from here, first.
+    if (tabs::TabInterface* active = model->GetActiveTab()) {
+      for (const GURL& url : TrailSuggestions(
+               browser, active->GetContents()->GetLastCommittedURL())) {
+        std::u16string place =
+            base::UTF8ToUTF16(std::string(url.host()) + std::string(url.path()));
+        if (place.starts_with(u"www.")) {
+          place = place.substr(4);
+        }
+        AddIdleMatch(omnibox::AutocompleteMatchType::kHistoryUrl, url, place);
+      }
+    }
+    const size_t trail_rows = matches_.size();
     for (tabs::TabInterface* tab : tabs) {
-      if (matches_.size() == kIdleTabs) {
+      if (matches_.size() == kIdleTabs + trail_rows) {
         break;
       }
       content::WebContents* contents = tab->GetContents();
