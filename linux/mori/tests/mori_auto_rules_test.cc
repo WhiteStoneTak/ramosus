@@ -275,6 +275,77 @@ void Focus() {
   CHECK_EQ(run.selections, 1);
 }
 
+void SideBySide() {
+  Alternation alt;
+  CHECK(!alt.Note("a", kNow));
+  CHECK(!alt.Note("b", kNow + 1));
+  CHECK(!alt.Note("a", kNow + 2));
+  CHECK(!alt.Note("b", kNow + 3));
+  std::optional<std::pair<std::string, std::string>> pair =
+      alt.Note("a", kNow + 4);  // Four switches.
+  CHECK(pair && pair->first == "a" && pair->second == "b");
+  CHECK(alt.picks.empty());
+  // A third tab breaks the run; so does a pick outside (empty key).
+  alt.Note("a", kNow);
+  alt.Note("b", kNow);
+  alt.Note("c", kNow);
+  alt.Note("b", kNow);
+  CHECK(!alt.Note("c", kNow));
+  alt.Note("", kNow);
+  CHECK(alt.picks.empty());
+  // Too slow: older picks fall out of the 90 seconds.
+  alt.Note("a", kNow);
+  alt.Note("b", kNow + kAlternationWindow / 2);
+  alt.Note("a", kNow + kAlternationWindow);
+  alt.Note("b", kNow + kAlternationWindow + 10);
+  CHECK(!alt.Note("a", kNow + kAlternationWindow + 20));
+}
+
+void Promotion() {
+  CHECK(Promotable(Rule::kSideBySide) && Promotable(Rule::kGroup) &&
+        Promotable(Rule::kResume) && !Promotable(Rule::kPause));
+  RuleStats stats;
+  Record(stats.accepted, kNow - 2 * kDay);
+  Record(stats.accepted, kNow - kDay);
+  CHECK(!ShouldPromote(stats, kNow));
+  Record(stats.accepted, kNow);
+  CHECK(ShouldPromote(stats, kNow));
+  Record(stats.dismissed, kNow);
+  CHECK(!ShouldPromote(stats, kNow));
+  // Old accepts do not count.
+  CHECK(!ShouldPromote(RuleStats{{kNow - 20 * kDay, kNow - 19 * kDay,
+                                  kNow - 18 * kDay}, {}, {}}, kNow));
+  RuleStats undone;
+  Record(undone.undone, kNow - 8 * kDay);
+  Record(undone.undone, kNow - kDay);
+  CHECK(!ShouldDemote(undone, kNow));
+  Record(undone.undone, kNow);
+  CHECK(ShouldDemote(undone, kNow));
+  // Bounded history.
+  RuleStats many;
+  for (int i = 0; i < 30; ++i) {
+    Record(many.accepted, kNow + i);
+  }
+  CHECK_EQ(many.accepted.size(), kStatsKept);
+  CHECK_EQ(many.accepted.back(), kNow + 29);
+
+  Snooze snooze;
+  snooze = AfterDismiss(snooze, kNow);
+  CHECK(Snoozed(snooze, kNow + kDay - 1));
+  CHECK(!Snoozed(snooze, kNow + kDay));
+  snooze = AfterDismiss(AfterDismiss(snooze, kNow), kNow);
+  CHECK_EQ(snooze.dismissed, 3);
+  CHECK(Snoozed(snooze, kNow + 29 * kDay));
+
+  // Round trip through the stored JSON.
+  Stats all;
+  all.rules[Rule::kSideBySide] = stats;
+  all.rules[Rule::kGroup] = undone;
+  all.snoozes[SnoozeKey(Rule::kSideBySide, "a|b")] = snooze;
+  CHECK(StatsFromValue(StatsToValue(all)) == all);
+  CHECK(StatsFromValue(base::DictValue()) == Stats());
+}
+
 void Notices() {
   CHECK(MayNotify(std::nullopt, kNow));
   CHECK(!MayNotify(kNow - kNoticeGap + 1, kNow));
@@ -292,6 +363,8 @@ int main() {
   Group();
   Keep();
   Focus();
+  SideBySide();
+  Promotion();
   Notices();
   std::cout << "Auto rules regressions passed\n";
 }

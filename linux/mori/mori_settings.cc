@@ -1160,8 +1160,7 @@ class SettingsSheet : public views::View {
                u"library's Archive. Favorites and playing tabs stay.");
     if (base::FeatureList::IsEnabled(kRamosusAutoRules) &&
         WorkspaceService::IsEnabledFor(profile())) {
-      // NEXT_GEN_SPEC 6.8: stages 1 and 2; Suggest arrives with the
-      // suggestion chip (stage 3).
+      // NEXT_GEN_SPEC 6.8, all rules.
       using workspace::autorules::Mode;
       using workspace::autorules::Rule;
       static constexpr std::pair<Rule, const char16_t*> kRules[] = {
@@ -1173,17 +1172,29 @@ class SettingsSheet : public views::View {
           {Rule::kGroup, u"Group related tabs"},
           {Rule::kKeep, u"Keep pages I return to"},
           {Rule::kFocus, u"Focus automatically"},
+          {Rule::kSideBySide, u"Side by side when comparing"},
       };
       for (const auto& [rule, label] : kRules) {
-        const bool on = AutoRuleMode(profile(), rule) == Mode::kAuto;
+        // Group, Resume and Side by side can also ask first (6.8.4).
+        std::vector<Mode> choices = {Mode::kAuto};
+        if (workspace::autorules::Promotable(rule)) {
+          choices.push_back(Mode::kSuggest);
+        }
+        choices.push_back(Mode::kOff);
+        const Mode current = AutoRuleMode(profile(), rule);
         std::vector<std::pair<std::u16string, base::RepeatingClosure>> modes;
-        modes.emplace_back(u"Automatic",
-                           base::BindRepeating(&SetAutoRuleMode, profile(),
-                                               rule, Mode::kAuto));
-        modes.emplace_back(u"Off",
-                           base::BindRepeating(&SetAutoRuleMode, profile(),
-                                               rule, Mode::kOff));
-        Field(idle, label, Choice(std::move(modes), on ? 0 : 1));
+        int chosen = 0;
+        for (size_t i = 0; i < choices.size(); ++i) {
+          if (choices[i] == current) {
+            chosen = static_cast<int>(i);
+          }
+          modes.emplace_back(choices[i] == Mode::kAuto      ? u"Automatic"
+                             : choices[i] == Mode::kSuggest ? u"Ask First"
+                                                            : u"Off",
+                             base::BindRepeating(&SetAutoRuleMode, profile(),
+                                                 rule, choices[i]));
+        }
+        Field(idle, label, Choice(std::move(modes), chosen));
       }
       Hint(idle, u"Ramosus does these on its own and tells you each time, "
                  u"with Undo.");

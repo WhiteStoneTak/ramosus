@@ -16,6 +16,8 @@
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/i18n/time_formatting.h"
+#include "base/json/json_reader.h"
+#include "base/json/json_writer.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
@@ -38,6 +40,9 @@
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "components/performance_manager/public/performance_manager.h"
 #include "components/search_engines/template_url.h"
+#include "components/split_tabs/split_tab_visual_data.h"
+#include "components/tabs/public/split_tab_data.h"
+#include "chrome/browser/ui/tabs/split_tab_metrics.h"
 #include "components/search_engines/template_url_service.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
@@ -156,6 +161,102 @@ std::string DomainOf(const GURL& url) {
   return domain.empty() ? std::string(url.host()) : domain;
 }
 
+// ---- Suggestions, promotion, demotion (6.8.4) -------------------------------
+
+constexpr char kStatsKey[] = "auto_rule_stats";
+
+autorules::Stats LoadStats(WorkspaceService* service) {
+  if (std::optional<std::string> json = service->Meta(kStatsKey)) {
+    if (std::optional<base::Value> value = base::JSONReader::Read(*json, 0);
+        value && value->is_dict()) {
+      return autorules::StatsFromValue(value->GetDict());
+    }
+  }
+  return autorules::Stats();
+}
+
+void SaveStats(WorkspaceService* service, const autorules::Stats& stats) {
+  service->SetMeta(kStatsKey,
+                   base::WriteJson(autorules::StatsToValue(stats)).value_or("{}"));
+}
+
+std::u16string RuleDoing(Rule rule) {
+  switch (rule) {
+    case Rule::kGroup:
+      return u"grouping tabs";
+    case Rule::kResume:
+      return u"bringing back paused Activities";
+    case Rule::kSideBySide:
+      return u"putting tabs side by side";
+    default:
+      return u"doing this";
+  }
+}
+
+struct PendingSuggestion {
+  Suggestion suggestion;
+  base::OnceClosure accept;
+};
+
+std::map<BrowserWindowInterface*, PendingSuggestion>& Pending() {
+  static base::NoDestructor<
+      std::map<BrowserWindowInterface*, PendingSuggestion>>
+      pending;
+  return *pending;
+}
+
+base::RepeatingClosureList& SuggestionCallbacks() {
+  static base::NoDestructor<base::RepeatingClosureList> callbacks;
+  return *callbacks;
+}
+
+// Shows one suggestion in the window's chip (replacing any other), unless
+// its key was turned down recently.
+void Offer(BrowserWindowInterface* browser,
+           Rule rule,
+           const std::string& key,
+           std::u16string text,
+           std::u16string action,
+           base::OnceClosure accept) {
+  WorkspaceService* service = LoadedService(browser->GetProfile());
+  if (!service) {
+    return;
+  }
+  const autorules::Stats stats = LoadStats(service);
+  if (auto it = stats.snoozes.find(autorules::SnoozeKey(rule, key));
+      it != stats.snoozes.end() && autorules::Snoozed(it->second, Now())) {
+    return;
+  }
+  Pending()[browser] = {Suggestion{rule, key, std::move(text),
+                                   std::move(action)},
+                        std::move(accept)};
+  SuggestionCallbacks().Notify();
+}
+
+// An automatic action of `rule` was undone: twice in a week and the rule
+// asks first from now on (said once).
+void NoteUndone(BrowserWindowInterface* browser, Rule rule) {
+  Profile* profile = browser->GetProfile();
+  WorkspaceService* service = LoadedService(profile);
+  if (!service || !autorules::Promotable(rule)) {
+    return;
+  }
+  autorules::Stats stats = LoadStats(service);
+  autorules::RuleStats& rule_stats = stats.rules[rule];
+  autorules::Record(rule_stats.undone, Now());
+  const bool demote = AutoRuleMode(profile, rule) == Mode::kAuto &&
+                      autorules::ShouldDemote(rule_stats, Now());
+  if (demote) {
+    rule_stats.undone.clear();
+    SetAutoRuleMode(profile, rule, Mode::kSuggest);
+  }
+  SaveStats(service, stats);
+  if (demote) {
+    ShowToast(browser, u"Ramosus will ask before " + RuleDoing(rule),
+              "lightbulb");
+  }
+}
+
 // A page Ramosus may close for an automatic pause: Chromium's own discard
 // protection (audio, capture, PiP, form input, ...; NEXT_GEN_SPEC 3.4).
 // Unknown counts as protected.
@@ -183,23 +284,14 @@ bool Protected(content::WebContents* contents) {
          result == CanDiscardResult::kDisallowed;
 }
 
-void ResumeOnRevisit(base::WeakPtr<BrowserWindowInterface> weak,
-                     tabs::TabHandle handle,
-                     autorules::PausedMatch match,
-                     int attempt) {
+// AU-04's action, automatic or accepted from the chip.
+void ResumeNow(base::WeakPtr<BrowserWindowInterface> weak,
+               tabs::TabHandle handle,
+               autorules::PausedMatch match,
+               bool automatic) {
   BrowserWindowInterface* browser = weak.get();
   tabs::TabInterface* tab = handle.Get();
   if (!browser || !tab || !tab->GetContents()) {
-    return;
-  }
-  // The row moves into the Activity: not while the sidebar is in use.
-  if (SidebarBusy(browser)) {
-    if (attempt < kBusyRetries) {
-      base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
-          FROM_HERE,
-          base::BindOnce(&ResumeOnRevisit, weak, handle, match, attempt + 1),
-          kBusyRetry);
-    }
     return;
   }
   Profile* profile = browser->GetProfile();
@@ -222,9 +314,6 @@ void ResumeOnRevisit(base::WeakPtr<BrowserWindowInterface> weak,
                            contents->GetLastCommittedURL())) {
     return;
   }
-  if (!TakeNoticeSlot(browser)) {
-    return;  // Next revisit, not silently (6.8.3).
-  }
   const Page before_tab = current->second;
   const Page before_saved = saved->second;
   const std::u16string title = base::UTF8ToUTF16(activity->second.title);
@@ -244,12 +333,16 @@ void ResumeOnRevisit(base::WeakPtr<BrowserWindowInterface> weak,
       browser, u"Resumed “" + title + u"”", "layers", u"Undo",
       base::BindOnce(
           [](base::WeakPtr<BrowserWindowInterface> weak, tabs::TabHandle handle,
-             Page before_tab, Page before_saved, std::string activity_id) {
+             Page before_tab, Page before_saved, std::string activity_id,
+             bool automatic) {
             BrowserWindowInterface* browser = weak.get();
             WorkspaceService* service =
                 browser ? LoadedService(browser->GetProfile()) : nullptr;
             if (!service) {
               return;
+            }
+            if (automatic) {
+              NoteUndone(browser, Rule::kResume);
             }
             // The tab goes back to Today as its own page; the saved page and
             // the Activity go back to how they were.
@@ -266,7 +359,48 @@ void ResumeOnRevisit(base::WeakPtr<BrowserWindowInterface> weak,
             PauseActivity(browser, activity_id, /*show_toast=*/false);
             RefreshSidebarRows();
           },
-          weak, handle, before_tab, before_saved, match.activity));
+          weak, handle, before_tab, before_saved, match.activity, automatic));
+}
+
+void ResumeOnRevisit(base::WeakPtr<BrowserWindowInterface> weak,
+                     tabs::TabHandle handle,
+                     autorules::PausedMatch match,
+                     int attempt) {
+  BrowserWindowInterface* browser = weak.get();
+  if (!browser || !handle.Get()) {
+    return;
+  }
+  // The row moves into the Activity: not while the sidebar is in use.
+  if (SidebarBusy(browser)) {
+    if (attempt < kBusyRetries) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(&ResumeOnRevisit, weak, handle, match, attempt + 1),
+          kBusyRetry);
+    }
+    return;
+  }
+  Profile* profile = browser->GetProfile();
+  WorkspaceService* service = LoadedService(profile);
+  if (!service) {
+    return;
+  }
+  auto activity = service->model().activities.find(match.activity);
+  if (activity == service->model().activities.end()) {
+    return;
+  }
+  if (AutoRuleSuggests(profile, Rule::kResume)) {
+    Offer(browser, Rule::kResume, match.activity,
+          u"This is in “" + base::UTF8ToUTF16(activity->second.title) + u"”",
+          u"Resume",
+          base::BindOnce(&ResumeNow, weak, handle, match,
+                         /*automatic=*/false));
+    return;
+  }
+  if (!TakeNoticeSlot(browser)) {
+    return;  // Next revisit, not silently (6.8.3).
+  }
+  ResumeNow(weak, handle, match, /*automatic=*/true);
 }
 
 // Name a pending Activity from its page (AU-02).
@@ -340,7 +474,8 @@ class PageWatcher : public content::WebContentsObserver,
       // A results page names it at once; other pages wait for their title.
       MaybeNameFromPage(web_contents(), browser, std::u16string());
     }
-    if (AutoRuleOn(profile, Rule::kResume)) {
+    if (AutoRuleOn(profile, Rule::kResume) ||
+        AutoRuleSuggests(profile, Rule::kResume)) {
       CheckRevisit(browser, tab, handle);
     }
   }
@@ -438,6 +573,10 @@ tabs::TabInterface* TabOfPage(BrowserWindowInterface* browser,
   return nullptr;
 }
 
+void GroupNow(base::WeakPtr<BrowserWindowInterface> weak,
+              autorules::GroupPlan plan_value,
+              bool automatic);
+
 // AU-01: after a tab is added, its opener's recent Today children may make
 // an Activity.
 void CheckGroup(base::WeakPtr<BrowserWindowInterface> weak,
@@ -445,7 +584,9 @@ void CheckGroup(base::WeakPtr<BrowserWindowInterface> weak,
                 int attempt) {
   BrowserWindowInterface* browser = weak.get();
   tabs::TabInterface* tab = handle.Get();
-  if (!browser || !tab || !AutoRuleOn(browser->GetProfile(), Rule::kGroup)) {
+  if (!browser || !tab ||
+      !(AutoRuleOn(browser->GetProfile(), Rule::kGroup) ||
+        AutoRuleSuggests(browser->GetProfile(), Rule::kGroup))) {
     return;
   }
   WorkspaceService* service = LoadedService(browser->GetProfile());
@@ -471,9 +612,40 @@ void CheckGroup(base::WeakPtr<BrowserWindowInterface> weak,
     }
     return;
   }
+  if (AutoRuleSuggests(browser->GetProfile(), Rule::kGroup)) {
+    Offer(browser, Rule::kGroup, plan->opener,
+          u"Make an Activity from these " +
+              base::NumberToString16(plan->pages.size()) + u" tabs?",
+          u"Group",
+          base::BindOnce(&GroupNow, weak, *plan, /*automatic=*/false));
+    return;
+  }
   if (!TakeNoticeSlot(browser)) {
     return;  // The next new tab from the same page tries again.
   }
+  GroupNow(weak, *plan, /*automatic=*/true);
+}
+
+// AU-01's action, automatic or accepted from the chip.
+void GroupNow(base::WeakPtr<BrowserWindowInterface> weak,
+              autorules::GroupPlan plan_value,
+              bool automatic) {
+  BrowserWindowInterface* browser = weak.get();
+  WorkspaceService* service =
+      browser ? LoadedService(browser->GetProfile()) : nullptr;
+  if (!service) {
+    return;
+  }
+  // Still Today pages of this window.
+  const std::set<std::string> live = LivePages(browser);
+  for (const std::string& id : plan_value.pages) {
+    auto page = service->model().pages.find(id);
+    if (!live.contains(id) || page == service->model().pages.end() ||
+        page->second.container != Container::kRecent) {
+      return;
+    }
+  }
+  const autorules::GroupPlan* plan = &plan_value;
   // Named from the opened pages (their shared opener's search or title).
   std::vector<tabs::TabInterface*> children;
   for (const std::string& id : plan->pages) {
@@ -501,12 +673,15 @@ void CheckGroup(base::WeakPtr<BrowserWindowInterface> weak,
       "layers", u"Undo",
       base::BindOnce(
           [](base::WeakPtr<BrowserWindowInterface> weak, std::string id,
-             std::string opener) {
+             std::string opener, bool automatic) {
             BrowserWindowInterface* browser = weak.get();
             WorkspaceService* service =
                 browser ? LoadedService(browser->GetProfile()) : nullptr;
             if (!service) {
               return;
+            }
+            if (automatic) {
+              NoteUndone(browser, Rule::kGroup);
             }
             DeclinedOpeners().insert(opener);
             Provisional().erase(id);
@@ -517,7 +692,7 @@ void CheckGroup(base::WeakPtr<BrowserWindowInterface> weak,
             }
             RefreshSidebarRows();
           },
-          weak, id, plan->opener));
+          weak, id, plan->opener, automatic));
 }
 
 // A provisional Activity down to one live tab goes back to Today; renamed
@@ -571,6 +746,49 @@ void CheckProvisional(base::WeakPtr<BrowserWindowInterface> weak) {
   }
 }
 
+// AU-08's action: the two tabs side by side, the one in front first.
+void SplitNow(base::WeakPtr<BrowserWindowInterface> weak,
+              std::string first,
+              std::string second,
+              bool automatic) {
+  BrowserWindowInterface* browser = weak.get();
+  if (!browser) {
+    return;
+  }
+  tabs::TabInterface* a = TabOfPage(browser, first);
+  tabs::TabInterface* b = TabOfPage(browser, second);
+  if (!a || !b || a->IsSplit() || b->IsSplit()) {
+    return;
+  }
+  TabStripModel* model = browser->GetTabStripModel();
+  if (model->GetActiveTab() == b) {
+    std::swap(a, b);
+  }
+  const split_tabs::SplitTabId split = model->AddToNewSplit(
+      {model->GetIndexOfTab(a), model->GetIndexOfTab(b)},
+      split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide),
+      split_tabs::SplitTabCreatedSource::kTabContextMenu);
+  if (!automatic) {
+    return;
+  }
+  ShowToastWithAction(
+      browser, u"Side by side", "columns-2", u"Undo",
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak,
+             split_tabs::SplitTabId split) {
+            BrowserWindowInterface* browser = weak.get();
+            if (!browser) {
+              return;
+            }
+            NoteUndone(browser, Rule::kSideBySide);
+            TabStripModel* model = browser->GetTabStripModel();
+            if (model->ContainsSplit(split)) {
+              model->RemoveSplit(split);
+            }
+          },
+          weak, split));
+}
+
 // One window: the idle check (AU-03) and the tabs' watchers.
 class WindowRules : public TabStripModelObserver {
  public:
@@ -605,6 +823,9 @@ class WindowRules : public TabStripModelObserver {
           base::BindOnce(&CheckProvisional, browser_->GetWeakPtr()));
     } else if (change.type() == TabStripModelChange::kReplaced) {
       Watch(change.GetReplace()->new_contents);
+    }
+    if (selection.active_tab_changed() && selection.new_tab) {
+      CheckAlternation(selection.new_tab);
     }
   }
 
@@ -671,6 +892,46 @@ class WindowRules : public TabStripModelObserver {
   }
 
  public:
+  // AU-08: going back and forth between two tabs of one section (Today, or
+  // one Activity) that are not in a split.
+  void CheckAlternation(tabs::TabInterface* tab) {
+    Profile* profile = browser_->GetProfile();
+    const bool automatic = AutoRuleOn(profile, Rule::kSideBySide);
+    if (!automatic && !AutoRuleSuggests(profile, Rule::kSideBySide)) {
+      return;
+    }
+    std::string key;
+    std::optional<std::string> page_id =
+        tab->GetContents() ? PageIdOf(tab->GetContents()) : std::nullopt;
+    if (page_id && !tab->IsSplit() && !tab->IsPinned() &&
+        !GetTabFolder(tab)) {
+      std::optional<ActivitySlot> slot = ActivitySlotOf(browser_, tab);
+      key = (slot ? slot->id : std::string("today")) + "\n" + *page_id;
+    }
+    std::optional<std::pair<std::string, std::string>> pair =
+        alternation_.Note(key, Now());
+    if (!pair) {
+      return;
+    }
+    const size_t cut_a = pair->first.find('\n');
+    const size_t cut_b = pair->second.find('\n');
+    if (pair->first.substr(0, cut_a) != pair->second.substr(0, cut_b)) {
+      return;  // Different sections: a split would pull one across.
+    }
+    const std::string a = pair->first.substr(cut_a + 1);
+    const std::string b = pair->second.substr(cut_b + 1);
+    if (!automatic) {
+      Offer(browser_, Rule::kSideBySide, a + "|" + b,
+            u"Compare side by side?", u"Compare",
+            base::BindOnce(&SplitNow, browser_->GetWeakPtr(), a, b,
+                           /*automatic=*/false));
+      return;
+    }
+    if (!SidebarBusy(browser_) && TakeNoticeSlot(browser_)) {
+      SplitNow(browser_->GetWeakPtr(), a, b, /*automatic=*/true);
+    }
+  }
+
   // AU-06 and AU-07, from the page binding's one-second dwell.
   void TabUsed(tabs::TabInterface* tab) {
     Profile* profile = browser_->GetProfile();
@@ -758,6 +1019,7 @@ class WindowRules : public TabStripModelObserver {
   base::RepeatingTimer timer_;
   std::vector<std::string> paused_on_close_;
   autorules::FocusRun focus_;
+  autorules::Alternation alternation_;
   std::optional<std::string> auto_focused_;
   std::map<std::string, int64_t> user_ended_;
 
@@ -795,6 +1057,86 @@ void SetAutoRuleMode(Profile* profile, Rule rule, Mode mode) {
                      std::string(autorules::ModeName(mode)));
 }
 
+bool AutoRuleSuggests(Profile* profile, Rule rule) {
+  return profile && autorules::Promotable(rule) &&
+         base::FeatureList::IsEnabled(kRamosusAutoRules) &&
+         WorkspaceService::IsEnabledFor(profile) &&
+         AutoRuleMode(profile, rule) == Mode::kSuggest;
+}
+
+std::optional<Suggestion> CurrentSuggestion(BrowserWindowInterface* browser) {
+  auto it = Pending().find(browser);
+  if (it == Pending().end()) {
+    return std::nullopt;
+  }
+  return it->second.suggestion;
+}
+
+void AcceptSuggestion(BrowserWindowInterface* browser) {
+  auto it = Pending().find(browser);
+  if (it == Pending().end()) {
+    return;
+  }
+  PendingSuggestion pending = std::move(it->second);
+  Pending().erase(it);
+  SuggestionCallbacks().Notify();
+  std::move(pending.accept).Run();
+  Profile* profile = browser->GetProfile();
+  WorkspaceService* service = LoadedService(profile);
+  if (!service) {
+    return;
+  }
+  const Rule rule = pending.suggestion.rule;
+  autorules::Stats stats = LoadStats(service);
+  autorules::Record(stats.rules[rule].accepted, Now());
+  const bool promote = AutoRuleMode(profile, rule) == Mode::kSuggest &&
+                       autorules::ShouldPromote(stats.rules[rule], Now());
+  if (promote) {
+    stats.rules[rule].accepted.clear();
+    SetAutoRuleMode(profile, rule, Mode::kAuto);
+  }
+  SaveStats(service, stats);
+  if (promote) {
+    ShowToastWithAction(
+        browser, u"From now on Ramosus does this on its own", "lightbulb",
+        u"Keep Asking",
+        base::BindOnce(
+            [](base::WeakPtr<BrowserWindowInterface> weak, Rule rule) {
+              if (BrowserWindowInterface* browser = weak.get()) {
+                SetAutoRuleMode(browser->GetProfile(), rule, Mode::kSuggest);
+              }
+            },
+            browser->GetWeakPtr(), rule));
+  }
+}
+
+void DismissSuggestion(BrowserWindowInterface* browser) {
+  auto it = Pending().find(browser);
+  if (it == Pending().end()) {
+    return;
+  }
+  const Suggestion suggestion = it->second.suggestion;
+  Pending().erase(it);
+  SuggestionCallbacks().Notify();
+  if (WorkspaceService* service = LoadedService(browser->GetProfile())) {
+    autorules::Stats stats = LoadStats(service);
+    autorules::Record(stats.rules[suggestion.rule].dismissed, Now());
+    const std::string key =
+        autorules::SnoozeKey(suggestion.rule, suggestion.key);
+    stats.snoozes[key] = autorules::AfterDismiss(stats.snoozes[key], Now());
+    // Expired snoozes go, so the record stays small.
+    std::erase_if(stats.snoozes, [](const auto& entry) {
+      return !autorules::Snoozed(entry.second, Now());
+    });
+    SaveStats(service, stats);
+  }
+}
+
+base::CallbackListSubscription AddSuggestionChangedCallback(
+    base::RepeatingClosure callback) {
+  return SuggestionCallbacks().Add(std::move(callback));
+}
+
 bool AutoRuleOn(Profile* profile, Rule rule) {
   return profile && base::FeatureList::IsEnabled(kRamosusAutoRules) &&
          WorkspaceService::IsEnabledFor(profile) &&
@@ -812,6 +1154,9 @@ void AttachAutoRules(BrowserWindowInterface* browser) {
           [](BrowserWindowInterface* browser) {
             LastNotice().erase(browser);
             Placements().erase(browser);
+            if (Pending().erase(browser)) {
+              SuggestionCallbacks().Notify();
+            }
             auto it = Windows().find(browser);
             if (it != Windows().end()) {
               std::unique_ptr<WindowRules> rules = std::move(it->second);

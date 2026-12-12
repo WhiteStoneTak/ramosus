@@ -179,6 +179,19 @@ void WorkspaceService::OnOpened(WorkspaceStore::OpenResult result,
     LOG(WARNING) << "Ramosus Workspace database was unreadable; kept a copy";
   }
   loaded_ = true;
+  // Meta values the browser side reads (kept small; see Meta()).
+  for (const char* key : {"auto_rule_stats"}) {
+    store_.AsyncCall(&WorkspaceStore::GetMeta)
+        .WithArgs(std::string(key))
+        .Then(base::BindOnce(
+            [](base::WeakPtr<WorkspaceService> self, std::string key,
+               std::optional<std::string> value) {
+              if (self && value && !self->meta_cache_.contains(key)) {
+                self->meta_cache_[key] = std::move(*value);
+              }
+            },
+            weak_factory_.GetWeakPtr(), std::string(key)));
+  }
   PrefetchSavedNavigations();
   cleanup_timer_.Start(FROM_HERE, kCleanupInterval,
                        base::BindRepeating(&WorkspaceService::DailyCleanup,
@@ -597,6 +610,19 @@ void WorkspaceService::Flush() {
 
 void WorkspaceService::FlushNow() {
   Flush();
+}
+
+std::optional<std::string> WorkspaceService::Meta(
+    const std::string& key) const {
+  auto it = meta_cache_.find(key);
+  return it == meta_cache_.end() ? std::nullopt
+                                 : std::optional<std::string>(it->second);
+}
+
+void WorkspaceService::SetMeta(const std::string& key, std::string value) {
+  meta_cache_[key] = value;
+  pending_.meta[key] = std::move(value);
+  ScheduleFlush(false);
 }
 
 // static

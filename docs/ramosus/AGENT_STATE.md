@@ -252,3 +252,9 @@
 - Built S14b: AU-01 group (GroupToMake/GroupOps/DissolveOps, provisional + declined openers), AU-06 Keep (schema v2 `use_days`/`last_use_day`, migration tested), AU-07 Focus (FocusRun, respects the user ending it), “Why Is This Here?” in the tab menu, Settings rows.
 - Verified: unit, store, Python tests (75), `mac/build.sh`, real app 11/11 (`check_auto_stage1.py`, /tmp/ramosus-auto2b). AX still flaky (window on another Space, or tree incomplete just after New Activity); the check waits longer for the header button.
 - Next: S14c (AU-08 side by side + Suggest chip + promotion/demotion, `suggestion` table), then C05/C06/C10 via `check_phase2_more.py`.
+
+## Checkpoint 22 — 2026-12-12 (automatic rules, stage 3)
+
+- Built S14c: AU-08 (Alternation, SplitNow, same-section only), `SuggestionChip` after the Later row, Offer/Accept/Dismiss, Ask First mode for AU-01/AU-04/AU-08 (CheckGroup→GroupNow, ResumeOnRevisit→ResumeNow), promotion/demotion with stats in the DB meta table (`WorkspaceService::Meta/SetMeta`, key `auto_rule_stats`), Settings "Automatic / Ask First / Off".
+- Verified: unit tests, Python tests (78), `mac/build.sh`. Not run in the real app: owner is using this Mac and asked to skip real-app (e2e) runs. Ready: `python3 mac/tests/workspace/check_auto_stage3.py /tmp/ramosus-auto3` (and `check_auto_stage1.py` for stages 1–2, `check_phase2_more.py` for C05/C06/C10).
+- All §6.8 rules are now built behind `RamosusAutoRules` (default off). Next: real-app runs when the owner allows, then decide default-on per rule (D-08).

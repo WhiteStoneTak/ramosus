@@ -1016,6 +1016,135 @@ class LaterRow : public views::Button {
 BEGIN_METADATA(LaterRow)
 END_METADATA
 
+// One button of the suggestion chip: the suggestion (icon + text + action)
+// or its dismiss "×".
+class ChipButton : public views::Button {
+  METADATA_HEADER(ChipButton, views::Button)
+
+ public:
+  ChipButton(PressedCallback callback, bool dismiss)
+      : views::Button(std::move(callback)), dismiss_(dismiss) {
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+    views::InstallRoundRectHighlightPathGenerator(
+        this, gfx::Insets(), static_cast<int>(kRadiusRow));
+    if (dismiss_) {
+      SetTooltipText(u"Dismiss Suggestion");
+      GetViewAccessibility().SetName(u"Dismiss Suggestion");
+    }
+  }
+
+  void SetSuggestion(std::u16string text, std::u16string action) {
+    text_ = std::move(text);
+    action_ = std::move(action);
+    if (!dismiss_) {
+      GetViewAccessibility().SetName(text_ + u" " + action_);
+    }
+    SchedulePaint();
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
+      PaintRowHover(canvas, this, gfx::RectF(GetLocalBounds()));
+    }
+    if (dismiss_) {
+      PaintLucide(canvas, "x", gfx::Point(width() / 2, height() / 2), 12,
+                  Muted(this));
+      return;
+    }
+    PaintLucide(canvas, "lightbulb", gfx::Point(kRowIconCenter, height() / 2),
+                13, Muted(this));
+    const int action_width =
+        gfx::GetStringWidth(action_, UiFont()) + 8;
+    canvas->DrawStringRectWithFlags(
+        text_, UiFont(), Foreground(this, 0xC0),
+        gfx::Rect(kRowTextX - 4, 0,
+                  std::max(0, width() - kRowTextX - action_width), height()),
+        gfx::Canvas::NO_SUBPIXEL_RENDERING);
+    canvas->DrawStringRectWithFlags(
+        action_, UiFont(), Foreground(this, 0xFF),
+        gfx::Rect(std::max(0, width() - action_width), 0, action_width,
+                  height()),
+        gfx::Canvas::NO_SUBPIXEL_RENDERING);
+  }
+  void StateChanged(ButtonState) override { SchedulePaint(); }
+
+ private:
+  const bool dismiss_;
+  std::u16string text_, action_;
+};
+
+BEGIN_METADATA(ChipButton)
+END_METADATA
+
+class SuggestionChip : public views::View {
+  METADATA_HEADER(SuggestionChip, views::View)
+
+ public:
+  explicit SuggestionChip(BrowserWindowInterface* browser)
+      : browser_(browser) {
+    accept_ = AddChildView(std::make_unique<ChipButton>(
+        base::BindRepeating(
+            [](SuggestionChip* chip) { AcceptSuggestion(chip->browser_); },
+            base::Unretained(this)),
+        /*dismiss=*/false));
+    dismiss_ = AddChildView(std::make_unique<ChipButton>(
+        base::BindRepeating(
+            [](SuggestionChip* chip) { DismissSuggestion(chip->browser_); },
+            base::Unretained(this)),
+        /*dismiss=*/true));
+    subscription_ = AddSuggestionChangedCallback(base::BindRepeating(
+        &SuggestionChip::Update, base::Unretained(this)));
+    Update();
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(0, shown_ ? 32 : 0);
+  }
+
+  void Layout(PassKey) override {
+    const int close = 28;
+    accept_->SetBounds(0, 0, std::max(0, width() - close), height());
+    dismiss_->SetBounds(std::max(0, width() - close), 0, close, height());
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    if (!shown_) {
+      return;
+    }
+    // A faint glass pill behind the two buttons.
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(Foreground(this, 0x10));
+    canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), kRadiusRow, flags);
+  }
+
+ private:
+  void Update() {
+    std::optional<Suggestion> suggestion = CurrentSuggestion(browser_);
+    const bool shown = suggestion.has_value();
+    if (suggestion) {
+      accept_->SetSuggestion(suggestion->text, suggestion->action);
+    }
+    if (shown != shown_) {
+      shown_ = shown;
+      SetVisible(shown_);
+      PreferredSizeChanged();
+      RefreshSidebarRows();
+    }
+    SchedulePaint();
+  }
+
+  raw_ptr<BrowserWindowInterface> browser_;
+  raw_ptr<ChipButton> accept_ = nullptr;
+  raw_ptr<ChipButton> dismiss_ = nullptr;
+  bool shown_ = true;  // Update() hides it when there is nothing.
+  base::CallbackListSubscription subscription_;
+};
+
+BEGIN_METADATA(SuggestionChip)
+END_METADATA
+
 // While focused: "Pinned 6 · Today 12 · 2 other activities"; a click ends
 // Focus.
 class FocusSummary : public views::Button {
@@ -1856,6 +1985,11 @@ std::optional<std::string> ActivityIdOfHeader(const views::View* view) {
 std::unique_ptr<views::View> CreateResumeShelf(
     BrowserWindowInterface* browser) {
   return std::make_unique<ResumeShelf>(browser);
+}
+
+std::unique_ptr<views::View> CreateSuggestionChip(
+    BrowserWindowInterface* browser) {
+  return std::make_unique<SuggestionChip>(browser);
 }
 
 std::unique_ptr<views::View> CreateLaterRow(BrowserWindowInterface* browser) {

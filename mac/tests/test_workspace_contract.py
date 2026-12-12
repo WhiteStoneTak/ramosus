@@ -179,8 +179,30 @@ class AutoRulesTest(unittest.TestCase):
 
     def test_resume_keeps_the_selection(self):
         self.assertIn("keep_selection=*/true",
-                      function(read("mori_auto_rules.cc"),
-                               "void ResumeOnRevisit("))
+                      function(read("mori_auto_rules.cc"), "void ResumeNow("))
+
+    def test_suggestions_never_act_alone(self):
+        """6.8.4: in Suggest mode a rule only offers; the chip's accept runs it."""
+        source = read("mori_auto_rules.cc")
+        for name in ("void ResumeOnRevisit(", "void CheckGroup(",
+                     "void CheckAlternation("):
+            body = function(source, name)
+            self.assertIn("Offer(", body, name)
+        accept = function(source, "void AcceptSuggestion(")
+        self.assertIn("ShouldPromote", accept)
+        self.assertIn("Mode::kSuggest", accept)
+        undone = function(source, "void NoteUndone(")
+        self.assertIn("ShouldDemote", undone)
+
+    def test_stats_stay_on_this_mac(self):
+        """Counts live in the workspace database (not synced settings)."""
+        source = read("mori_auto_rules.cc")
+        self.assertIn("service->SetMeta(", function(source, "void SaveStats("))
+        self.assertNotIn("SetAutoRuleSetting", function(source, "void SaveStats("))
+
+    def test_split_only_within_a_section(self):
+        body = function(read("mori_auto_rules.cc"), "void CheckAlternation(")
+        self.assertIn("Different sections", body)
 
     def test_grouping_and_keep_show_themselves(self):
         source = read("mori_auto_rules.cc")

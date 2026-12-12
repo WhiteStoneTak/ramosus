@@ -5,9 +5,13 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_AUTO_RULES_H_
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_AUTO_RULES_H_
 
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
+
+#include "base/callback_list.h"
+#include "base/functional/callback_forward.h"
 
 #include "chrome/browser/ui/views/mori/mori_auto_rules_core.h"
 
@@ -33,6 +37,22 @@ void SetAutoRuleMode(Profile* profile,
                      workspace::autorules::Mode mode);
 // The rule may act on its own now (feature on, workspace on, mode Auto).
 bool AutoRuleOn(Profile* profile, workspace::autorules::Rule rule);
+// The rule asks first, in the suggestion chip (mode Suggest).
+bool AutoRuleSuggests(Profile* profile, workspace::autorules::Rule rule);
+
+// 6.8.4 / 11.3: the one suggestion a window shows ("Compare side by side?"
+// with "Compare"), accepted or turned down from the chip.
+struct Suggestion {
+  workspace::autorules::Rule rule;
+  std::string key;
+  std::u16string text;
+  std::u16string action;
+};
+std::optional<Suggestion> CurrentSuggestion(BrowserWindowInterface* browser);
+void AcceptSuggestion(BrowserWindowInterface* browser);
+void DismissSuggestion(BrowserWindowInterface* browser);
+base::CallbackListSubscription AddSuggestionChangedCallback(
+    base::RepeatingClosure callback);
 
 // Starts watching a normal window (from AttachWorkspaceWindow).
 void AttachAutoRules(BrowserWindowInterface* browser);

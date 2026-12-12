@@ -144,6 +144,12 @@ class WorkspaceService : public ProfileObserver,
   // Writes everything pending now (pause, Clear, quit).
   void FlushNow();
 
+  // Small values kept in the database's meta table, on this Mac only
+  // (the automatic rules' accept/dismiss counts, NEXT_GEN_SPEC 6.8.4).
+  // Read once after load; nullopt until then or when unset.
+  std::optional<std::string> Meta(const std::string& key) const;
+  void SetMeta(const std::string& key, std::string value);
+
   // ProfileObserver:
   void OnProfileWillBeDestroyed(Profile* profile) override;
   // history::HistoryServiceObserver:
@@ -180,6 +186,7 @@ class WorkspaceService : public ProfileObserver,
   std::map<const void*, std::deque<UndoStep>> undo_;
 
   workspace::WriteBatch pending_;
+  std::map<std::string, std::string> meta_cache_;
   // Blobs not yet written, so a load right after a save finds them.
   std::map<std::string, std::string> unwritten_blobs_;
   // Encoded navigation lists kept for synchronous restores (Spaces).

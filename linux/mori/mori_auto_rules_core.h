@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <optional>
 #include <set>
@@ -21,8 +22,10 @@
 #include <string_view>
 #include <vector>
 
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/values.h"
 #include "chrome/browser/ui/views/mori/mori_workspace_core.h"
 #include "url/gurl.h"
 
@@ -493,6 +496,196 @@ inline bool FocusDue(const FocusRun& run,
          run.selections >= kFocusSelections &&
          tabs_in_activity >= kFocusMinTabs &&
          (!user_ended_at || now - *user_ended_at >= kFocusQuiet);
+}
+
+// ---- AU-08 Side by side ----------------------------------------------------
+
+inline constexpr int64_t kAlternationWindow = 90 * int64_t{1000} * 1000;
+inline constexpr int kAlternationSwitches = 4;
+
+// Tab selections in one window, to notice going back and forth between two
+// tabs (§11.3 R1). Keys are page ids of tabs that are not in a split and
+// share a section; anything else is noted with an empty key.
+struct Alternation {
+  std::deque<std::pair<std::string, int64_t>> picks;
+
+  // Returns the pair (sorted) once A and B were switched between four times
+  // within 90 seconds; the history starts over after that.
+  std::optional<std::pair<std::string, std::string>> Note(
+      const std::string& key,
+      int64_t now) {
+    while (!picks.empty() && now - picks.front().second > kAlternationWindow) {
+      picks.pop_front();
+    }
+    if (key.empty()) {
+      picks.clear();
+      return std::nullopt;
+    }
+    picks.push_back({key, now});
+    // The trailing run that only alternates between two keys.
+    const size_t n = picks.size();
+    std::set<std::string> keys{picks[n - 1].first};
+    size_t run = 1;
+    for (size_t i = n - 1; i > 0; --i) {
+      const std::string& before = picks[i - 1].first;
+      if (before == picks[i].first) {
+        break;
+      }
+      keys.insert(before);
+      if (keys.size() > 2) {
+        break;
+      }
+      ++run;
+    }
+    if (keys.size() >= 2 && static_cast<int>(run) - 1 >= kAlternationSwitches) {
+      auto pair = std::minmax(picks[n - 1].first, picks[n - 2].first);
+      picks.clear();
+      return std::pair<std::string, std::string>(pair.first, pair.second);
+    }
+    return std::nullopt;
+  }
+};
+
+// ---- Suggest, promotion, demotion (6.8.4) ------------------------------------
+
+inline constexpr int64_t kPromoteWindow = 14 * kDay;
+inline constexpr int kPromoteAccepts = 3;
+inline constexpr int64_t kDemoteWindow = 7 * kDay;
+inline constexpr int kDemoteUndos = 2;
+inline constexpr int64_t kSnoozeShort = kDay;
+inline constexpr int64_t kSnoozeLong = 30 * kDay;
+inline constexpr size_t kStatsKept = 20;
+
+// Only these rules have a Suggest mode, and so promote and demote.
+inline bool Promotable(Rule rule) {
+  return rule == Rule::kGroup || rule == Rule::kResume ||
+         rule == Rule::kSideBySide;
+}
+
+struct RuleStats {
+  std::vector<int64_t> accepted, dismissed, undone;
+  bool operator==(const RuleStats&) const = default;
+};
+
+inline int CountSince(const std::vector<int64_t>& times, int64_t since) {
+  return static_cast<int>(
+      std::ranges::count_if(times, [&](int64_t t) { return t >= since; }));
+}
+
+// Three accepts in 14 days, none turned down.
+inline bool ShouldPromote(const RuleStats& stats, int64_t now) {
+  return CountSince(stats.accepted, now - kPromoteWindow) >= kPromoteAccepts &&
+         CountSince(stats.dismissed, now - kPromoteWindow) == 0;
+}
+
+// Two Undos in 7 days.
+inline bool ShouldDemote(const RuleStats& stats, int64_t now) {
+  return CountSince(stats.undone, now - kDemoteWindow) >= kDemoteUndos;
+}
+
+inline void Record(std::vector<int64_t>& times, int64_t now) {
+  times.push_back(now);
+  if (times.size() > kStatsKept) {
+    times.erase(times.begin(), times.end() - kStatsKept);
+  }
+}
+
+// A turned-down suggestion for one key (a pair of tabs, an opener, an
+// Activity): 24 hours, and 30 days from the third time.
+struct Snooze {
+  int dismissed = 0;
+  int64_t until = 0;
+  bool operator==(const Snooze&) const = default;
+};
+
+inline Snooze AfterDismiss(Snooze snooze, int64_t now) {
+  ++snooze.dismissed;
+  snooze.until = now + (snooze.dismissed >= 3 ? kSnoozeLong : kSnoozeShort);
+  return snooze;
+}
+
+inline bool Snoozed(const Snooze& snooze, int64_t now) {
+  return now < snooze.until;
+}
+
+// Kept in the workspace database's meta table (key "auto_rule_stats"),
+// on this Mac only, as JSON.
+struct Stats {
+  std::map<Rule, RuleStats> rules;
+  std::map<std::string, Snooze> snoozes;  // "<rule key>|<key>"
+  bool operator==(const Stats&) const = default;
+};
+
+inline std::string SnoozeKey(Rule rule, const std::string& key) {
+  return std::string(KeyOf(rule)) + "|" + key;
+}
+
+inline base::ListValue TimesToList(const std::vector<int64_t>& times) {
+  base::ListValue list;
+  for (int64_t t : times) {
+    list.Append(base::NumberToString(t));
+  }
+  return list;
+}
+
+inline std::vector<int64_t> ListToTimes(const base::ListValue* list) {
+  std::vector<int64_t> times;
+  if (list) {
+    for (const base::Value& item : *list) {
+      int64_t t = 0;
+      if (item.is_string() && base::StringToInt64(item.GetString(), &t)) {
+        times.push_back(t);
+      }
+    }
+  }
+  return times;
+}
+
+inline base::DictValue StatsToValue(const Stats& stats) {
+  base::DictValue rules;
+  for (const auto& [rule, s] : stats.rules) {
+    rules.Set(KeyOf(rule), base::DictValue()
+                               .Set("a", TimesToList(s.accepted))
+                               .Set("d", TimesToList(s.dismissed))
+                               .Set("u", TimesToList(s.undone)));
+  }
+  base::DictValue snoozes;
+  for (const auto& [key, snooze] : stats.snoozes) {
+    snoozes.Set(key, base::DictValue()
+                         .Set("n", snooze.dismissed)
+                         .Set("until", base::NumberToString(snooze.until)));
+  }
+  return base::DictValue()
+      .Set("rules", std::move(rules))
+      .Set("snoozes", std::move(snoozes));
+}
+
+inline Stats StatsFromValue(const base::DictValue& value) {
+  Stats stats;
+  if (const base::DictValue* rules = value.FindDict("rules")) {
+    for (Rule rule : kAllRules) {
+      if (const base::DictValue* s = rules->FindDict(KeyOf(rule))) {
+        RuleStats& out = stats.rules[rule];
+        out.accepted = ListToTimes(s->FindList("a"));
+        out.dismissed = ListToTimes(s->FindList("d"));
+        out.undone = ListToTimes(s->FindList("u"));
+      }
+    }
+  }
+  if (const base::DictValue* snoozes = value.FindDict("snoozes")) {
+    for (const auto [key, item] : *snoozes) {
+      if (!item.is_dict()) {
+        continue;
+      }
+      Snooze snooze;
+      snooze.dismissed = item.GetDict().FindInt("n").value_or(0);
+      if (const std::string* until = item.GetDict().FindString("until")) {
+        base::StringToInt64(*until, &snooze.until);
+      }
+      stats.snoozes[key] = snooze;
+    }
+  }
+  return stats;
 }
 
 // ---- Notices (6.8.3) -------------------------------------------------------

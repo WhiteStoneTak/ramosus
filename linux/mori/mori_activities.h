@@ -132,6 +132,12 @@ void SetFocusedActivity(BrowserWindowInterface* browser,
 std::unique_ptr<views::View> CreateFocusSummary(
     BrowserWindowInterface* browser);
 
+// The suggestion chip (NEXT_GEN_SPEC 6.8.4, 11.3): one quiet suggestion
+// ("Compare side by side?") with its action and a dismiss button; hidden
+// while there is none.
+std::unique_ptr<views::View> CreateSuggestionChip(
+    BrowserWindowInterface* browser);
+
 // "Later · N", shown while Later holds pages.
 std::unique_ptr<views::View> CreateLaterRow(BrowserWindowInterface* browser);
 
