@@ -54,6 +54,9 @@ void Modes() {
     }
   }
   CHECK(DefaultMode(Rule::kSideBySide) == Mode::kSuggest);
+  CHECK(DefaultMode(Rule::kTidyToday) == Mode::kSuggest);
+  CHECK(SuggestOnly(Rule::kTidyToday) && !Promotable(Rule::kTidyToday));
+  CHECK(!SuggestOnly(Rule::kSideBySide));
   CHECK(DefaultMode(Rule::kName) == Mode::kAuto);
   CHECK(ParseMode("off") == Mode::kOff);
   CHECK(ParseMode("auto") == Mode::kAuto);

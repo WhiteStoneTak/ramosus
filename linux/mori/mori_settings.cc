@@ -1176,11 +1176,20 @@ class SettingsSheet : public views::View {
           {Rule::kKeep, u"Keep pages I return to"},
           {Rule::kFocus, u"Focus automatically"},
           {Rule::kSideBySide, u"Side by side when comparing"},
+          {Rule::kTidyToday, u"Suggest saving idle tabs"},
       };
       for (const auto& [rule, label] : kRules) {
+        if (rule == Rule::kTidyToday &&
+            !base::FeatureList::IsEnabled(kRamosusReflex)) {
+          continue;
+        }
         // Group, Resume and Side by side can also ask first (6.8.4).
-        std::vector<Mode> choices = {Mode::kAuto};
-        if (workspace::autorules::Promotable(rule)) {
+        std::vector<Mode> choices;
+        if (!workspace::autorules::SuggestOnly(rule)) {
+          choices.push_back(Mode::kAuto);
+        }
+        if (workspace::autorules::Promotable(rule) ||
+            workspace::autorules::SuggestOnly(rule)) {
           choices.push_back(Mode::kSuggest);
         }
         choices.push_back(Mode::kOff);
@@ -1282,7 +1291,8 @@ class SettingsSheet : public views::View {
 
     // D-06 (NEXT_GEN_SPEC 14.4): what Ramosus learns, on this Mac only.
     if ((base::FeatureList::IsEnabled(kRamosusTrails) ||
-         base::FeatureList::IsEnabled(kRamosusAutoRules)) &&
+         base::FeatureList::IsEnabled(kRamosusAutoRules) ||
+         base::FeatureList::IsEnabled(kRamosusReflex)) &&
         WorkspaceService::IsEnabledFor(profile())) {
       Card* learning = Section(column, u"Learning");
       const bool learns = LearnsFromUse(profile());

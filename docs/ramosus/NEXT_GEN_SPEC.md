@@ -1242,6 +1242,17 @@ score(A) = 0.6 × recency + 0.3 × rhythm + 0.1 × unfinished          【初期
 - 設定: Settings → Tabs → “Suggestions”（オン／オフ）。
 - スキーマ v2 で追加: `suggestion(kind TEXT, key TEXT, shown INTEGER, accepted INTEGER, dismissed INTEGER, snooze_until INTEGER, PRIMARY KEY(kind, key))`。
 
+**実装（S19、Phase 5a、2026-12-12）**
+
+| ID | 内容 | 状態 |
+| --- | --- | --- |
+| NG-INT-01 | Ready の順位（§11.2 の式どおり）と、H5 の再生: 過去の再開ごとに、その Space で一時停止中だった Activity を両方の並びで並べ、上位 3 件に入ったかを数える。20 回以上の再開があり、的中率が「最近一時停止した順」より 10 ポイント以上高いときだけ Resume 棚を Ready の順にする（`mori_ready_core.h`） | 実装・ユニットテスト済み |
+| NG-INT-02 | `event` 表（§9.3 の定義。`CREATE TABLE IF NOT EXISTS`、スキーマ版数は 2 のまま）。記録するのは一時停止（kind 5）と再開（kind 4）と Activity・Space の ID だけ（URL は持たない）。`RamosusReflex` が有効で、学習が On のときだけ。90 日で消す。“Forget Learned Routes and Suggestions” で消える | 実装・ストアのテスト済み |
+| NG-INT-03 | Reflex: R1→AU-08、R2→AU-04、R3→AU-01 は §6.8 で実装済み。R4（Today が 15 枚以上で 2 時間使われていないタブが 5 枚以上）は、提案だけの規則 `kTidyToday`（設定 “Suggest saving idle tabs”: Ask First／Off）として、提案のチップに出す。昇格しない。押すと Save for Later | 実装・ユニットテスト済み。チップは自動の規則の仕組みなので、`RamosusAutoRules` と `RamosusReflex` の両方が要る |
+| NG-INT-04 | 言語モデル（Layer 3–4） | D-16 のとおり、オーナーの再承認まで実装しない |
+
+- 提案の記録は §6.8.4 と同じく DB の meta 表（`suggestion` 表は作っていない）。
+
 ### 11.4 Layer 3 — LLM を使う場合の境界（実装はオーナーの承認後）
 
 - 既定は無効。Settings → Labs → “Use a language model”。v1 の接続先は **ループバック（127.0.0.1 / ::1）の Ollama 互換 HTTP API だけ**。遠隔のサービスへの接続は v1 では実装しない（後で加えるなら、送る内容を毎回見せて同意を取る別設計）。

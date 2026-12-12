@@ -39,6 +39,7 @@
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_library.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
+#include "chrome/browser/ui/views/mori/mori_ready.h"
 #include "chrome/browser/ui/views/mori/mori_share.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
@@ -1205,7 +1206,9 @@ class ResumeShelf : public views::View {
   void Rebuild() {
     rebuild_posted_ = false;
     RemoveAllChildViews();
-    std::vector<Activity> paused = PausedActivities(browser_);
+    // In the Ready order once it has earned it (11.2).
+    std::vector<Activity> paused =
+        OrderForShelf(browser_, PausedActivities(browser_));
     // Resting Activities (6.8 AU-09) wait in the Library instead.
     std::erase_if(paused, [&](const Activity& activity) {
       return IsRestingActivity(browser_, activity.id);
@@ -2148,6 +2151,7 @@ void PauseActivity(BrowserWindowInterface* browser,
   const std::string space = activity->space_id;
   TabStripModel* model = browser->GetTabStripModel();
   std::vector<tabs::TabInterface*> tabs = TabsOf(browser, activity_id);
+  NoteActivityPaused(browser, activity_id);  // Ready (11.2).
   // 1. A checkpoint of the Space as it was.
   service->Checkpoint(space, WorkspaceService::kReasonPause,
                       "Paused " + base::UTF16ToUTF8(title));
@@ -2298,6 +2302,7 @@ void ResumeActivity(BrowserWindowInterface* browser,
     }
   }
   TouchActivity(service, activity_id, /*opened=*/true);
+  NoteActivityResumed(browser, activity_id);  // Ready (11.2).
   AddOpen(browser, activity_id);
   if (pages.empty()) {
     if (keep_selection) {
@@ -2348,6 +2353,7 @@ std::vector<std::string> PauseActivitiesForClosingWindow(
       service->ApplyAll(ops, nullptr, std::string());
     }
     TouchActivity(service, id, /*opened=*/false);
+    NoteActivityPaused(browser, id);
     paused.push_back(id);
   }
   for (const std::string& id : paused) {

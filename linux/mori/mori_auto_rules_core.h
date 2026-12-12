@@ -43,12 +43,13 @@ enum class Rule {
   kFocus,       // AU-07
   kSideBySide,  // AU-08
   kResting,     // AU-09
+  kTidyToday,   // Reflex R4 (11.3): a suggestion only.
 };
 
 inline constexpr Rule kAllRules[] = {
     Rule::kGroup, Rule::kName,  Rule::kPause,      Rule::kResume,
     Rule::kLater, Rule::kKeep,  Rule::kFocus,      Rule::kSideBySide,
-    Rule::kResting};
+    Rule::kResting, Rule::kTidyToday};
 
 // The key in Ramosus settings ("auto_rules": {key: mode}).
 inline std::string_view KeyOf(Rule rule) {
@@ -71,6 +72,8 @@ inline std::string_view KeyOf(Rule rule) {
       return "side_by_side";
     case Rule::kResting:
       return "resting";
+    case Rule::kTidyToday:
+      return "tidy_today";
   }
   return "";
 }
@@ -100,7 +103,13 @@ inline std::optional<Mode> ParseMode(std::string_view name) {
 
 // The "Default" column of 6.8.2.
 inline Mode DefaultMode(Rule rule) {
-  return rule == Rule::kSideBySide ? Mode::kSuggest : Mode::kAuto;
+  return rule == Rule::kSideBySide || rule == Rule::kTidyToday ? Mode::kSuggest
+                                                               : Mode::kAuto;
+}
+
+// Never acts on its own (Reflex R4 stays a suggestion, 11.3).
+inline bool SuggestOnly(Rule rule) {
+  return rule == Rule::kTidyToday;
 }
 
 // ---- AU-02 Name ------------------------------------------------------------

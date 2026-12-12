@@ -21,7 +21,7 @@ WORKSPACE_SOURCES = [
     "mori_recent_order.cc", "mori_activities.cc", "mori_rewind.cc",
     "mori_workspace_core.h", "mori_auto_rules.cc", "mori_auto_rules_core.h",
     "mori_evidence_core.h", "mori_trails.cc", "mori_trails_core.h",
-    "mori_share_core.h",
+    "mori_share_core.h", "mori_ready.cc", "mori_ready_core.h",
 ]
 
 
@@ -93,6 +93,7 @@ class FlagsTest(unittest.TestCase):
             sorted(flags),
             [("kRamosusAutoRules", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusMoveToFront", "FEATURE_DISABLED_BY_DEFAULT"),
+             ("kRamosusReflex", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusTrails", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusWorkspace", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusWorkspaceSpaces", "FEATURE_DISABLED_BY_DEFAULT"),
@@ -457,6 +458,37 @@ class ShareTest(unittest.TestCase):
     def test_only_scene_panes_load(self):
         body = function(read("mori_share.cc"), "void CreateFromShared(")
         self.assertIn("page.was_live = pane;", body)
+
+
+class ReadyTest(unittest.TestCase):
+    """NEXT_GEN_SPEC 11.2 / 11.3, Layer 2: no language model."""
+
+    def test_events_only_while_learning(self):
+        body = function(read("mori_ready.cc"), "bool ReflexOn(Profile* profile)")
+        for part in ("kRamosusReflex", "IsEnabledFor(profile)", "LearnsFromUse(profile)"):
+            self.assertIn(part, body)
+
+    def test_events_hold_no_addresses(self):
+        body = function(read("mori_workspace.cc"), "void WorkspaceService::RecordEvent(")
+        self.assertNotIn("url", body.lower())
+        self.assertIn("ForgetEvents()", function(read("mori_trails.cc"), "void ForgetLearning("))
+
+    def test_ready_must_earn_the_shelf(self):
+        body = function(read("mori_ready.cc"), "std::vector<workspace::Activity> OrderForShelf(")
+        self.assertIn("ReplayResumes", body)
+        self.assertIn("if (!cached.adopt)", body)
+
+    def test_r4_never_acts_alone(self):
+        source = read("mori_auto_rules.cc")
+        self.assertIn("!autorules::SuggestOnly(rule)", function(source, "bool AutoRuleOn("))
+        self.assertIn("autorules::Promotable(rule) &&", function(source, "void AcceptSuggestion("))
+        self.assertIn("Offer(", function(source, "void CheckTidyToday()"))
+
+    def test_no_language_model(self):
+        for name in ("mori_ready.cc", "mori_ready_core.h"):
+            source = read(name).lower()
+            for word in ("llm", "language model api", "openai", "anthropic", "ollama"):
+                self.assertNotIn(word, source.replace("no language model", ""))
 
 
 class OrderTest(unittest.TestCase):

@@ -12,6 +12,7 @@ group("all") {
     ":mori_trails_tests",
     ":mori_workspace_sync_tests",
     ":mori_share_tests",
+    ":mori_ready_tests",
     ":mori_workspace_tests",
     ":mori_workspace_store_tests",
     ":mori_sync_tests",
@@ -113,6 +114,12 @@ executable("mori_share_tests") {
     "//net",
     "//url",
   ]
+}
+
+executable("mori_ready_tests") {
+  testonly = true
+  sources = [ "mori_ready_test.cc" ]
+  deps = [ "//base" ]
 }
 
 executable("mori_workspace_store_tests") {

@@ -126,6 +126,7 @@ void ForgetLearning(BrowserWindowInterface* browser) {
     return;
   }
   service->ForgetTrails();
+  service->ForgetEvents();  // Ready's pauses and resumes (11.2).
   service->SetMeta("auto_rule_stats", "{}");
   for (const auto& [id, page] : service->model().pages) {
     if (page.use_days != 0 || page.last_use_day != 0) {

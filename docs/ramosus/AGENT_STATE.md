@@ -297,3 +297,9 @@
 - Built: `mori_share_core.h` (SanitizeForShare with all §10.2 rules, CleanShareTitle, ToJson/ParseShared, ShareMarkdown/ShareHtml) + `mori_share_tests`; `recipe` table + store test + service API; `mori_share.{h,cc}` (SceneOf, Copy as Markdown, Save File/HTML via SelectFileDialog, Open Scene File with FormatUrlForSecurityDisplay preview, Save as Recipe, From Recipe); menus in the Activity ⋯ and New….
 - Verified: nine unit suites, Python tests (107), `mac/build.sh`. Not run in the real app.
 - Phase 1–4 (S0–S18) now all built behind default-off flags; Phase 5a (S19 Ready/Reflex, Layer 2) is next if continuing; S20 needs owner approval (D-16). Real-app checks for everything since S14b are pending the owner's go-ahead.
+
+## Checkpoint 29 — 2026-12-12 (Phase 5a S19: Ready and Reflex, no LLM)
+
+- Built: `mori_ready_core.h` (Score, RankByScore/RankByPause, ReplayResumes for H5, CrowdedTodayIdle) + `mori_ready_tests`; `event` table + store test + service RecordEvent/Events/ForgetEvents (90 days); `mori_ready.{h,cc}` (ReflexOn, notes on pause/resume, OrderForShelf); Reflex R4 as suggest-only rule `kTidyToday` in the chip; flag `RamosusReflex`.
+- Verified: ten unit suites, Python tests (112), `mac/build.sh`. Not run in the real app.
+- S0–S19 built behind default-off flags. S20 (Layer 3–4, LLM) waits for the owner (D-16). Outstanding: real-app checks since S14b (owner using the Mac), the two-browser sync check, Phase 3b/4b items, default-on decisions per C row (D-08).

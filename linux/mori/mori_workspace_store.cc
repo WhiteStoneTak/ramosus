@@ -80,6 +80,11 @@ CREATE TABLE IF NOT EXISTS evidence (
   conditions TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
   captured INTEGER NOT NULL, pos INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS evidence_place ON evidence(activity_id, path_id, pos);
+CREATE TABLE IF NOT EXISTS event (
+  id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind INTEGER NOT NULL,
+  page_id TEXT, from_page_id TEXT, activity_id TEXT, space_id TEXT,
+  transition INTEGER, dwell_ms INTEGER);
+CREATE INDEX IF NOT EXISTS event_at ON event(at);
 CREATE TABLE IF NOT EXISTS recipe (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL);
@@ -160,7 +165,8 @@ bool WriteBatch::empty() const {
          deleted_activities.empty() && deleted_paths.empty() &&
          deleted_pages.empty() && deleted_scenes.empty() && blobs.empty() &&
          checkpoints.empty() && deleted_checkpoints.empty() && meta.empty() &&
-         evidence.empty() && deleted_evidence.empty() && recipes.empty() &&
+         evidence.empty() && deleted_evidence.empty() && events.empty() &&
+         drop_events_before == 0 && !clear_events && recipes.empty() &&
          deleted_recipes.empty() && trail_edges.empty() &&
          deleted_trail_edges.empty() && !clear_trails;
 }
@@ -642,6 +648,29 @@ bool WorkspaceStore::Write(const WriteBatch& batch) {
                   batch.deleted_evidence)) {
     return false;
   }
+  if (batch.clear_events && !db_->Execute("DELETE FROM event")) {
+    return false;
+  }
+  if (batch.drop_events_before > 0) {
+    sql::Statement s(db_->GetCachedStatement(
+        SQL_FROM_HERE, "DELETE FROM event WHERE at < ?"));
+    s.BindInt64(0, batch.drop_events_before);
+    if (!s.Run()) {
+      return false;
+    }
+  }
+  for (const ready::Event& e : batch.events) {
+    sql::Statement s(db_->GetCachedStatement(
+        SQL_FROM_HERE,
+        "INSERT INTO event (at, kind, activity_id, space_id) VALUES (?,?,?,?)"));
+    s.BindInt64(0, e.at);
+    s.BindInt64(1, e.kind);
+    BindOptString(s, 2, e.activity);
+    BindOptString(s, 3, e.space);
+    if (!s.Run()) {
+      return false;
+    }
+  }
   for (const Recipe& r : batch.recipes) {
     sql::Statement s(db_->GetCachedStatement(
         SQL_FROM_HERE,
@@ -689,6 +718,30 @@ bool WorkspaceStore::Write(const WriteBatch& batch) {
     }
   }
   return transaction.Commit();
+}
+
+std::optional<std::vector<ready::Event>> WorkspaceStore::LoadEvents(
+    int64_t since) {
+  if (!is_open()) {
+    return std::nullopt;
+  }
+  sql::Statement s(db_->GetUniqueStatement(
+      "SELECT at, kind, activity_id, space_id FROM event WHERE at >= ? "
+      "ORDER BY at, id"));
+  s.BindInt64(0, since);
+  std::vector<ready::Event> events;
+  while (s.Step()) {
+    ready::Event e;
+    e.at = s.ColumnInt64(0);
+    e.kind = static_cast<int>(s.ColumnInt64(1));
+    e.activity = s.ColumnString(2);
+    e.space = s.ColumnString(3);
+    events.push_back(std::move(e));
+  }
+  if (!s.Succeeded()) {
+    return std::nullopt;
+  }
+  return events;
 }
 
 std::optional<std::vector<Recipe>> WorkspaceStore::LoadRecipes() {

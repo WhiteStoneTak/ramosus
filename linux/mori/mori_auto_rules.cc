@@ -18,6 +18,7 @@
 #include "base/i18n/time_formatting.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
@@ -35,6 +36,7 @@
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
+#include "chrome/browser/ui/views/mori/mori_ready_core.h"
 #include "chrome/browser/ui/views/mori/mori_recent_order.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
@@ -858,8 +860,66 @@ class WindowRules : public TabStripModelObserver {
 
   // AU-03: one idle Activity per tick, only while the window is in front
   // and the sidebar is not in use.
+  // Reflex R4 (11.3, with RamosusReflex): a crowded Today with idle tabs
+  // offers to save them for Later. Only a suggestion; never replaces one.
+  void CheckTidyToday() {
+    Profile* profile = browser_->GetProfile();
+    if (!base::FeatureList::IsEnabled(kRamosusReflex) ||
+        !AutoRuleSuggests(profile, Rule::kTidyToday) || !browser_->IsActive() ||
+        Pending().contains(browser_)) {
+      return;
+    }
+    TabStripModel* model = browser_->GetTabStripModel();
+    std::vector<tabs::TabHandle> today;
+    std::vector<int64_t> last_active;
+    for (int i = 0; i < model->count(); ++i) {
+      tabs::TabInterface* tab = model->GetTabAtIndex(i);
+      content::WebContents* contents = tab->GetContents();
+      if (tab == model->GetActiveTab() || tab->IsPinned() || tab->IsSplit() ||
+          GetTabFolder(tab) || ActivitySlotOf(browser_, tab) || !contents ||
+          contents->IsCurrentlyAudible() ||
+          !contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
+        continue;
+      }
+      today.push_back(tab->GetHandle());
+      last_active.push_back(contents->GetLastActiveTime()
+                                .ToDeltaSinceWindowsEpoch()
+                                .InMicroseconds());
+    }
+    const std::vector<size_t> idle =
+        workspace::ready::CrowdedTodayIdle(last_active, Now());
+    if (idle.empty()) {
+      return;
+    }
+    std::vector<tabs::TabHandle> handles;
+    for (size_t i : idle) {
+      handles.push_back(today[i]);
+    }
+    Offer(browser_, Rule::kTidyToday, "today",
+          base::NumberToString16(handles.size()) +
+              u" idle tabs · Save for Later?",
+          u"Save",
+          base::BindOnce(
+              [](base::WeakPtr<BrowserWindowInterface> weak,
+                 std::vector<tabs::TabHandle> handles) {
+                BrowserWindowInterface* browser = weak.get();
+                if (!browser) {
+                  return;
+                }
+                std::vector<tabs::TabInterface*> tabs;
+                for (const tabs::TabHandle& handle : handles) {
+                  if (tabs::TabInterface* tab = handle.Get()) {
+                    tabs.push_back(tab);
+                  }
+                }
+                SaveTabsForLater(browser, tabs);
+              },
+              browser_->GetWeakPtr(), std::move(handles)));
+  }
+
   void CheckIdle() {
     CheckFocus();
+    CheckTidyToday();
     Profile* profile = browser_->GetProfile();
     // In front, someone at the Mac in the last minute (so they see the
     // toast), the sidebar not in use. Time is wall-clock: a night of sleep
@@ -1060,7 +1120,8 @@ void SetAutoRuleMode(Profile* profile, Rule rule, Mode mode) {
 }
 
 bool AutoRuleSuggests(Profile* profile, Rule rule) {
-  return profile && autorules::Promotable(rule) &&
+  return profile &&
+         (autorules::Promotable(rule) || autorules::SuggestOnly(rule)) &&
          base::FeatureList::IsEnabled(kRamosusAutoRules) &&
          WorkspaceService::IsEnabledFor(profile) &&
          AutoRuleMode(profile, rule) == Mode::kSuggest;
@@ -1091,7 +1152,8 @@ void AcceptSuggestion(BrowserWindowInterface* browser) {
   const Rule rule = pending.suggestion.rule;
   autorules::Stats stats = LoadStats(service);
   autorules::Record(stats.rules[rule].accepted, Now());
-  const bool promote = AutoRuleMode(profile, rule) == Mode::kSuggest &&
+  const bool promote = autorules::Promotable(rule) &&
+                       AutoRuleMode(profile, rule) == Mode::kSuggest &&
                        autorules::ShouldPromote(stats.rules[rule], Now());
   if (promote) {
     stats.rules[rule].accepted.clear();
@@ -1142,7 +1204,8 @@ base::CallbackListSubscription AddSuggestionChangedCallback(
 }
 
 bool AutoRuleOn(Profile* profile, Rule rule) {
-  return profile && base::FeatureList::IsEnabled(kRamosusAutoRules) &&
+  return profile && !autorules::SuggestOnly(rule) &&
+         base::FeatureList::IsEnabled(kRamosusAutoRules) &&
          WorkspaceService::IsEnabledFor(profile) &&
          AutoRuleMode(profile, rule) == Mode::kAuto;
 }

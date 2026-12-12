@@ -350,6 +350,27 @@ void TestRecipes() {
   CHECK_EQ(store.LoadRecipes()->size(), 1u);
 }
 
+void TestEvents() {
+  WorkspaceStore store;
+  CHECK(store.OpenInMemory());
+  WriteBatch batch;
+  batch.events = {{10, ready::kPause, "a", "s"}, {20, ready::kResume, "a", "s"},
+                  {30, ready::kPause, "b", "s"}};
+  CHECK(store.Write(batch));
+  CHECK_EQ(store.LoadEvents(0)->size(), 3u);
+  CHECK_EQ(store.LoadEvents(15)->size(), 2u);
+  CHECK(store.LoadEvents(0)->front() ==
+        (ready::Event{10, ready::kPause, "a", "s"}));
+  WriteBatch prune;
+  prune.drop_events_before = 25;
+  CHECK(store.Write(prune));
+  CHECK_EQ(store.LoadEvents(0)->size(), 1u);
+  WriteBatch clear;
+  clear.clear_events = true;
+  CHECK(store.Write(clear));
+  CHECK(store.LoadEvents(0)->empty());
+}
+
 }  // namespace
 }  // namespace mori::workspace
 
@@ -364,6 +385,7 @@ int main() {
   mori::workspace::TestEvidence();
   mori::workspace::TestTrails();
   mori::workspace::TestRecipes();
+  mori::workspace::TestEvents();
   std::printf("mori_workspace_store_tests: all passed\n");
   return 0;
 }

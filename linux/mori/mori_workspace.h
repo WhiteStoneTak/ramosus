@@ -56,6 +56,8 @@ BASE_DECLARE_FEATURE(kRamosusWorkspaceSpaces);
 BASE_DECLARE_FEATURE(kRamosusTrails);
 // Workspace Sync (10.1): Activities, Later and Scenes through Mori Sync.
 BASE_DECLARE_FEATURE(kRamosusWorkspaceSync);
+// Ready and Reflex (11.2, 11.3), Layer 2, no language model.
+BASE_DECLARE_FEATURE(kRamosusReflex);
 
 // A saved navigation list (4.3): entries without page state or POST data,
 // and the selected one.
@@ -166,6 +168,16 @@ class WorkspaceService : public ProfileObserver,
   void PutEvidence(workspace::Evidence evidence);
   void RemoveEvidence(const std::string& id);
 
+  // Ready's events (11.2): pauses and resumes of the last 90 days, on this
+  // Mac only. Recorded only while asked to (see mori_ready.h).
+  void RecordEvent(int kind,
+                   const std::string& activity_id,
+                   const std::string& space_id);
+  const std::vector<workspace::ready::Event>& Events() const {
+    return events_;
+  }
+  void ForgetEvents();
+
   // Recipes (10.3), newest first.
   std::vector<workspace::Recipe> Recipes() const;
   void PutRecipe(workspace::Recipe recipe);
@@ -217,6 +229,7 @@ class WorkspaceService : public ProfileObserver,
   std::map<std::string, workspace::Evidence> evidence_;
   std::map<workspace::TrailKey, workspace::TrailEdge> trails_;
   std::map<std::string, workspace::Recipe> recipes_;
+  std::vector<workspace::ready::Event> events_;
   int64_t last_trail_sweep_ = 0;
   // Blobs not yet written, so a load right after a save finds them.
   std::map<std::string, std::string> unwritten_blobs_;

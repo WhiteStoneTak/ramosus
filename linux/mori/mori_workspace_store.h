@@ -16,6 +16,7 @@
 
 #include "base/files/file_path.h"
 #include "chrome/browser/ui/views/mori/mori_evidence_core.h"
+#include "chrome/browser/ui/views/mori/mori_ready_core.h"
 #include "chrome/browser/ui/views/mori/mori_trails_core.h"
 #include "chrome/browser/ui/views/mori/mori_workspace_core.h"
 
@@ -59,6 +60,11 @@ struct WriteBatch {
   std::set<std::string> deleted_evidence;
   // Trails (9.3): edges to upsert or delete; `clear_trails` empties the
   // table first ("Forget Learned Routes", all history deleted).
+  // Ready's events (11.2): appended; `drop_events_before` (if set) prunes,
+  // `clear_events` empties first.
+  std::vector<ready::Event> events;
+  int64_t drop_events_before = 0;
+  bool clear_events = false;
   std::vector<Recipe> recipes;
   std::set<std::string> deleted_recipes;
   std::vector<TrailEdge> trail_edges;
@@ -107,6 +113,8 @@ class WorkspaceStore {
   std::optional<std::vector<TrailEdge>> LoadTrails();
   // Recipes (10.3), newest first.
   std::optional<std::vector<Recipe>> LoadRecipes();
+  // Events since `since` (oldest first).
+  std::optional<std::vector<ready::Event>> LoadEvents(int64_t since);
   std::optional<std::string> GetMeta(const std::string& key);
 
   // All of `batch` or nothing.

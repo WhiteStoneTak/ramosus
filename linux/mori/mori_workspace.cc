@@ -34,6 +34,7 @@ BASE_FEATURE(kRamosusAutoRules, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusWorkspaceSpaces, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusTrails, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusWorkspaceSync, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kRamosusReflex, base::FEATURE_DISABLED_BY_DEFAULT);
 
 namespace {
 
@@ -51,6 +52,7 @@ constexpr size_t kMaxUndo = 50;
 constexpr base::TimeDelta kCleanupInterval = base::Hours(6);
 constexpr base::TimeDelta kPeriodicCheckpoint = base::Minutes(30);
 constexpr base::TimeDelta kArchiveRetention = base::Days(30);
+constexpr base::TimeDelta kEventRetention = base::Days(90);
 
 int64_t Now() {
   return base::Time::Now().ToDeltaSinceWindowsEpoch().InMicroseconds();
@@ -195,6 +197,21 @@ void WorkspaceService::OnOpened(WorkspaceStore::OpenResult result,
             },
             weak_factory_.GetWeakPtr(), std::string(key)));
   }
+  // Ready's events (11.2), the last 90 days.
+  store_.AsyncCall(&WorkspaceStore::LoadEvents)
+      .WithArgs(Now() - kEventRetention.InMicroseconds())
+      .Then(base::BindOnce(
+          [](base::WeakPtr<WorkspaceService> self,
+             std::optional<std::vector<workspace::ready::Event>> events) {
+            if (!self || !events || self->pending_.clear_events) {
+              return;
+            }
+            std::vector<workspace::ready::Event> recent = std::move(*events);
+            recent.insert(recent.end(), self->events_.begin(),
+                          self->events_.end());
+            self->events_ = std::move(recent);
+          },
+          weak_factory_.GetWeakPtr()));
   // Recipes (10.3).
   store_.AsyncCall(&WorkspaceStore::LoadRecipes)
       .Then(base::BindOnce(
@@ -728,6 +745,22 @@ void WorkspaceService::RemoveEvidence(const std::string& id) {
   callbacks_.Notify(workspace::ChangeSet());
 }
 
+void WorkspaceService::RecordEvent(int kind,
+                                   const std::string& activity_id,
+                                   const std::string& space_id) {
+  workspace::ready::Event event{Now(), kind, activity_id, space_id};
+  events_.push_back(event);
+  pending_.events.push_back(std::move(event));
+  ScheduleFlush(false);
+}
+
+void WorkspaceService::ForgetEvents() {
+  events_.clear();
+  pending_.events.clear();
+  pending_.clear_events = true;
+  ScheduleFlush(false);
+}
+
 std::vector<workspace::Recipe> WorkspaceService::Recipes() const {
   std::vector<workspace::Recipe> out;
   for (const auto& [id, recipe] : recipes_) {
@@ -962,6 +995,14 @@ void WorkspaceService::LoadCheckpointBody(
 
 void WorkspaceService::DailyCleanup() {
   const int64_t now = Now();
+  // Ready's events: 90 days.
+  {
+    const int64_t cutoff = now - kEventRetention.InMicroseconds();
+    std::erase_if(events_, [cutoff](const workspace::ready::Event& e) {
+      return e.at < cutoff;
+    });
+    pending_.drop_events_before = cutoff;
+  }
   // Trails (9.3): once a week, edges that faded below 0.5 go.
   if (now - last_trail_sweep_ >= 7 * workspace::kTrailMicrosPerDay) {
     last_trail_sweep_ = now;
