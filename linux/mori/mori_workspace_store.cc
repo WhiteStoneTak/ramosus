@@ -80,6 +80,9 @@ CREATE TABLE IF NOT EXISTS evidence (
   conditions TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
   captured INTEGER NOT NULL, pos INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS evidence_place ON evidence(activity_id, path_id, pos);
+CREATE TABLE IF NOT EXISTS recipe (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS trail_edge (
   from_key TEXT NOT NULL, to_key TEXT NOT NULL, weight REAL NOT NULL,
   count INTEGER NOT NULL, last INTEGER NOT NULL,
@@ -157,7 +160,8 @@ bool WriteBatch::empty() const {
          deleted_activities.empty() && deleted_paths.empty() &&
          deleted_pages.empty() && deleted_scenes.empty() && blobs.empty() &&
          checkpoints.empty() && deleted_checkpoints.empty() && meta.empty() &&
-         evidence.empty() && deleted_evidence.empty() && trail_edges.empty() &&
+         evidence.empty() && deleted_evidence.empty() && recipes.empty() &&
+         deleted_recipes.empty() && trail_edges.empty() &&
          deleted_trail_edges.empty() && !clear_trails;
 }
 
@@ -638,6 +642,25 @@ bool WorkspaceStore::Write(const WriteBatch& batch) {
                   batch.deleted_evidence)) {
     return false;
   }
+  for (const Recipe& r : batch.recipes) {
+    sql::Statement s(db_->GetCachedStatement(
+        SQL_FROM_HERE,
+        "INSERT OR REPLACE INTO recipe (id, name, icon, body, created, "
+        "updated) VALUES (?,?,?,?,?,?)"));
+    s.BindString(0, r.id);
+    s.BindString(1, r.name);
+    s.BindString(2, r.icon);
+    s.BindString(3, r.body);
+    s.BindInt64(4, r.created);
+    s.BindInt64(5, r.updated);
+    if (!s.Run()) {
+      return false;
+    }
+  }
+  if (!DeleteById(*db_, "DELETE FROM recipe WHERE id = ?",
+                  batch.deleted_recipes)) {
+    return false;
+  }
   if (batch.clear_trails && !db_->Execute("DELETE FROM trail_edge")) {
     return false;
   }
@@ -666,6 +689,30 @@ bool WorkspaceStore::Write(const WriteBatch& batch) {
     }
   }
   return transaction.Commit();
+}
+
+std::optional<std::vector<Recipe>> WorkspaceStore::LoadRecipes() {
+  if (!is_open()) {
+    return std::nullopt;
+  }
+  sql::Statement s(db_->GetUniqueStatement(
+      "SELECT id, name, icon, body, created, updated FROM recipe "
+      "ORDER BY updated DESC"));
+  std::vector<Recipe> recipes;
+  while (s.Step()) {
+    Recipe r;
+    r.id = s.ColumnString(0);
+    r.name = s.ColumnString(1);
+    r.icon = s.ColumnString(2);
+    r.body = s.ColumnString(3);
+    r.created = s.ColumnInt64(4);
+    r.updated = s.ColumnInt64(5);
+    recipes.push_back(std::move(r));
+  }
+  if (!s.Succeeded()) {
+    return std::nullopt;
+  }
+  return recipes;
 }
 
 std::optional<std::vector<TrailEdge>> WorkspaceStore::LoadTrails() {

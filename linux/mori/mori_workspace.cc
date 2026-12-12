@@ -195,6 +195,21 @@ void WorkspaceService::OnOpened(WorkspaceStore::OpenResult result,
             },
             weak_factory_.GetWeakPtr(), std::string(key)));
   }
+  // Recipes (10.3).
+  store_.AsyncCall(&WorkspaceStore::LoadRecipes)
+      .Then(base::BindOnce(
+          [](base::WeakPtr<WorkspaceService> self,
+             std::optional<std::vector<workspace::Recipe>> recipes) {
+            if (!self || !recipes) {
+              return;
+            }
+            for (workspace::Recipe& recipe : *recipes) {
+              if (!self->recipes_.contains(recipe.id)) {
+                self->recipes_[recipe.id] = std::move(recipe);
+              }
+            }
+          },
+          weak_factory_.GetWeakPtr()));
   // Trails (9.3).
   store_.AsyncCall(&WorkspaceStore::LoadTrails)
       .Then(base::BindOnce(
@@ -711,6 +726,36 @@ void WorkspaceService::RemoveEvidence(const std::string& id) {
   pending_.deleted_evidence.insert(id);
   ScheduleFlush(false);
   callbacks_.Notify(workspace::ChangeSet());
+}
+
+std::vector<workspace::Recipe> WorkspaceService::Recipes() const {
+  std::vector<workspace::Recipe> out;
+  for (const auto& [id, recipe] : recipes_) {
+    out.push_back(recipe);
+  }
+  std::ranges::sort(out, [](const workspace::Recipe& a,
+                            const workspace::Recipe& b) {
+    return a.updated > b.updated;
+  });
+  return out;
+}
+
+void WorkspaceService::PutRecipe(workspace::Recipe recipe) {
+  pending_.deleted_recipes.erase(recipe.id);
+  std::erase_if(pending_.recipes, [&](const workspace::Recipe& r) {
+    return r.id == recipe.id;
+  });
+  pending_.recipes.push_back(recipe);
+  recipes_[recipe.id] = std::move(recipe);
+  ScheduleFlush(false);
+}
+
+void WorkspaceService::RemoveRecipe(const std::string& id) {
+  recipes_.erase(id);
+  std::erase_if(pending_.recipes,
+                [&](const workspace::Recipe& r) { return r.id == id; });
+  pending_.deleted_recipes.insert(id);
+  ScheduleFlush(false);
 }
 
 void WorkspaceService::ReinforceTrail(const std::string& from,

@@ -1121,7 +1121,7 @@ CREATE TABLE trail_edge (
 - 2 台の隔離ブラウザとローカルの同期サーバでの往復（C13 の証拠）は、まだしていない（オーナーがこの Mac を使用中のため、実アプリの確認を止めている）。
 - Pinned（フォルダ）は Phase 4b まで同期しない（上のとおり）。規則 3 の Peripheral Signal は未実装。
 
-### 10.2 Share a Scene（NG-SHR-*）
+### 10.2 Share a Scene（NG-SHR-01〜NG-SHR-06）
 
 **体験**: Activity の “Share Scene…” で、左に GitHub、右に公式ドキュメントという配置をそのまま渡せる。相手が Ramosus なら配置ごと開き、そうでなければリンクの一覧として読める（構想 15.4）。
 
@@ -1158,13 +1158,28 @@ CREATE TABLE trail_edge (
 - “Open as New Activity” を押すまで何も読み込まない。押したら Scene のペインだけを読み込み、残りは Saved。
 - Finder でダブルクリックして開くための UTI 登録は、パッケージ（`mac/brand-app.sh`）の変更が要るので Phase 4b【未確認】。
 
-### 10.3 Recipe（NG-RCP-*）
+### 10.3 Recipe（NG-RCP-01〜NG-RCP-04）
 
 - “Save as Recipe…”（Activity の ⋯）: ページ（Kept は既定でチェック、Loose はなし）と Scene を雛形として保存する。
 - New… → “From Recipe ▸” で、雛形から新しい Activity を作る（ページは Saved、Scene のペインだけ読み込む）。
 - 共有は `.ramosus-recipe`（`.ramosus-scene` と同じ形式に `kept` を足したもの）。書き出し・読み込みの規則は §10.2 と同じ。
 - Recipe が持つのは構造だけ。Cookie、認証情報、ページ状態は持たない（そもそもストアにない）。
 - 引数（例: localhost のポート）は v1 では扱わない。
+
+**要件番号と実装（S18、2026-12-12）**
+
+| ID | 内容 | 状態 |
+| --- | --- | --- |
+| NG-SHR-01 | `SanitizeForShare()`（上の表の全規則）と `CleanShareTitle()`。`mori_share_core.h` に置いた（`mori_workspace_core.h` ではなく。IP の判定に //net が要るため） | 実装・全規則のユニットテスト済み |
+| NG-SHR-02 | 書き出し: Activity の ⋯ → “Share Scene” → Copy as Markdown／Save File…（`.ramosus-scene`）／Save as HTML…（スクリプトも外部資源もない。CSP `default-src 'none'`）。中身は今の Path の分割の 2 ページと Kept のページ。**Activity の名前とメモは入れない**（既定オフのまま、入れる選択肢は未実装）。共有できないページは除き、その件数をトーストで知らせる | 実装済み。仕様の「各 URL の送られる形を見せるダイアログ」と「クエリが残る警告」は未実装（消毒はする） |
+| NG-SHR-03 | 読み込み: New… → “Open Scene File…”。64 KiB まで（`ReadFileToStringWithMaxSize`）、厳密な JSON、ペイン 2・ページ 50 まで、各 URL をもう一度消毒。確認ダイアログに `FormatUrlForSecurityDisplay` で 10 件まで表示し、“Open as New Activity” を押すまで何も読み込まない。押すと分割の 2 ページだけを開き、残りは Saved | 実装済み |
+| NG-SHR-04 | “Open Scene from Clipboard” | 未実装 |
+| NG-SHR-05 | ファイルのドロップ、Finder の UTI 登録 | Phase 4b（未実装） |
+| NG-SHR-06 | 読み込んだ Scene の Activity の名前は、ファイルの名前（なければ “Shared Scene”） | 実装済み |
+| NG-RCP-01 | `recipe` 表（上の定義。`CREATE TABLE IF NOT EXISTS`、スキーマ版数は 2 のまま）とサービスの `Recipes／PutRecipe／RemoveRecipe` | 実装・ストアのテスト済み |
+| NG-RCP-02 | “Save as Recipe”（Activity の ⋯）: 今の Path のページ全部（Kept の印つき）と分割を雛形に。トーストの Undo で消せる | 実装済み（選ぶダイアログは未実装。全ページが入る） |
+| NG-RCP-03 | New… → “From Recipe ▸”: 雛形から新しい Activity（分割の 2 ページだけ開き、残りは Saved）。保存済みの本文も、外から来たファイルと同じく `ParseShared` で読む | 実装済み |
+| NG-RCP-04 | `.ramosus-recipe` の書き出し、Recipe の名前の変更と削除の画面 | 未実装（`.ramosus-recipe` の読み込みは “Open Scene File…” が受け付ける） |
 
 スキーマ v2 で追加:
 

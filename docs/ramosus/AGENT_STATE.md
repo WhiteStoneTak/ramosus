@@ -291,3 +291,9 @@
 - Built: `mori_workspace_sync_core.h` (Items projections, Merge with live-tab rules, FillNavigation, SpacesToAdopt/RenameSpace) + `mori_workspace_sync_tests`; `mori_workspace_sync.{h,cc}` (Hub per profile: overlay of waiting changes, batched apply, retry, checkpoint before deleting an open Activity; one SyncSource per ws_* collection); `ApplyRemoteSpaces` in Spaces; `ReloadSyncSources` in the engine; Settings → Sync → Activities toggles (off); flag `RamosusWorkspaceSync`; `kReasonSyncDelete = 9`; Evidence changes notify.
 - Verified: eight unit suites (incl. existing mori_sync_tests), Python tests (102), `mac/build.sh`. Not run with two browsers and a server.
 - Next: S18 Share a Scene + Recipe (§10.2–10.3), or the two-browser sync check when real-app runs are allowed (build `sync/server`, two isolated profiles, `--enable-features=RamosusWorkspace,RamosusWorkspaceSync`).
+
+## Checkpoint 28 — 2026-12-12 (Phase 4 S18: Share a Scene, Recipes)
+
+- Built: `mori_share_core.h` (SanitizeForShare with all §10.2 rules, CleanShareTitle, ToJson/ParseShared, ShareMarkdown/ShareHtml) + `mori_share_tests`; `recipe` table + store test + service API; `mori_share.{h,cc}` (SceneOf, Copy as Markdown, Save File/HTML via SelectFileDialog, Open Scene File with FormatUrlForSecurityDisplay preview, Save as Recipe, From Recipe); menus in the Activity ⋯ and New….
+- Verified: nine unit suites, Python tests (107), `mac/build.sh`. Not run in the real app.
+- Phase 1–4 (S0–S18) now all built behind default-off flags; Phase 5a (S19 Ready/Reflex, Layer 2) is next if continuing; S20 needs owner approval (D-16). Real-app checks for everything since S14b are pending the owner's go-ahead.

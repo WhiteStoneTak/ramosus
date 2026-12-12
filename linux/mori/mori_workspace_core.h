@@ -112,6 +112,15 @@ struct Space {
 
 using SceneKey = std::pair<std::string, std::string>;  // (activity, path)
 
+// A Recipe (10.3): an Activity's structure kept to start new ones from.
+// `body` is the .ramosus-recipe JSON (mori_share_core.h).
+struct Recipe {
+  std::string id, name, icon, body;
+  int64_t created = 0, updated = 0;
+
+  bool operator==(const Recipe&) const = default;
+};
+
 struct Model {
   std::map<std::string, Space> spaces;
   std::map<std::string, Activity> activities;

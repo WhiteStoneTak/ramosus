@@ -51,6 +51,7 @@
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_activities.h"
 #include "chrome/browser/ui/views/mori/mori_auto_rules.h"
+#include "chrome/browser/ui/views/mori/mori_share.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "chrome/common/webui_url_constants.h"
@@ -825,11 +826,27 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
       case kNewActivity:
         PromptNewActivity(browser_);
         break;
+      case kOpenScene:
+        OpenSceneFile(browser_);
+        break;
+      default:
+        if (command_id >= kRecipeBase &&
+            command_id - kRecipeBase < static_cast<int>(recipes_.size())) {
+          NewActivityFromRecipe(browser_, recipes_[command_id - kRecipeBase]);
+        }
+        break;
     }
   }
 
  private:
-  enum { kNewTab = 1, kNewFolder, kNewSpace, kNewActivity };
+  enum {
+    kNewTab = 1,
+    kNewFolder,
+    kNewSpace,
+    kNewActivity,
+    kOpenScene,
+    kRecipeBase = 100,
+  };
 
   void PlaceLibrary() {
     if (library_ && parent()) {
@@ -852,6 +869,26 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
       new_menu_model_.AddItemWithIcon(
           kNewActivity, u"New Activity…",
           ui::ImageModel::FromVectorIcon(LucideIcon("briefcase"),
+                                         ui::kColorMenuIcon));
+      // Recipes and shared Scenes (10.2, 10.3).
+      recipes_.clear();
+      recipe_menu_.reset();
+      const auto recipes = RecipeNames(browser_);
+      if (!recipes.empty()) {
+        recipe_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+        for (size_t i = 0; i < recipes.size() && i < 30; ++i) {
+          recipes_.push_back(recipes[i].first);
+          recipe_menu_->AddItem(kRecipeBase + static_cast<int>(i),
+                                recipes[i].second);
+        }
+        new_menu_model_.AddSubMenuWithIcon(
+            0, u"From Recipe", recipe_menu_.get(),
+            ui::ImageModel::FromVectorIcon(LucideIcon("bookmark"),
+                                           ui::kColorMenuIcon));
+      }
+      new_menu_model_.AddItemWithIcon(
+          kOpenScene, u"Open Scene File…",
+          ui::ImageModel::FromVectorIcon(LucideIcon("layers"),
                                          ui::kColorMenuIcon));
     }
     new_menu_model_.AddItemWithIcon(
@@ -959,6 +996,8 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
   raw_ptr<views::View> library_ = nullptr;
   bool library_open_ = false;
   ui::SimpleMenuModel new_menu_model_;
+  std::unique_ptr<ui::SimpleMenuModel> recipe_menu_;
+  std::vector<std::string> recipes_;
   std::unique_ptr<views::MenuRunner> new_menu_runner_;
   base::RepeatingTimer archive_timer_;
   base::CallbackListSubscription theme_subscription_;

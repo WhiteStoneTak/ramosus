@@ -11,6 +11,7 @@ group("all") {
     ":mori_evidence_tests",
     ":mori_trails_tests",
     ":mori_workspace_sync_tests",
+    ":mori_share_tests",
     ":mori_workspace_tests",
     ":mori_workspace_store_tests",
     ":mori_sync_tests",
@@ -99,6 +100,16 @@ executable("mori_workspace_sync_tests") {
     "//base",
     "//components/base32",
     "//crypto",
+    "//net",
+    "//url",
+  ]
+}
+
+executable("mori_share_tests") {
+  testonly = true
+  sources = [ "mori_share_test.cc" ]
+  deps = [
+    "//base",
     "//net",
     "//url",
   ]

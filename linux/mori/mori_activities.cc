@@ -39,6 +39,7 @@
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_library.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
+#include "chrome/browser/ui/views/mori/mori_share.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
@@ -739,6 +740,18 @@ class ActivityHeader : public views::View,
       case kExplore:
         ExplorePathOf(browser_, id_);
         break;
+      case kShareMarkdown:
+        CopySceneAsMarkdown(browser_, id_);
+        break;
+      case kShareFile:
+        SaveSceneFile(browser_, id_, /*as_html=*/false);
+        break;
+      case kShareHtml:
+        SaveSceneFile(browser_, id_, /*as_html=*/true);
+        break;
+      case kSaveRecipe:
+        SaveAsRecipe(browser_, id_);
+        break;
       case kCopyEvidence:
         ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
             .WriteText(base::UTF8ToUTF16(workspace::EvidenceMarkdown(evidence_)));
@@ -761,6 +774,10 @@ class ActivityHeader : public views::View,
     kExplore,
     kClosePath,
     kCopyEvidence,
+    kShareMarkdown,
+    kShareFile,
+    kShareHtml,
+    kSaveRecipe,
     kSavedBase = 1000,
     kPathBase = 2000,
     kEvidenceBase = 3000,
@@ -1021,6 +1038,16 @@ class ActivityHeader : public views::View,
           0, u"Evidence · " + base::NumberToString16(evidence.size()),
           evidence_menu_.get(), icon("bookmark"));
     }
+    // Share a Scene and Recipes (10.2, 10.3).
+    share_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+    share_menu_->AddItemWithIcon(kShareMarkdown, u"Copy as Markdown",
+                                 icon("copy"));
+    share_menu_->AddItemWithIcon(kShareFile, u"Save File…", icon("bookmark"));
+    share_menu_->AddItemWithIcon(kShareHtml, u"Save as HTML…", icon("bookmark"));
+    menu_model_.AddSubMenuWithIcon(0, u"Share Scene", share_menu_.get(),
+                                   icon("copy"));
+    menu_model_.AddItemWithIcon(kSaveRecipe, u"Save as Recipe",
+                                icon("bookmark"));
     menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
     menu_model_.AddItemWithIcon(kRename, u"Rename…", icon("pencil"));
     menu_model_.AddItemWithIcon(kPause, u"Pause", icon("pause"));
@@ -1051,6 +1078,7 @@ class ActivityHeader : public views::View,
   std::vector<std::string> saved_;
   std::unique_ptr<ui::SimpleMenuModel> paths_menu_;
   std::vector<std::string> paths_;
+  std::unique_ptr<ui::SimpleMenuModel> share_menu_;
   std::unique_ptr<ui::SimpleMenuModel> evidence_menu_;
   std::vector<std::unique_ptr<ui::SimpleMenuModel>> evidence_item_menus_;
   std::vector<workspace::Evidence> evidence_;

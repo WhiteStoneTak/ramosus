@@ -333,6 +333,23 @@ void TestTrails() {
   CHECK(store.LoadTrails()->empty());
 }
 
+void TestRecipes() {
+  WorkspaceStore store;
+  CHECK(store.OpenInMemory());
+  WriteBatch batch;
+  batch.recipes = {{"r1", "Morning", "sun", "{}", 1, 2},
+                   {"r2", "Review", "", "{\"ramosus_recipe\":1}", 3, 4}};
+  CHECK(store.Write(batch));
+  std::optional<std::vector<Recipe>> recipes = store.LoadRecipes();
+  CHECK(recipes && recipes->size() == 2u);
+  CHECK_EQ((*recipes)[0].id, "r2");  // Newest first.
+  CHECK((*recipes)[1] == (Recipe{"r1", "Morning", "sun", "{}", 1, 2}));
+  WriteBatch drop;
+  drop.deleted_recipes = {"r1"};
+  CHECK(store.Write(drop));
+  CHECK_EQ(store.LoadRecipes()->size(), 1u);
+}
+
 }  // namespace
 }  // namespace mori::workspace
 
@@ -346,6 +363,7 @@ int main() {
   mori::workspace::TestMigrationFromV1();
   mori::workspace::TestEvidence();
   mori::workspace::TestTrails();
+  mori::workspace::TestRecipes();
   std::printf("mori_workspace_store_tests: all passed\n");
   return 0;
 }

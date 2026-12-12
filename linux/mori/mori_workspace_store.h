@@ -59,6 +59,8 @@ struct WriteBatch {
   std::set<std::string> deleted_evidence;
   // Trails (9.3): edges to upsert or delete; `clear_trails` empties the
   // table first ("Forget Learned Routes", all history deleted).
+  std::vector<Recipe> recipes;
+  std::set<std::string> deleted_recipes;
   std::vector<TrailEdge> trail_edges;
   std::set<TrailKey> deleted_trail_edges;
   bool clear_trails = false;
@@ -103,6 +105,8 @@ class WorkspaceStore {
   std::optional<std::vector<Evidence>> LoadEvidence();
   // Trail edges (9.3).
   std::optional<std::vector<TrailEdge>> LoadTrails();
+  // Recipes (10.3), newest first.
+  std::optional<std::vector<Recipe>> LoadRecipes();
   std::optional<std::string> GetMeta(const std::string& key);
 
   // All of `batch` or nothing.

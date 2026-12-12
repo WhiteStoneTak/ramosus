@@ -166,6 +166,11 @@ class WorkspaceService : public ProfileObserver,
   void PutEvidence(workspace::Evidence evidence);
   void RemoveEvidence(const std::string& id);
 
+  // Recipes (10.3), newest first.
+  std::vector<workspace::Recipe> Recipes() const;
+  void PutRecipe(workspace::Recipe recipe);
+  void RemoveRecipe(const std::string& id);
+
   // Trails (9.3), on this Mac only. Keys are workspace::TrailKeyOf values.
   void ReinforceTrail(const std::string& from, const std::string& to);
   std::vector<workspace::TrailEdge> TrailsFrom(const std::string& from) const;
@@ -211,6 +216,7 @@ class WorkspaceService : public ProfileObserver,
   std::map<std::string, std::string> meta_cache_;
   std::map<std::string, workspace::Evidence> evidence_;
   std::map<workspace::TrailKey, workspace::TrailEdge> trails_;
+  std::map<std::string, workspace::Recipe> recipes_;
   int64_t last_trail_sweep_ = 0;
   // Blobs not yet written, so a load right after a save finds them.
   std::map<std::string, std::string> unwritten_blobs_;

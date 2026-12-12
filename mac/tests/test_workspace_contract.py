@@ -21,6 +21,7 @@ WORKSPACE_SOURCES = [
     "mori_recent_order.cc", "mori_activities.cc", "mori_rewind.cc",
     "mori_workspace_core.h", "mori_auto_rules.cc", "mori_auto_rules_core.h",
     "mori_evidence_core.h", "mori_trails.cc", "mori_trails_core.h",
+    "mori_share_core.h",
 ]
 
 
@@ -420,6 +421,42 @@ class WorkspaceSyncTest(unittest.TestCase):
         reload = function(read("mori_sync.cc"), "void ReloadSources()")
         self.assertIn("cursor_ = 0;", reload)
         self.assertIn("merged_ = false;", reload)
+
+
+class ShareTest(unittest.TestCase):
+    """NEXT_GEN_SPEC 10.2 / 10.3."""
+
+    def test_every_shared_link_is_cleaned(self):
+        share = read("mori_share.cc")
+        self.assertIn("SanitizeForShare", function(share, "share::SharedPage SharedFrom("))
+        self.assertNotIn("page.url,", function(share, "std::optional<share::SharedScene> SceneOf("))
+
+    def test_scene_leaves_out_the_name_and_note(self):
+        body = function(read("mori_share.cc"), "std::optional<share::SharedScene> SceneOf(")
+        self.assertIn("if (recipe) {", body)
+        self.assertNotIn(".note", body)
+
+    def test_files_from_elsewhere_are_not_trusted(self):
+        share = read("mori_share.cc")
+        body = function(share, "void OpenSceneFile(")
+        self.assertIn("ReadFileToStringWithMaxSize", body)
+        self.assertIn("share::kMaxFileBytes", body)
+        self.assertIn("ParseShared", body)
+        self.assertIn("ShowConfirmDialog", body)
+        self.assertIn("FormatUrlForSecurityDisplay", function(share, "std::string ScenePreview("))
+        # Nothing opens before "Open as New Activity".
+        self.assertLess(body.index("ShowConfirmDialog"), body.index("CreateFromShared"))
+
+    def test_html_is_inert(self):
+        body = function(read("mori_share_core.h"), "inline std::string ShareHtml(")
+        self.assertIn('"default-src "', body)
+        self.assertIn("'none'; style-src 'unsafe-inline'", body)
+        self.assertNotIn("<script", body)
+        self.assertIn("EscapeForHTML", body)
+
+    def test_only_scene_panes_load(self):
+        body = function(read("mori_share.cc"), "void CreateFromShared(")
+        self.assertIn("page.was_live = pane;", body)
 
 
 class OrderTest(unittest.TestCase):
