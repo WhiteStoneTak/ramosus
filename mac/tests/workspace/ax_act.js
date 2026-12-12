@@ -15,6 +15,9 @@ function run(argv) {
       found = true;
       return;
     }
+    // Web content holds none of the browser's controls, and walking it is
+    // most of the time (seconds per page).
+    if (r === 'AXWebArea') return;
     let kidCount = 0;
     try { kidCount = el.uiElements().length; } catch (e) {}
     for (let i = 0; i < kidCount && !found; i++) walk(el.uiElements[i], depth + 1);

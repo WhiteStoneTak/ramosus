@@ -445,14 +445,15 @@ try:
 
     def move_here():
         app.press_space("Home")
-        time.sleep(2)
-        names = ax_names(app)
-        offered = any("is open in another window" in n for n in names) or \
-            any(n == "Move Here" for n in names)
-        print("   Move Here offered:", offered)
-        if not offered:
+        time.sleep(1)
+        # The toast stays about 6 s: press at once (the press is the proof
+        # it was offered).
+        try:
+            act(app, "AXButton", "Move Here", tries=6)
+        except driver.DriverError:
+            print("   Move Here not found within the toast's 6 s")
             return False
-        act(app, "AXButton", "Move Here", tries=3)
+        R["move_here_offered"] = True
         time.sleep(3)
         # Home (its page "today") is now in the second window.
         today_window = window_of(app, "today")

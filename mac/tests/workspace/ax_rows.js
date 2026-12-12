@@ -13,6 +13,9 @@ function run(argv) {
       try { pos = el.position(); size = el.size(); } catch (e) {}
       if (pos && size) out.push([r, n || d, pos[1], size[1]].join('\t'));
     }
+    // Web content holds none of the browser's controls, and walking it is
+    // most of the time (seconds per page).
+    if (r === 'AXWebArea') return;
     let k = 0; try { k = el.uiElements().length; } catch (e) {}
     for (let i = 0; i < k; i++) walk(el.uiElements[i], depth + 1);
   }
