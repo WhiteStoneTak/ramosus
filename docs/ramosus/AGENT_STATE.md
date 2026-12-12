@@ -328,3 +328,10 @@
 - Still without real-app evidence: `check_phase2_more.py`, and the hour/day rules (AU-03/05/06/07/09). Next: owner runs `python3 mac/tests/workspace/check_phase2_more.py /tmp/ramosus-more` from a desktop Space.
 - 15:03: the owner ran `check_phase2_more.py` (desktop Space): RESULTS 9/9 — MTF moves the 4th+ tab and keeps the head stable; Move to Activity → Kept; Focus hides Today and ends outside; Kept close stays; Done; Delete + Undo; Space round trip keeps history. No FATAL. C05/C06/C10 updated; `evidence/next-gen/c10-focus.jpg`.
 - Real-app evidence still missing: hour/day rules (AU-03/05/06/07/09), split restore on Resume, peripheral signals, per-window Space (D-17), Phase 3–5a features (paths, evidence, trails, sync, share, Ready).
+
+## Checkpoint 33 — 2026-12-12 (real-app check for Phase 3–5a, written, not run)
+
+- `mac/tests/workspace/check_phase3_5.py`: one run, keyboard-free (AX on the test PID, CDP into its pages, DB reads), fresh profile, 127.0.0.1 pages. Steps, each recorded on its own (errors and AX names saved as `<step>.err.txt` / `<step>.ax.txt`): activity_ready; evidence_kept (context menu via CDP right-click on selected text, "Keep as Evidence in …"); evidence_opens_passage; path_explored; compare_splits (Compare With › Main); path_switch_to_main; path_close_undo (+ path_closed); recipe_new_activity; trail_edge; second_window_own_space and move_here_moves_space (D-17, flag RamosusWorkspaceSpaces). `--clipboard` adds share_markdown (saves/restores the clipboard's plain text).
+- Not covered (and why): Workspace Sync (two browsers + sync server), Ready (20+ resumes), Reflex R4 (2 idle hours), Open Scene from Clipboard (needs typing).
+- Unverified assumptions to watch in the first run: AXPress on an NSMenu item with a submenu opens it; CDP's right-click returns once the context menu closes (sent from a thread); 127.0.0.1 pages load with --no-proxy-server (earlier scripts used data: URLs because loopback stalled).
+- Next: owner runs `python3 mac/tests/workspace/check_phase3_5.py /tmp/ramosus-p35` from a desktop Space.
