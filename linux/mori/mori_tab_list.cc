@@ -830,9 +830,22 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
         OpenSceneFile(browser_);
         break;
       default:
-        if (command_id >= kRecipeBase &&
-            command_id - kRecipeBase < static_cast<int>(recipes_.size())) {
-          NewActivityFromRecipe(browser_, recipes_[command_id - kRecipeBase]);
+        if (command_id >= kRecipeBase) {
+          const size_t index = static_cast<size_t>((command_id - kRecipeBase) / 4);
+          const int action = (command_id - kRecipeBase) % 4;
+          if (index >= recipes_.size()) {
+            break;
+          }
+          const std::string& id = recipes_[index];
+          if (action == 0) {
+            NewActivityFromRecipe(browser_, id);
+          } else if (action == 1) {
+            ExportRecipe(browser_, id);
+          } else if (action == 2) {
+            PromptRenameRecipe(browser_, id);
+          } else {
+            RemoveRecipeWithUndo(browser_, id);
+          }
         }
         break;
     }
@@ -876,10 +889,18 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
       const auto recipes = RecipeNames(browser_);
       if (!recipes.empty()) {
         recipe_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+        recipe_item_menus_.clear();
         for (size_t i = 0; i < recipes.size() && i < 30; ++i) {
           recipes_.push_back(recipes[i].first);
-          recipe_menu_->AddItem(kRecipeBase + static_cast<int>(i),
-                                recipes[i].second);
+          // Each Recipe: start from it, export, rename, remove.
+          auto item = std::make_unique<ui::SimpleMenuModel>(this);
+          const int base_id = kRecipeBase + static_cast<int>(i) * 4;
+          item->AddItem(base_id, u"New Activity");
+          item->AddItem(base_id + 1, u"Export…");
+          item->AddItem(base_id + 2, u"Rename…");
+          item->AddItem(base_id + 3, u"Remove");
+          recipe_menu_->AddSubMenu(0, recipes[i].second, item.get());
+          recipe_item_menus_.push_back(std::move(item));
         }
         new_menu_model_.AddSubMenuWithIcon(
             0, u"From Recipe", recipe_menu_.get(),
@@ -997,6 +1018,7 @@ class SidebarBar : public views::View, public ui::SimpleMenuModel::Delegate {
   bool library_open_ = false;
   ui::SimpleMenuModel new_menu_model_;
   std::unique_ptr<ui::SimpleMenuModel> recipe_menu_;
+  std::vector<std::unique_ptr<ui::SimpleMenuModel>> recipe_item_menus_;
   std::vector<std::string> recipes_;
   std::unique_ptr<views::MenuRunner> new_menu_runner_;
   base::RepeatingTimer archive_timer_;

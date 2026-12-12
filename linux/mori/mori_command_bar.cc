@@ -8,6 +8,7 @@
 #include "chrome/browser/ui/views/mori/mori_little.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -33,6 +34,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/mori/mori_commands.h"
+#include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_trails.h"
 #include "chrome/browser/ui/views/mori/mori_corners.h"
 #include "chrome/browser/ui/views/mori/mori_film.h"
@@ -607,10 +609,15 @@ class CommandBar : public views::View,
       return a->GetContents()->GetLastActiveTimeTicks() >
              b->GetContents()->GetLastActiveTimeTicks();
     });
-    // Trails (NEXT_GEN_SPEC 9.3): where people go from here, first.
+    // Trails (NEXT_GEN_SPEC 9.3): where people go from here, first. One
+    // saved for Later reopens with its history.
+    trail_saved_.clear();
     if (tabs::TabInterface* active = model->GetActiveTab()) {
       for (const GURL& url : TrailSuggestions(
                browser, active->GetContents()->GetLastCommittedURL())) {
+        if (std::optional<std::string> saved = SavedPageForTrail(browser, url)) {
+          trail_saved_[url] = *saved;
+        }
         std::u16string place =
             base::UTF8ToUTF16(std::string(url.host()) + std::string(url.path()));
         if (place.starts_with(u"www.")) {
@@ -849,6 +856,15 @@ class CommandBar : public views::View,
       return;
     }
     BrowserWindowInterface* browser = browser_view_->browser();
+    if (idle_) {
+      if (auto saved = trail_saved_.find(match.destination_url);
+          saved != trail_saved_.end()) {
+        const std::string page_id = saved->second;
+        Hide();
+        OpenSavedPage(browser, page_id, /*foreground=*/true);
+        return;
+      }
+    }
     const GURL internal_url = InternalAddress(field_->GetText());
     Hide();
     // The root settings address opens Mori's native sheet. Subpages and other
@@ -937,6 +953,8 @@ class CommandBar : public views::View,
   bool input_is_url_ = false;
   // Nothing typed since the bar opened (or the field was cleared).
   bool idle_ = false;
+  // Trail rows that are Later pages: reopened, not loaded again.
+  std::map<GURL, std::string> trail_saved_;
   base::CancelableTaskTracker history_tracker_;
   int selected_ = 0;
   base::ScopedObservation<AutocompleteController,

@@ -29,6 +29,7 @@
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
+#include "chrome/browser/ui/views/mori/mori_rewind.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_sync.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
@@ -302,18 +303,31 @@ class Hub : public base::SupportsUserData::Data {
     });
     // Rule 5: an Activity open here and deleted elsewhere: a checkpoint
     // first, then a word in the window that had it.
-    std::vector<std::pair<BrowserWindowInterface*, std::u16string>> notices;
+    struct Notice {
+      BrowserWindowInterface* window;
+      std::u16string title;
+      std::string activity;
+      RewindPoint point;
+    };
+    std::vector<Notice> notices;
     for (const std::string& id : merged.deleted_open_activities) {
       auto activity = service->model().activities.find(id);
       if (activity == service->model().activities.end()) {
         continue;
       }
       const std::u16string title = base::UTF8ToUTF16(activity->second.title);
-      service->Checkpoint(activity->second.space_id,
-                          WorkspaceService::kReasonSyncDelete,
-                          "Before “" + activity->second.title +
-                              "” was deleted on another device");
-      notices.emplace_back(WindowWith(id), title);
+      const std::string label = "Before “" + activity->second.title +
+                                "” was deleted on another device";
+      WorkspaceService::CheckpointRef ref =
+          service->Checkpoint(activity->second.space_id,
+                              WorkspaceService::kReasonSyncDelete, label);
+      RewindPoint point;
+      point.id = ref.id;
+      point.at = ref.at;
+      point.reason = WorkspaceService::kReasonSyncDelete;
+      point.label = label;
+      point.body_hash = ref.body_hash;
+      notices.push_back({WindowWith(id), title, id, point});
     }
     if (merged.records) {
       workspace::ApplyResult result = service->Apply(*merged.records);
@@ -332,11 +346,29 @@ class Hub : public base::SupportsUserData::Data {
       pending_.erase(name);
     }
     RefreshSidebarRows();
-    for (const auto& [window, title] : notices) {
-      if (window) {
-        ShowToast(window, u"“" + title + u"” was deleted on another device",
-                  "trash");
+    for (const Notice& notice : notices) {
+      if (!notice.window || notice.point.id.empty()) {
+        continue;
       }
+      // Restore: that Activity, as it was, as a new Activity (Rewind).
+      ShowToastWithAction(
+          notice.window,
+          u"“" + notice.title + u"” was deleted on another device", "trash",
+          u"Restore",
+          base::BindOnce(
+              [](base::WeakPtr<BrowserWindowInterface> weak, RewindPoint point,
+                 std::string activity) {
+                BrowserWindowInterface* browser = weak.get();
+                WorkspaceService* service =
+                    browser ? WorkspaceService::For(browser->GetProfile())
+                            : nullptr;
+                if (!service) {
+                  return;
+                }
+                service->FlushNow();  // The checkpoint is on disk first.
+                OpenRewindPointAsActivity(browser, point, activity);
+              },
+              notice.window->GetWeakPtr(), notice.point, notice.activity));
     }
   }
 

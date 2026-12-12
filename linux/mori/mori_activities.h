@@ -107,6 +107,12 @@ bool TabIsOffMain(BrowserWindowInterface* browser,
                   const tabs::TabInterface* tab);
 void CloseCurrentPath(BrowserWindowInterface* browser,
                       const std::string& activity_id);
+// Compare Paths (9.1, NG-PTH-07): the current path's page beside the other
+// path's most recent page, in a split that is not kept as the Scene; the
+// other page opens as a plain tab (closing it changes neither path).
+void ComparePaths(BrowserWindowInterface* browser,
+                  const std::string& activity_id,
+                  const std::string& other_path_id);
 
 // Evidence (NEXT_GEN_SPEC 9.2). The Activity a selection from `contents`
 // would be kept in: the tab's own, else the first open in the window.
@@ -119,6 +125,11 @@ void KeepAsEvidence(BrowserWindowInterface* browser,
                     content::WebContents* contents,
                     const std::u16string& selection,
                     const GURL& page_url);
+// No Activity open: a new one (named from the page) keeps the Evidence.
+void KeepAsEvidenceInNewActivity(BrowserWindowInterface* browser,
+                                 content::WebContents* contents,
+                                 const std::u16string& selection,
+                                 const GURL& page_url);
 
 // Scene v1 (7.1): records each open Activity's split, after a split change.
 void RecordActivityScenes(BrowserWindowInterface* browser);

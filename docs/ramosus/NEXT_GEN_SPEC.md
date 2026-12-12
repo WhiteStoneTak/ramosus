@@ -961,10 +961,10 @@ Rewind のパネルの下に、常にこの一文を出す:
 | NG-PTH-01 | Op `CreatePath` / `SwitchPath` / `ClosePath`（`mori_workspace_core.h`）。Main は閉じられない。開いている Path は 8 本まで。閉じると、その Path のページは Archive（`prior_activity_id` を残す）、Activity は一番近い開いている祖先へ。逆操作は `RestoreRecords`（Undo・Rewind） | 実装・ユニットテスト済み |
 | NG-PTH-02 | Explore Another Path: 現在のページのコピー（新しい ID、同じナビゲーション、Kept）で始まる。Main のページは動かさない | 実装済み（見出しの ⋯、タブの右クリック）。⌘⇧E は未割り当て（after-mori パッチが要るので後回し） |
 | NG-PTH-03 | Path の切り替え: 離れる Path は一時停止と同じ手順で保存、来る Path は再開と同じ手順（Path ごとのページと Scene） | 実装済み。**チップではなく見出しの ⋯ → “Paths” のサブメニュー**（v1。行の並びの改修が要るチップは後で）。見出しの名前は Main 以外の Path では “Activity · Path” と出す |
-| NG-PTH-04 | Keep in Main: Kept のコピーとして Main へ。同じ URL があれば “Already in Main” | 実装済み（タブの右クリック、トーストの Undo）。Evidence の結び付けは S16 で |
+| NG-PTH-04 | Keep in Main: Kept のコピーとして Main へ。同じ URL があれば “Already in Main” | 実装済み（タブの右クリック、トーストの Undo）。そのページの Evidence も Main のコピーに結び付けて写す（2026-12-12） |
 | NG-PTH-05 | Close Path: 先に保存（一時停止と同じ）してから `ClosePath`。トーストの Undo（`Close Path` の Undo を当てて開き直す）と Rewind で戻る | 実装済み。チェックポイントは破壊的な Op としてサービスが取る（理由は既存の値。専用の “merge” 理由は未追加） |
 | NG-PTH-06 | Path の中で開いたリンクはその Path の Loose（§3.5 規則 3） | 既存の割り当て（`current_path_id`）でそうなる |
-| NG-PTH-07 | Compare Paths… | 未実装 |
+| NG-PTH-07 | Compare Paths… | 実装済み（2026-12-12、見出しの ⋯ → “Compare With ▸”）。今の Path のページの横に、相手の Path で最後に使ったページを**ページ ID のない普通のタブ**として開いて分割する。Scene には記録しない。比較用のタブを閉じても、どちらの Path も変わらない（閉じたタブは普通の Today のタブとして Archive に入る） |
 
 - 見出しの ⋯ の “Saved” には、今の Path の保存済みページだけを出す（他の Path のページが混ざらないように直した）。
 - Path の切り替えは一時停止の仕組みを使うので、切り替えのたびに Rewind に “Paused …” のチェックポイントが 1 つ増える。
@@ -1016,7 +1016,7 @@ CREATE TABLE evidence (
 | NG-EVD-05 | 見る: 見出しの ⋯ → “Evidence · N”（今の Path のもの）。押すと、その箇所を強調したページを Activity の新しいタブで開く | 実装済み（Activity カードの “Evidence” タブと Peek での表示は未実装） |
 | NG-EVD-06 | 書き出し “Copy All as Markdown”（上の形式。日付は端末の地方時） | 実装・テスト済み |
 | NG-EVD-07 | Conditions・Note の編集と削除 | 実装済み（“Evidence · N” の各項目に Open／Conditions…／Note…／Remove。削除はトーストの Undo。Conditions と Note は 1 行 500 文字まで） |
-| NG-EVD-08 | 比較表（Phase 3b）、Keep in Main での Evidence の結び付け、⌘⌥E、開いている Activity がないときの行き先の選択 | 未実装 |
+| NG-EVD-08 | 比較表（Phase 3b）、⌘⌥E | 未実装。Keep in Main での結び付けと、開いている Activity がないときの “Keep as Evidence in New Activity”（ページの名前で Activity を作ってそこに残す）は 2026-12-12 に実装 |
 
 
 ### 9.3 Trail — よく通る道（実験。NG-TRL-01〜NG-TRL-06）
@@ -1061,7 +1061,7 @@ CREATE TABLE trail_edge (
 | --- | --- | --- |
 | NG-TRL-01 | `trail_edge` 表（上の定義。`CREATE TABLE IF NOT EXISTS` で、スキーマ版数は 2 のまま）。`event` 表は Trail に要らないので作っていない（Ready・Reflex の着手時に作る） | 実装・ストアのテスト済み |
 | NG-TRL-02 | 辺の更新: 同じウィンドウで 1 秒以上使ったページ A の後、10 分以内に B を使ったら `weight × 2^(−経過/7日) + 1`。キーは `scheme://host/path`（256 文字まで）。http(s) 以外と除外サイト（そのサブドメインを含む）は記録せず、そこで鎖が切れる | 実装・ユニットテスト済み（`mori_trails_core.h`） |
-| NG-TRL-03 | コマンドバーを空で開いたとき、今のページからの重み 3 以上の行き先を上位 3 件まで先頭に出す（行には host と path）。押すと開く | 実装済み。Saved のページを復元する動きは未実装（URL を開く） |
+| NG-TRL-03 | コマンドバーを空で開いたとき、今のページからの重み 3 以上の行き先を上位 3 件まで先頭に出す（行には host と path）。押すと開く | 実装済み。行き先がこの Space の Later のページ（タブなし）なら、URL を読み込み直さず `OpenSavedPage` で履歴ごと開く（2026-12-12）。Activity の Saved ページは対象外（Activity から出してしまうため） |
 | NG-TRL-04 | 毎週、重み 0.5 未満の辺を消す。履歴の削除に追従する（全部→全部、期間→その期間に使った辺、ページ→そのページが端の辺） | 実装・契約テスト済み |
 | NG-TRL-05 | D-06 の設定（Settings → Privacy → “Learning”、`RamosusTrails` か `RamosusAutoRules` が有効なとき）: “Learn from how I use Ramosus (on this Mac only)”（既定 On）、“Don't Learn From These Sites…”（カンマ区切りのホスト）、“Forget Learned Routes and Suggestions”（辺、提案の回数、Keep の日数を消す）。Off のとき、Trail は記録も表示もせず、自動の規則の受け入れ・断り・Undo の回数（昇格・降格）と AU-06 の日数も数えない（断った提案を休ませる記録は残す） | 実装・契約テスト済み |
 | NG-TRL-06 | フラグ `RamosusTrails`（既定無効） | 実装済み |
@@ -1111,7 +1111,7 @@ CREATE TABLE trail_edge (
 | --- | --- | --- |
 | NG-SYN-01 | 射影（`mori_workspace_sync_core.h`）: 上の表のとおりの値。並びは `prev`。ページは Activity と Later だけ、`file:` は送らない。ナビゲーション一覧・時刻・使った日数は送らない | 実装・ユニットテスト済み |
 | NG-SYN-02 | 合流 `Merge()`: 受け取った値でモデルを組み直し、`sync::OrderSiblings` で並びを決め、差分を 1 つの `RestoreRecords` にする（`Apply` が全体を検査）。規則 1・4: 生きたタブのページへの変更は無視（この端末の値が新しい値として送り返される）。規則 3: 生きたページの削除はタブを Today の先頭へ。規則 2: 新しいページは Saved（ナビゲーションは URL とタイトルの 1 件で作る。Later と Archive の整合性規則のため） | 実装・ユニットテスト済み（往復、生きたタブ、並び） |
-| NG-SYN-03 | 規則 5: この端末で開いている Activity が他で消されたら、適用の前にチェックポイント（理由 9 `kReasonSyncDelete`）を取り、生きたタブは Today へ、その窓に “‘X’ was deleted on another device” | 実装済み。トーストの “Restore” は未実装（Rewind から戻せる） |
+| NG-SYN-03 | 規則 5: この端末で開いている Activity が他で消されたら、適用の前にチェックポイント（理由 9 `kReasonSyncDelete`）を取り、生きたタブは Today へ、その窓に “‘X’ was deleted on another device · Restore” | 実装済み。Restore はそのチェックポイントからその Activity を新しい Activity として開く（`OpenRewindPointAsActivity`。`Checkpoint()` が ID と本文のハッシュを返すようにした） |
 | NG-SYN-04 | Space は Space ストア（`Ramosus Spaces.json`）が正。`ApplyRemoteSpaces()` が名前・アイコン・光・並びを反映し、新しい Space を作る。どこかの窓で表示中の Space と最後の 1 つは消さない（消されなかった Space は次の同期で戻る） | 実装済み |
 | NG-SYN-05 | 最初の同期で “Home” が 2 つにならない: 同名で一度も同期していない Space は、遠隔の ID を引き継ぐ（`SpacesToAdopt()` と `RenameSpace()` で、Activity とページの所属も移す） | 実装・ユニットテスト済み |
 | NG-SYN-06 | 1 回の取得で届いた全コレクションの変更をまとめて適用する（Activity は Path がないと成り立たない）。まだ適用できないもの（必要な記録がまだ届かない）は残して 30 秒後にやり直し、その間も項目として出す（出さないとエンジンが削除として送ってしまう） | 実装・契約テスト済み |
@@ -1171,15 +1171,15 @@ CREATE TABLE trail_edge (
 | ID | 内容 | 状態 |
 | --- | --- | --- |
 | NG-SHR-01 | `SanitizeForShare()`（上の表の全規則）と `CleanShareTitle()`。`mori_share_core.h` に置いた（`mori_workspace_core.h` ではなく。IP の判定に //net が要るため） | 実装・全規則のユニットテスト済み |
-| NG-SHR-02 | 書き出し: Activity の ⋯ → “Share Scene” → Copy as Markdown／Save File…（`.ramosus-scene`）／Save as HTML…（スクリプトも外部資源もない。CSP `default-src 'none'`）。中身は今の Path の分割の 2 ページと Kept のページ。**Activity の名前とメモは入れない**（既定オフのまま、入れる選択肢は未実装）。共有できないページは除き、その件数をトーストで知らせる | 実装済み。仕様の「各 URL の送られる形を見せるダイアログ」と「クエリが残る警告」は未実装（消毒はする） |
+| NG-SHR-02 | 書き出し: Activity の ⋯ → “Share Scene” → Copy as Markdown／Save File…（`.ramosus-scene`）／Save as HTML…（スクリプトも外部資源もない。CSP `default-src 'none'`）。中身は今の Path の分割の 2 ページと Kept のページ。**Activity の名前とメモは入れない**（既定オフのまま、入れる選択肢は未実装）。共有できないページは除き、その件数をトーストで知らせる | 実装済み。仕様の「各 URL の送られる形を見せるダイアログ」は未実装（消毒はする）。消毒の後もクエリが残るリンクがあれば “check before sharing” のトーストを出す（2026-12-12） |
 | NG-SHR-03 | 読み込み: New… → “Open Scene File…”。64 KiB まで（`ReadFileToStringWithMaxSize`）、厳密な JSON、ペイン 2・ページ 50 まで、各 URL をもう一度消毒。確認ダイアログに `FormatUrlForSecurityDisplay` で 10 件まで表示し、“Open as New Activity” を押すまで何も読み込まない。押すと分割の 2 ページだけを開き、残りは Saved | 実装済み |
-| NG-SHR-04 | “Open Scene from Clipboard” | 未実装 |
+| NG-SHR-04 | “Open Scene from Clipboard” | 実装済み（2026-12-12）。ただしこの版の `ui::Clipboard::ReadText` は非同期だけなので、「クリップボードに正しい Scene があるときだけ出す」はできない。ワークスペースが有効なら常にコマンドバーに出し、選んだときに読み、ファイルと同じ上限・読み方・確認ダイアログを通す（Scene でなければそう伝える） |
 | NG-SHR-05 | ファイルのドロップ、Finder の UTI 登録 | Phase 4b（未実装） |
 | NG-SHR-06 | 読み込んだ Scene の Activity の名前は、ファイルの名前（なければ “Shared Scene”） | 実装済み |
 | NG-RCP-01 | `recipe` 表（上の定義。`CREATE TABLE IF NOT EXISTS`、スキーマ版数は 2 のまま）とサービスの `Recipes／PutRecipe／RemoveRecipe` | 実装・ストアのテスト済み |
 | NG-RCP-02 | “Save as Recipe”（Activity の ⋯）: 今の Path のページ全部（Kept の印つき）と分割を雛形に。トーストの Undo で消せる | 実装済み（選ぶダイアログは未実装。全ページが入る） |
 | NG-RCP-03 | New… → “From Recipe ▸”: 雛形から新しい Activity（分割の 2 ページだけ開き、残りは Saved）。保存済みの本文も、外から来たファイルと同じく `ParseShared` で読む | 実装済み |
-| NG-RCP-04 | `.ramosus-recipe` の書き出し、Recipe の名前の変更と削除の画面 | 未実装（`.ramosus-recipe` の読み込みは “Open Scene File…” が受け付ける） |
+| NG-RCP-04 | `.ramosus-recipe` の書き出し、Recipe の名前の変更と削除 | 実装済み（2026-12-12、New… → From Recipe ▸ 各 Recipe ▸ New Activity／Export…／Rename…／Remove）。書き出しは保存済みの本文をもう一度 `ParseShared` で読んでから書く。削除はトーストの Undo |
 
 スキーマ v2 で追加:
 

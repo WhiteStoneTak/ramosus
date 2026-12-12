@@ -5,6 +5,8 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_TRAILS_H_
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_TRAILS_H_
 
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "url/gurl.h"
@@ -29,6 +31,10 @@ void NoteTrailUse(BrowserWindowInterface* browser,
 // Up to three places people go from `current`, strongest first.
 std::vector<GURL> TrailSuggestions(BrowserWindowInterface* browser,
                                    const GURL& current);
+// The Later page (with no tab) that a trail suggestion leads to, so the
+// command bar reopens it with its history instead of loading the address.
+std::optional<std::string> SavedPageForTrail(BrowserWindowInterface* browser,
+                                             const GURL& url);
 // "Forget Learned Routes and Suggestions": trails, suggestion counts and
 // Keep days (D-06).
 void ForgetLearning(BrowserWindowInterface* browser);

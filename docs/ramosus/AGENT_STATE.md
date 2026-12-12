@@ -303,3 +303,9 @@
 - Built: `mori_ready_core.h` (Score, RankByScore/RankByPause, ReplayResumes for H5, CrowdedTodayIdle) + `mori_ready_tests`; `event` table + store test + service RecordEvent/Events/ForgetEvents (90 days); `mori_ready.{h,cc}` (ReflexOn, notes on pause/resume, OrderForShelf); Reflex R4 as suggest-only rule `kTidyToday` in the chip; flag `RamosusReflex`.
 - Verified: ten unit suites, Python tests (112), `mac/build.sh`. Not run in the real app.
 - S0–S19 built behind default-off flags. S20 (Layer 3–4, LLM) waits for the owner (D-16). Outstanding: real-app checks since S14b (owner using the Mac), the two-browser sync check, Phase 3b/4b items, default-on decisions per C row (D-08).
+
+## Checkpoint 30 — 2026-12-12 (Phase 3b/4b leftovers)
+
+- Built: Keep in Main carries Evidence; Compare Paths ("Compare With ▸", plain tab, not a Scene); "Keep as Evidence in New Activity"; share parameter warning; "Open Scene from Clipboard" (async clipboard → always offered, same untrusted reader + preview); recipe Export/Rename/Remove; sync-delete toast "Restore" via `OpenRewindPointAsActivity` (`Checkpoint()` now returns id/at/body hash); Trail rows reopen Later pages with history.
+- Verified: ten unit suites, Python tests (118), `mac/build.sh`. Not run in the real app.
+- Still open (need visual/real-app work or a Chromium patch/packaging): Path chips, Evidence comparison table, ⌘⇧E/⌘⌥E (after-mori patch), per-URL share preview dialog, file drop + UTI (packaging), Pinned/folder sync, Peripheral Signal for sync-unbound pages, Trail visualisation.

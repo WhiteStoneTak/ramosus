@@ -16,6 +16,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
+#include "chrome/browser/ui/views/mori/mori_page_binding.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "chrome/browser/ui/views/mori/mori_trails_core.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
@@ -118,6 +119,24 @@ std::vector<GURL> TrailSuggestions(BrowserWindowInterface* browser,
     }
   }
   return out;
+}
+
+std::optional<std::string> SavedPageForTrail(BrowserWindowInterface* browser,
+                                             const GURL& url) {
+  WorkspaceService* service = LoadedService(browser->GetProfile());
+  const std::string key = workspace::TrailKeyOf(url);
+  if (!service || key.empty()) {
+    return std::nullopt;
+  }
+  for (const auto& [id, page] : service->model().pages) {
+    if (page.container == workspace::Container::kLater &&
+        page.space_id == WorkspaceSpaceOf(browser) &&
+        workspace::TrailKeyOf(GURL(page.url)) == key &&
+        !TabForPage(browser->GetProfile(), id)) {
+      return id;
+    }
+  }
+  return std::nullopt;
 }
 
 void ForgetLearning(BrowserWindowInterface* browser) {

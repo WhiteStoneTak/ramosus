@@ -142,7 +142,15 @@ class WorkspaceService : public ProfileObserver,
   std::optional<NavigationList> CachedNavigation(const std::string& hash) const;
 
   // Checkpoints (8). `label` is shown in Rewind.
-  void Checkpoint(const std::string& space_id, int reason, std::string label);
+  // Returns what Rewind needs to open it (empty id if none was taken).
+  struct CheckpointRef {
+    std::string id;
+    int64_t at = 0;
+    std::string body_hash;
+  };
+  CheckpointRef Checkpoint(const std::string& space_id,
+                           int reason,
+                           std::string label);
   void ListCheckpoints(
       const std::string& space_id,
       base::OnceCallback<void(std::vector<workspace::CheckpointRow>)> done);

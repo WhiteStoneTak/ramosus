@@ -952,11 +952,12 @@ void WorkspaceService::LoadNavigation(
           std::move(done)));
 }
 
-void WorkspaceService::Checkpoint(const std::string& space_id,
-                                  int reason,
-                                  std::string label) {
+WorkspaceService::CheckpointRef WorkspaceService::Checkpoint(
+    const std::string& space_id,
+    int reason,
+    std::string label) {
   if (!loaded_ || space_id.empty()) {
-    return;
+    return {};
   }
   workspace::WriteBatch::NewCheckpoint checkpoint;
   checkpoint.meta.id = base::Uuid::GenerateRandomV4().AsLowercaseString();
@@ -967,8 +968,11 @@ void WorkspaceService::Checkpoint(const std::string& space_id,
   checkpoint.label = std::move(label);
   checkpoint.body = workspace::CheckpointBody(model_, space_id);
   checkpoint.refs = workspace::NavHashesOf(model_, space_id);
+  CheckpointRef ref{checkpoint.meta.id, checkpoint.meta.at,
+                    workspace::Sha256Hex(checkpoint.body)};
   pending_.checkpoints.push_back(std::move(checkpoint));
   ScheduleFlush(reason != kReasonPeriodic);
+  return ref;
 }
 
 void WorkspaceService::ListCheckpoints(

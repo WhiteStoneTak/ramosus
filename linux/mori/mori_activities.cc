@@ -693,6 +693,13 @@ class ActivityHeader : public views::View,
     if (!browser_) {
       return;
     }
+    if (command_id >= kCompareBase) {
+      const size_t index = static_cast<size_t>(command_id - kCompareBase);
+      if (index < compare_paths_.size()) {
+        ComparePaths(browser_, id_, compare_paths_[index]);
+      }
+      return;
+    }
     if (command_id >= kEvidenceBase) {
       const size_t index =
           static_cast<size_t>((command_id - kEvidenceBase) / 4);
@@ -782,6 +789,7 @@ class ActivityHeader : public views::View,
     kSavedBase = 1000,
     kPathBase = 2000,
     kEvidenceBase = 3000,
+    kCompareBase = 5000,
   };
 
   void Update() {
@@ -990,6 +998,21 @@ class ActivityHeader : public views::View,
       menu_model_.AddSubMenuWithIcon(0, u"Paths", paths_menu_.get(),
                                      icon("route"));
     }
+    if (open.size() > 1) {
+      compare_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+      compare_paths_.clear();
+      for (const workspace::Path& path : open) {
+        if (path.id == activity->current_path_id) {
+          continue;
+        }
+        compare_menu_->AddItem(
+            kCompareBase + static_cast<int>(compare_paths_.size()),
+            base::UTF8ToUTF16(path.title));
+        compare_paths_.push_back(path.id);
+      }
+      menu_model_.AddSubMenuWithIcon(0, u"Compare With", compare_menu_.get(),
+                                     icon("columns-2"));
+    }
     if (open.size() > 1 &&
         activity->current_path_id !=
             workspace::MainPathOf(service->model(), id_)) {
@@ -1079,6 +1102,8 @@ class ActivityHeader : public views::View,
   std::vector<std::string> saved_;
   std::unique_ptr<ui::SimpleMenuModel> paths_menu_;
   std::vector<std::string> paths_;
+  std::unique_ptr<ui::SimpleMenuModel> compare_menu_;
+  std::vector<std::string> compare_paths_;
   std::unique_ptr<ui::SimpleMenuModel> share_menu_;
   std::unique_ptr<ui::SimpleMenuModel> evidence_menu_;
   std::vector<std::unique_ptr<ui::SimpleMenuModel>> evidence_item_menus_;
@@ -1984,6 +2009,19 @@ void KeepTabInMain(BrowserWindowInterface* browser, tabs::TabInterface* tab) {
   if (!service->Apply(keep, browser, "Keep in Main").ok) {
     return;
   }
+  // The page's Evidence comes along (9.1 Keep in Main).
+  int pos = static_cast<int>(
+      service->EvidenceOf(copy->activity_id, copy->path_id).size());
+  for (const workspace::Evidence& evidence : service->AllEvidence()) {
+    if (evidence.page_id == *page_id) {
+      workspace::Evidence moved = evidence;
+      moved.id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+      moved.page_id = copy->id;
+      moved.path_id = copy->path_id;
+      moved.pos = pos++;
+      service->PutEvidence(moved);
+    }
+  }
   NotifyChanged();
   ShowToastWithAction(
       browser, u"Kept in Main", "check", u"Undo",
@@ -2120,6 +2158,106 @@ void KeepAsEvidence(BrowserWindowInterface* browser,
             }
           },
           browser->GetWeakPtr(), evidence.id));
+}
+
+void ComparePaths(BrowserWindowInterface* browser,
+                  const std::string& activity_id,
+                  const std::string& other_path_id) {
+  WorkspaceService* service = ServiceFor(browser);
+  if (!service) {
+    return;
+  }
+  // This path's page: the selected tab if it is in the Activity, else its
+  // last used tab.
+  TabStripModel* model = browser->GetTabStripModel();
+  tabs::TabInterface* here = nullptr;
+  if (tabs::TabInterface* active = model->GetActiveTab()) {
+    if (std::optional<ActivitySlot> slot = ActivitySlotOf(browser, active);
+        slot && slot->id == activity_id && !active->IsSplit()) {
+      here = active;
+    }
+  }
+  if (!here) {
+    for (tabs::TabInterface* tab : TabsOf(browser, activity_id)) {
+      if (!tab->IsSplit() &&
+          (!here || tab->GetContents()->GetLastActiveTimeTicks() >
+                        here->GetContents()->GetLastActiveTimeTicks())) {
+        here = tab;
+      }
+    }
+  }
+  // The other path's most recently used page.
+  const Page* there = nullptr;
+  for (const auto& [id, page] : service->model().pages) {
+    if (page.container == Container::kActivity &&
+        page.activity_id == activity_id && page.path_id == other_path_id &&
+        (!there || page.last_active > there->last_active)) {
+      there = &page;
+    }
+  }
+  if (!here || !there) {
+    ShowToast(browser, u"Nothing to compare yet");
+    return;
+  }
+  const std::u16string title = base::UTF8ToUTF16(there->title);
+  const GURL url(there->url);
+  service->LoadNavigation(
+      there->nav_hash,
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak, tabs::TabHandle here,
+             GURL url, std::u16string title,
+             std::optional<NavigationList> navigation) {
+            BrowserWindowInterface* browser = weak.get();
+            tabs::TabInterface* tab = here.Get();
+            if (!browser || !tab) {
+              return;
+            }
+            if (!navigation) {
+              navigation = WorkspaceService::SingleEntry(url.spec(), title);
+            }
+            TabStripModel* model = browser->GetTabStripModel();
+            // No page id: a plain tab, not the other path's page (closing it
+            // leaves both paths as they were).
+            content::WebContents* contents = chrome::AddRestoredTab(
+                browser, navigation->entries, model->GetIndexOfTab(tab) + 1,
+                navigation->selected, std::string(), std::nullopt,
+                /*select=*/false, /*pin=*/false, base::TimeTicks(),
+                base::Time(), nullptr, sessions::SerializedUserAgentOverride(),
+                {}, /*from_session_restore=*/false, std::nullopt);
+            if (!contents) {
+              return;
+            }
+            const int index = model->GetIndexOfWebContents(contents);
+            model->AddToNewSplit(
+                {model->GetIndexOfTab(tab), index},
+                split_tabs::SplitTabVisualData(
+                    split_tabs::SplitTabLayout::kSideBySide),
+                split_tabs::SplitTabCreatedSource::kTabContextMenu);
+          },
+          browser->GetWeakPtr(), here->GetHandle(), url, title));
+}
+
+void KeepAsEvidenceInNewActivity(BrowserWindowInterface* browser,
+                                 content::WebContents* contents,
+                                 const std::u16string& selection,
+                                 const GURL& page_url) {
+  WorkspaceService* service = ServiceFor(browser);
+  const std::string space = WorkspaceSpaceOf(browser);
+  if (!service || space.empty() || !contents) {
+    return;
+  }
+  workspace::CreateActivity create;
+  create.id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  create.space = space;
+  std::u16string name = workspace::autorules::ShortName(contents->GetTitle());
+  create.title = name.empty() ? std::string("Evidence") : base::UTF16ToUTF8(name);
+  create.icon = kDefaultIcon;
+  if (!service->Apply(create, browser, "New Activity").ok) {
+    return;
+  }
+  TouchActivity(service, create.id, /*opened=*/true);
+  AddOpen(browser, create.id);
+  KeepAsEvidence(browser, contents, selection, page_url);
 }
 
 void WatchDownloadSignals(Profile* profile) {

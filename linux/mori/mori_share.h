@@ -33,6 +33,16 @@ std::vector<std::pair<std::string, std::u16string>> RecipeNames(
     BrowserWindowInterface* browser);
 void NewActivityFromRecipe(BrowserWindowInterface* browser,
                            const std::string& recipe_id);
+// `.ramosus-recipe` to a file; a new name; removed (with Undo).
+void ExportRecipe(BrowserWindowInterface* browser, const std::string& recipe_id);
+void PromptRenameRecipe(BrowserWindowInterface* browser,
+                        const std::string& recipe_id);
+void RemoveRecipeWithUndo(BrowserWindowInterface* browser,
+                          const std::string& recipe_id);
+
+// The command bar's "Open Scene from Clipboard" (the clipboard is read
+// when chosen; the same preview as a file).
+void OpenSceneFromClipboard(BrowserWindowInterface* browser);
 
 }  // namespace mori
 

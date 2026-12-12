@@ -30,6 +30,7 @@
 #include "chrome/browser/ui/views/mori/mori_toast.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
 #include "components/url_formatter/elide_url.h"
+#include "ui/base/clipboard/clipboard.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/base_window.h"
 #include "ui/shell_dialogs/select_file_dialog.h"
@@ -53,12 +54,19 @@ WorkspaceService* ServiceOf(BrowserWindowInterface* browser) {
   return service && service->loaded() ? service : nullptr;
 }
 
+// Links that keep a query after cleaning (10.2: check before sharing).
+int& WithParams() {
+  static int count = 0;
+  return count;
+}
+
 share::SharedPage SharedFrom(const Page& page, int* dropped) {
   share::SharedUrl clean = share::SanitizeForShare(GURL(page.url));
   if (!clean.ok) {
     ++*dropped;
     return {};
   }
+  WithParams() += clean.has_params;
   return {clean.url.spec(),
           share::CleanShareTitle(page.custom_name.empty() ? page.title
                                                           : page.custom_name),
@@ -71,6 +79,7 @@ std::optional<share::SharedScene> SceneOf(BrowserWindowInterface* browser,
                                           const std::string& activity_id,
                                           bool recipe,
                                           int* dropped) {
+  WithParams() = 0;
   WorkspaceService* service = ServiceOf(browser);
   if (!service) {
     return std::nullopt;
@@ -141,6 +150,16 @@ std::optional<share::SharedScene> SceneOf(BrowserWindowInterface* browser,
 }
 
 void SayDropped(BrowserWindowInterface* browser, int dropped) {
+  if (WithParams() > 0) {
+    ShowToast(browser,
+              WithParams() == 1
+                  ? std::u16string(u"A link still has parameters: check it "
+                                   u"before sharing")
+                  : base::NumberToString16(WithParams()) +
+                        u" links still have parameters: check them before "
+                        u"sharing",
+              "info");
+  }
   if (dropped > 0) {
     ShowToast(browser,
               dropped == 1 ? std::u16string(u"1 page stayed out: it only "
@@ -260,6 +279,34 @@ void CreateFromShared(BrowserWindowInterface* browser,
   ResumeActivity(browser, id);
 }
 
+std::string ScenePreview(const share::SharedScene& scene);
+
+// A Scene from outside: a preview, and nothing loads until "Open as New
+// Activity".
+void OfferSharedScene(BrowserWindowInterface* browser,
+                      std::optional<share::SharedScene> scene) {
+  if (!scene || (scene->panes.empty() && scene->pages.empty())) {
+    ShowToast(browser, u"That isn't a Scene Ramosus can open", "x");
+    return;
+  }
+  const std::u16string title = base::UTF8ToUTF16(
+      scene->title.empty() ? "Shared Scene" : scene->title);
+  ShowConfirmDialog(
+      browser, u"Open “" + title + u"”?",
+      u"These pages will be in a new Activity. Only the side-by-side pages "
+      u"load now." +
+          base::UTF8ToUTF16(ScenePreview(*scene)),
+      u"Open as New Activity",
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak,
+             share::SharedScene scene) {
+            if (BrowserWindowInterface* browser = weak.get()) {
+              CreateFromShared(browser, std::move(scene));
+            }
+          },
+          browser->GetWeakPtr(), std::move(*scene)));
+}
+
 std::string ScenePreview(const share::SharedScene& scene) {
   std::u16string text;
   size_t shown = 0;
@@ -370,32 +417,11 @@ void OpenSceneFile(BrowserWindowInterface* browser) {
                       if (!browser) {
                         return;
                       }
-                      std::optional<share::SharedScene> scene =
-                          text ? share::ParseShared(*text, /*allow_recipe=*/true)
-                               : std::nullopt;
-                      if (!scene ||
-                          (scene->panes.empty() && scene->pages.empty())) {
-                        ShowToast(browser,
-                                  u"That isn't a Scene Ramosus can open", "x");
-                        return;
-                      }
-                      const std::u16string title = base::UTF8ToUTF16(
-                          scene->title.empty() ? "Shared Scene" : scene->title);
-                      ShowConfirmDialog(
-                          browser, u"Open “" + title + u"”?",
-                          u"These pages will be in a new Activity. Only the "
-                          u"side-by-side pages load now." +
-                              base::UTF8ToUTF16(ScenePreview(*scene)),
-                          u"Open as New Activity",
-                          base::BindOnce(
-                              [](base::WeakPtr<BrowserWindowInterface> weak,
-                                 share::SharedScene scene) {
-                                if (BrowserWindowInterface* browser =
-                                        weak.get()) {
-                                  CreateFromShared(browser, std::move(scene));
-                                }
-                              },
-                              weak, std::move(*scene)));
+                      OfferSharedScene(
+                          browser,
+                          text ? share::ParseShared(*text,
+                                                    /*allow_recipe=*/true)
+                               : std::nullopt);
                     },
                     weak));
           },
@@ -463,6 +489,135 @@ void NewActivityFromRecipe(BrowserWindowInterface* browser,
     }
     return;
   }
+}
+
+void ExportRecipe(BrowserWindowInterface* browser,
+                  const std::string& recipe_id) {
+  WorkspaceService* service = ServiceOf(browser);
+  if (!service) {
+    return;
+  }
+  for (const workspace::Recipe& recipe : service->Recipes()) {
+    if (recipe.id != recipe_id) {
+      continue;
+    }
+    // Written from the stored text read back, so only clean links leave.
+    std::optional<share::SharedScene> scene =
+        share::ParseShared(recipe.body, /*allow_recipe=*/true);
+    if (!scene) {
+      return;
+    }
+    scene->recipe = true;
+    const std::string content = share::ToJson(*scene);
+    FileDialog::Run(
+        browser, ui::SelectFileDialog::SELECT_SAVEAS_FILE, u"Export Recipe",
+        base::FilePath::FromUTF8Unsafe(
+            recipe.name.empty() ? std::string("Recipe") : recipe.name)
+            .AddExtension(FILE_PATH_LITERAL("ramosus-recipe")),
+        FILE_PATH_LITERAL("ramosus-recipe"),
+        base::BindOnce(
+            [](base::WeakPtr<BrowserWindowInterface> weak, std::string content,
+               base::FilePath path) {
+              base::ThreadPool::PostTaskAndReplyWithResult(
+                  FROM_HERE, {base::MayBlock()},
+                  base::BindOnce(
+                      [](base::FilePath path, std::string content) {
+                        return base::WriteFile(path, content);
+                      },
+                      path, std::move(content)),
+                  base::BindOnce(
+                      [](base::WeakPtr<BrowserWindowInterface> weak, bool ok) {
+                        if (BrowserWindowInterface* browser = weak.get()) {
+                          ShowToast(browser,
+                                    ok ? u"Exported the Recipe"
+                                       : u"Couldn't export the Recipe",
+                                    ok ? "check" : "x");
+                        }
+                      },
+                      weak));
+            },
+            browser->GetWeakPtr(), content));
+    return;
+  }
+}
+
+void PromptRenameRecipe(BrowserWindowInterface* browser,
+                        const std::string& recipe_id) {
+  WorkspaceService* service = ServiceOf(browser);
+  if (!service) {
+    return;
+  }
+  for (const workspace::Recipe& recipe : service->Recipes()) {
+    if (recipe.id != recipe_id) {
+      continue;
+    }
+    PromptForName(
+        browser, u"Rename Recipe", u"Rename", base::UTF8ToUTF16(recipe.name),
+        base::BindOnce(
+            [](base::WeakPtr<BrowserWindowInterface> weak,
+               workspace::Recipe recipe, std::u16string name) {
+              WorkspaceService* service = ServiceOf(weak.get());
+              const std::string clean =
+                  share::CleanShareTitle(base::UTF16ToUTF8(name));
+              if (!service || clean.empty()) {
+                return;
+              }
+              recipe.name = clean;
+              recipe.updated = Now();
+              service->PutRecipe(recipe);
+            },
+            browser->GetWeakPtr(), recipe));
+    return;
+  }
+}
+
+void RemoveRecipeWithUndo(BrowserWindowInterface* browser,
+                          const std::string& recipe_id) {
+  WorkspaceService* service = ServiceOf(browser);
+  if (!service) {
+    return;
+  }
+  for (const workspace::Recipe& recipe : service->Recipes()) {
+    if (recipe.id != recipe_id) {
+      continue;
+    }
+    service->RemoveRecipe(recipe_id);
+    ShowToastWithAction(
+        browser, u"Removed Recipe “" + base::UTF8ToUTF16(recipe.name) + u"”",
+        "trash", u"Undo",
+        base::BindOnce(
+            [](base::WeakPtr<BrowserWindowInterface> weak,
+               workspace::Recipe recipe) {
+              if (WorkspaceService* service = ServiceOf(weak.get())) {
+                service->PutRecipe(recipe);
+              }
+            },
+            browser->GetWeakPtr(), recipe));
+    return;
+  }
+}
+
+void OpenSceneFromClipboard(BrowserWindowInterface* browser) {
+  ui::Clipboard* clipboard = ui::Clipboard::GetForCurrentThread();
+  if (!clipboard || !ServiceOf(browser)) {
+    return;
+  }
+  clipboard->ReadText(
+      ui::ClipboardBuffer::kCopyPaste, std::nullopt,
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak, std::u16string text) {
+            BrowserWindowInterface* browser = weak.get();
+            if (!browser) {
+              return;
+            }
+            // Untrusted, like a file: the same size limit and reader.
+            OfferSharedScene(browser,
+                             text.size() <= share::kMaxFileBytes
+                                 ? share::ParseShared(base::UTF16ToUTF8(text),
+                                                      /*allow_recipe=*/true)
+                                 : std::nullopt);
+          },
+          browser->GetWeakPtr()));
 }
 
 }  // namespace mori

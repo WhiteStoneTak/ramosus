@@ -20,6 +20,7 @@
 #include "chrome/browser/ui/views/mori/mori_library.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_page_binding.h"
+#include "chrome/browser/ui/views/mori/mori_share.h"
 #include "chrome/browser/ui/views/mori/mori_spaces.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
 #include "chrome/browser/ui/views/mori/mori_workspace.h"
@@ -90,6 +91,12 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
   tabs::TabInterface* tab = model->GetActiveTab();
 
   command(u"New Tab", u"open blank", "plus", IDC_NEW_TAB);
+  // Share a Scene (NEXT_GEN_SPEC 10.2), while the workspace is on.
+  if (WorkspaceService::IsEnabledFor(browser->GetProfile())) {
+    action(u"Open Scene from Clipboard", u"paste shared scene recipe import",
+           "layers",
+           base::BindRepeating(&OpenSceneFromClipboard, browser));
+  }
   command(u"New Folder", u"create organize tabs", "folder-plus", kCommandNewFolder);
   command(u"New Window", u"browser", "app-window", IDC_NEW_WINDOW);
   command(u"New Private Window", u"incognito", "hat-glasses",

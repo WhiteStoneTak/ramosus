@@ -443,10 +443,12 @@ class ShareTest(unittest.TestCase):
         self.assertIn("ReadFileToStringWithMaxSize", body)
         self.assertIn("share::kMaxFileBytes", body)
         self.assertIn("ParseShared", body)
-        self.assertIn("ShowConfirmDialog", body)
-        self.assertIn("FormatUrlForSecurityDisplay", function(share, "std::string ScenePreview("))
+        self.assertIn("OfferSharedScene", body)
+        offer = function(share, "void OfferSharedScene(")
+        self.assertIn("ShowConfirmDialog", offer)
+        self.assertIn("FormatUrlForSecurityDisplay", function(share, "std::string ScenePreview(const share::SharedScene& scene) {"))
         # Nothing opens before "Open as New Activity".
-        self.assertLess(body.index("ShowConfirmDialog"), body.index("CreateFromShared"))
+        self.assertLess(offer.index("ShowConfirmDialog"), offer.index("CreateFromShared"))
 
     def test_html_is_inert(self):
         body = function(read("mori_share_core.h"), "inline std::string ShareHtml(")
@@ -489,6 +491,41 @@ class ReadyTest(unittest.TestCase):
             source = read(name).lower()
             for word in ("llm", "language model api", "openai", "anthropic", "ollama"):
                 self.assertNotIn(word, source.replace("no language model", ""))
+
+
+class LeftoversTest(unittest.TestCase):
+    """Phase 3b / 4b items built 2026-12-12."""
+
+    def test_compare_paths_is_not_a_scene(self):
+        body = function(read("mori_activities.cc"), "void ComparePaths(")
+        self.assertNotIn("SetScene", body)
+        self.assertNotIn("kTabPageKey", body)  # A plain tab, not the page.
+
+    def test_keep_in_main_brings_evidence(self):
+        body = function(read("mori_activities.cc"), "void KeepTabInMain(")
+        self.assertIn("PutEvidence", body)
+
+    def test_clipboard_is_untrusted_too(self):
+        share = read("mori_share.cc")
+        body = function(share, "void OpenSceneFromClipboard(")
+        self.assertIn("share::kMaxFileBytes", body)
+        self.assertIn("ParseShared", body)
+        self.assertIn("OfferSharedScene", body)
+        self.assertIn("ShowConfirmDialog", function(share, "void OfferSharedScene("))
+
+    def test_recipe_export_is_cleaned(self):
+        body = function(read("mori_share.cc"), "void ExportRecipe(")
+        self.assertIn("ParseShared", body)
+
+    def test_sync_restore_comes_from_the_checkpoint(self):
+        body = function(read("mori_workspace_sync.cc"), "void ApplyPending()")
+        self.assertIn("OpenRewindPointAsActivity", body)
+        self.assertLess(body.index("FlushNow()"), body.index("OpenRewindPointAsActivity"))
+
+    def test_trail_reopens_only_later_pages(self):
+        body = function(read("mori_trails.cc"), "std::optional<std::string> SavedPageForTrail(")
+        self.assertIn("Container::kLater", body)
+        self.assertIn("!TabForPage", body)
 
 
 class OrderTest(unittest.TestCase):

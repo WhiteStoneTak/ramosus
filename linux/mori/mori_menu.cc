@@ -846,9 +846,29 @@ void RestylePageMenu(ui::SimpleMenuModel* model,
   if (!params.selection_text.empty()) {
     content::WebContents* contents =
         tabs->GetActiveTab() ? tabs->GetActiveTab()->GetContents() : nullptr;
-    if (std::optional<std::pair<std::string, std::u16string>> target =
-            EvidenceTarget(browser, contents);
-        target && params.page_url.SchemeIsHTTPOrHTTPS()) {
+    std::optional<std::pair<std::string, std::u16string>> target =
+        EvidenceTarget(browser, contents);
+    // No Activity open: offer a new one for it.
+    if (!target && params.page_url.SchemeIsHTTPOrHTTPS() && contents &&
+        WorkspaceService::IsEnabledFor(browser->GetProfile())) {
+      std::optional<size_t> copy =
+          model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_COPY);
+      editor.Insert(
+          copy ? *copy + 1 : 0, u"Keep as Evidence in New Activity",
+          "bookmark",
+          base::BindRepeating(
+              [](base::WeakPtr<BrowserWindowInterface> weak,
+                 std::u16string selection, GURL page) {
+                BrowserWindowInterface* b = weak.get();
+                if (b && b->GetTabStripModel()->GetActiveTab()) {
+                  KeepAsEvidenceInNewActivity(
+                      b, b->GetTabStripModel()->GetActiveTab()->GetContents(),
+                      selection, page);
+                }
+              },
+              browser->GetWeakPtr(), params.selection_text, params.page_url));
+    }
+    if (target && params.page_url.SchemeIsHTTPOrHTTPS()) {
       std::optional<size_t> copy =
           model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_COPY);
       editor.Insert(
