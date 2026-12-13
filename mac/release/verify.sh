@@ -11,7 +11,9 @@ while IFS= read -r -d '' b; do
   info="$b/Contents/Info.plist"; [ -f "$info" ] || info="$b/Resources/Info.plist"
   [ -f "$info" ] || continue
   cid=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$info")
-  case "$cid" in "$want"|"$want".*) ;; *) bad "$b has identifier $cid";; esac
+  # Sparkle keeps its own identifiers (its XPC services and Updater.app rely on them).
+  case "$b:$cid" in *"/Sparkle.framework"*:org.sparkle-project.Sparkle*) ;;
+    *:"$want"|*:"$want".*) ;; *) bad "$b has identifier $cid";; esac
   flags=$(codesign -dvv "$b" 2>&1 | grep -E '^CodeDirectory' || true)
   case "$b" in *.app|*.framework) echo "$flags" | grep -q 'runtime' && ok "hardened runtime: ${b##*/} ($cid)" || bad "no hardened runtime: $b";; esac
 done < <(find "$app" \( -name '*.app' -o -name '*.framework' \) -not -path '*/Versions/[A-Z]*/*/*/*/*' -print0)
