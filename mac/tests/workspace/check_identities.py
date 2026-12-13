@@ -92,7 +92,8 @@ try:
     # A second profile in the same process (the process singleton forwards).
     exe = app.app / "Contents/MacOS" / driver.PROCESS_NAME
     subprocess.run([str(exe), f"--user-data-dir={app.profile}",
-                    "--profile-directory=Profile 1", *FLAGS, fx.url("beta")],
+                    "--profile-directory=Profile 1", "--use-mock-keychain",
+                    *FLAGS, fx.url("beta")],
                    timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     R["two_windows"] = wait_for(lambda: app.window_count() >= 2 and any(
         t["title"] == "beta" for t in app.tabs()), 60)

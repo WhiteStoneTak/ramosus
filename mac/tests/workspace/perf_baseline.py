@@ -11,7 +11,7 @@ def run(tag, i, extra):
     prof = ROOT / f"{tag}{i}"
     port = 9700 + i + (20 if extra else 0)
     t0 = time.time()
-    p = subprocess.Popen([EXE, f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", "--no-proxy-server",
+    p = subprocess.Popen([EXE, f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--no-proxy-server",
                           f"--remote-debugging-port={port}", *extra, *[fx.url(n) for n in names]],
                          stdout=open(ROOT / f"{tag}{i}.log", "wb"), stderr=subprocess.STDOUT)
     loaded = None
@@ -37,7 +37,7 @@ for tag in res:
           "rss median MB:", statistics.median(r for _, r in res[tag]))
 # incognito: no store
 prof = ROOT / "incog"
-p = subprocess.Popen([EXE, f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", "--no-proxy-server",
+p = subprocess.Popen([EXE, f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--no-proxy-server",
                       "--incognito", "--enable-features=RamosusWorkspace", fx.url("one")], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 time.sleep(10); p.terminate(); p.wait(20)
 print("incognito store exists:", (prof / "Default" / "Ramosus Workspace.db").exists())

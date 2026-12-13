@@ -198,8 +198,13 @@ class App:
     def start(self, *urls: str, extra: list[str] | None = None, timeout: int = 40):
         exe = self.app / "Contents/MacOS" / PROCESS_NAME
         self.proc = subprocess.Popen(
+            # --use-mock-keychain: test profiles never touch the real macOS
+            # Keychain. Without it every launch of a new (ad-hoc signed) build
+            # asks for "Ramosus Safe Storage", and until someone answers the
+            # cookie store can't open: HTTP requests and shutdown hang.
             [str(exe), f"--user-data-dir={self.profile}", "--no-first-run",
-             "--no-default-browser-check", f"--remote-debugging-port={self.port}",
+             "--no-default-browser-check", "--use-mock-keychain",
+             f"--remote-debugging-port={self.port}",
              *(extra or []), *urls],
             stdout=open(self.log, "ab"), stderr=subprocess.STDOUT)
         deadline = time.time() + timeout

@@ -6,7 +6,7 @@ EXE = "/Volumes/Development/ramosus-verify/root78/build/src/out/Default/Ramosus.
 ROOT = Path(sys.argv[1]); ROOT.mkdir(parents=True, exist_ok=True)
 fx = driver.Fixture()
 prof = ROOT / "p"
-ARGS = [f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", "--no-proxy-server",
+ARGS = [f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--no-proxy-server",
         "--remote-debugging-port=9750", "--enable-features=RamosusWorkspace"]
 def titles():
     try:
