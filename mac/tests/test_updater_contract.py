@@ -43,12 +43,13 @@ class UpdaterTest(unittest.TestCase):
         the public key (the private key never enters the repository)."""
         config = json.loads(read("mac/updates.json"))
         feed, key = config["feed_url"], config["public_ed_key"]
-        # Both empty (no updater), or both set by mac/release/updater_setup.py:
-        # an https appcast and a 32-byte Ed25519 public key. Never half.
-        self.assertEqual(bool(feed), bool(key))
+        # Set by mac/release/updater_setup.py: the key first (harmless alone,
+        # the updater needs both), then the feed. A feed never without a key.
+        import base64
         if feed:
-            import base64
+            self.assertTrue(key)
             self.assertTrue(feed.startswith("https://"))
+        if key:
             self.assertEqual(len(base64.b64decode(key, validate=True)), 32)
         for path in REPO.joinpath("mac").rglob("*"):
             if path.is_file() and path.suffix in (".txt", ".pem", ".der", ".key"):
