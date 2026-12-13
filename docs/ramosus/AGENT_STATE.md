@@ -438,3 +438,9 @@
 - `ArcMultiProfileImport` (ramosus_import.cc) now orders each imported profile's window out after its Spaces are committed, via new `mori::TuckAwayIdentityWindow(browser, keep_visible)` (ramosus_identities.cc; flag-gated; shows the origin first, never hides with a sheet or without a visible origin; `RememberHidden`, so the existing reshow-on-last-close rule applies). The final dialog goes to the origin window; preview/result texts say the Spaces join this window's bar. Flag off: unchanged.
 - Build EXIT 0 (root78), Python 275 PASS (new `test_arc_import_keeps_one_window_with_flag`).
 - Not verified in the real app. Still to do before release 2: run `check_identities.py` plus an Arc-import run with a synthetic Arc fixture (never the real Arc profile), then flip `kRamosusIdentities` to enabled-by-default and `mac/version.json` release → 2.
+
+## Checkpoint 45 — 2026-12-13 (Settings › Import lists only installed browsers)
+
+- Owner: the Import section should offer only browsers the user actually has.
+- `BuildImport` (ramosus_settings.cc) now starts the Arc/Zen/Firefox buttons hidden and shows each once `ProbeImportSources` (the onboarding probe: LaunchServices on macOS; a leftover profile folder does not count; blocked = installed) reports it. `views::ViewTracker` guards against the page being rebuilt before the probe answers. "Chrome and Others…" (Chromium's importer, which lists only what it finds) stays. `FlowView` now skips hidden children and relayouts on child visibility changes.
+- Build EXIT 0, Python 276 PASS. Not checked in the real app.

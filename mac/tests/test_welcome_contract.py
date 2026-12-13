@@ -124,6 +124,19 @@ class WelcomeContractTest(unittest.TestCase):
         self.assertIn("browser->GetWindow()->Activate()", importer)
         self.assertIn("TuckAwayIdentityWindow(browser.get(), origin_.get())", importer)
 
+    def test_settings_import_lists_only_installed_browsers(self):
+        settings = (REPO / "linux/ramosus/ramosus_settings.cc").read_text()
+        body = settings[settings.index("  void BuildImport(views::View* column) {"):]
+        body = body[:body.index("  void BuildAbout(")]
+        self.assertIn("ProbeImportSources(", body)
+        self.assertIn("button->SetVisible(false);", body)
+        self.assertIn("status != SourceStatus::kNotFound", body)
+        self.assertIn("views::ViewTracker", body)  # page may be gone by then
+        flow = settings[settings.index("class FlowView"):]
+        flow = flow[:flow.index("int gap_;")]
+        self.assertEqual(flow.count("if (!child->GetVisible())"), 2)
+        self.assertIn("void ChildVisibilityChanged(", flow)
+
     def test_welcome_consumes_defined_shared_material_tokens(self):
         source = without_comments(WELCOME.read_text())
         material = without_comments((REPO / "linux/ramosus/ramosus_material.h").read_text())

@@ -108,6 +108,7 @@
 #include "ui/views/layout/box_layout_view.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_observer.h"
+#include "ui/views/view_tracker.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
@@ -264,10 +265,18 @@ class FlowView : public views::View {
 
   void Layout(PassKey) override { Arrange(width() - GetInsets().width(), this); }
 
+  // A button shown or hidden later (Import's probe) changes the row's size.
+  void ChildVisibilityChanged(views::View* child) override {
+    PreferredSizeChanged();
+  }
+
  private:
   int NaturalWidth() const {
     int width = 0;
     for (const views::View* child : children()) {
+      if (!child->GetVisible()) {
+        continue;
+      }
       width += child->GetPreferredSize().width() + gap_;
     }
     return std::max(0, width - gap_);
@@ -279,6 +288,9 @@ class FlowView : public views::View {
     int y = 0;
     int row_height = 0;
     for (views::View* child : children()) {
+      if (!child->GetVisible()) {
+        continue;  // A hidden child takes no room and no gap.
+      }
       const gfx::Size size = child->GetPreferredSize();
       if (x > 0 && x + size.width() > width) {
         x = 0;
@@ -1994,24 +2006,54 @@ class SettingsSheet : public views::View {
       }
       ImportTabs(b, source);
     };
+    // Only browsers this Mac has are offered (the same probe as onboarding:
+    // LaunchServices on macOS, so a leftover profile folder of an uninstalled
+    // browser does not count). The buttons start hidden and appear once the
+    // background probe answers. Chrome, Safari and the rest go through
+    // Chromium's importer, which lists only what it finds.
+    std::vector<std::pair<ImportSource, std::unique_ptr<views::ViewTracker>>>
+        source_buttons;
     import->AddChildView(Buttons([&] {
       std::vector<std::unique_ptr<views::View>> buttons;
       for (const auto& [label, source] :
-           {std::pair{u"Zen", ImportSource::kZen},
-            std::pair{u"Firefox", ImportSource::kFirefox},
-            std::pair{u"Arc", ImportSource::kArc}}) {
-        buttons.push_back(TextButton(
+           {std::pair{u"Arc", ImportSource::kArc},
+            std::pair{u"Zen", ImportSource::kZen},
+            std::pair{u"Firefox", ImportSource::kFirefox}}) {
+        auto button = TextButton(
             label, false,
             base::BindRepeating(import_from, weak_factory_.GetWeakPtr(),
-                                browser(), source)));
+                                browser(), source));
+        button->SetVisible(false);
+        source_buttons.emplace_back(
+            source, std::make_unique<views::ViewTracker>(button.get()));
+        buttons.push_back(std::move(button));
       }
       buttons.push_back(TextButton(u"Chrome and Others…", false,
                                    Command(IDC_IMPORT_SETTINGS)));
       return buttons;
     }()));
-    Hint(import, u"Open tabs, and the tabs of Zen workspaces and Arc spaces, "
-                 u"join your tabs; Zen essentials and Arc favorites become "
+    Hint(import, u"Open tabs and the tabs of each Space or workspace join "
+                 u"your Spaces; Arc favorites and Zen essentials become "
                  u"favorites. The other browser's files are only read.");
+    ProbeImportSources(base::BindOnce(
+        [](std::vector<std::pair<ImportSource,
+                                 std::unique_ptr<views::ViewTracker>>> buttons,
+           SourceStatuses statuses) {
+          for (auto& [source, tracker] : buttons) {
+            views::View* button = tracker->view();
+            if (!button) {
+              continue;  // The page was rebuilt or closed meanwhile.
+            }
+            const SourceStatus status =
+                source == ImportSource::kArc   ? statuses.arc
+                : source == ImportSource::kZen ? statuses.zen
+                                               : statuses.firefox;
+            // A blocked one is installed: its button explains how to allow
+            // access (ImportTabs shows the Privacy & Security dialog).
+            button->SetVisible(status != SourceStatus::kNotFound);
+          }
+        },
+        std::move(source_buttons)));
   }
 
   void BuildAbout(views::View* column) {
