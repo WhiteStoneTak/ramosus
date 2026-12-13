@@ -119,7 +119,10 @@ class WelcomeContractTest(unittest.TestCase):
             "imported.spaces = std::move(plans_[next_].source.spaces)", importer)
         self.assertIn("CommitToBrowser(browser.get(), ImportSource::kArc", importer)
         self.assertIn("failed_profiles_", importer)
-        self.assertIn("last_imported_->GetWindow()->Activate()", importer)
+        # The result lands in the window left on screen: the last imported
+        # one, or (Arc-style Identities) the origin, whose bar shows them all.
+        self.assertIn("browser->GetWindow()->Activate()", importer)
+        self.assertIn("TuckAwayIdentityWindow(browser.get(), origin_.get())", importer)
 
     def test_welcome_consumes_defined_shared_material_tokens(self):
         source = without_comments(WELCOME.read_text())

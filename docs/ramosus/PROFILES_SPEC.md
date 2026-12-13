@@ -59,6 +59,7 @@ Arc の問題①（Profile と Space の違いが分かりにくい）を避け�
 - **トレードオフ（正直に）**: 隠したウィンドウもセッションに残る（`session_service_base.cc` はウィンドウの表示状態を見ずに記録している、とソースから読んだ）。そのため終了して再び起動すると、セッションの復元で隠していたウィンドウも表示されるはず（同じ位置に重なる。最後に使ったものが前）。これは推測で、実機では確かめていない。新しく開くウィンドウは、Chromium の既定の位置に一瞬出てから今の枠へ移る。Identity の表示名の変更は、どれかの Spaces が変わるまでバーに反映されない。⌘K のコマンドバーからの切り替えは P2b（3.2）で全 Identity に広げた。
 
 - **起動時のプロフィール選択画面**（`mac/patches/after-linux/0016-ramosus-identities-no-startup-profile-picker.patch`。`linux/patches/0016`（Little のフック）とは別、`profile_picker.cc` の `ProfilePicker::GetStartupMode`）: フラグがオンなら、プロフィールが複数あっても選択画面を出さず、前回の Space で開く（ポリシーで選択画面を強制している場合と、無効にしている場合はポリシーが優先）。選ぶのはプロフィールではなく Space だから。
+- **Arc からの取り込み**（`ramosus_import.cc` の `ArcMultiProfileImport`）: フラグがオンなら、Arc のプロフィールごとに作った Ramosus プロフィールのウィンドウは、Space を入れ終えたところで隠す（`TuckAwayIdentityWindow`。handoff と同じく、残すウィンドウを前に出してから `orderOut`。シートが開いているときと、残すウィンドウが見えていないときは隠さない）。取り込んだ Space は取り込みを始めたウィンドウのバーに並び、結果のダイアログもそのウィンドウに出る。フラグがオフなら従来どおり、プロフィールごとにウィンドウが残る。
 - **Settings › Profiles**: フラグがオンなら説明を「プロフィールはアカウントのまとまり。各 Space が 1 つを使い、すべてのプロフィールの Space が 1 つのバーに並ぶ」に変え、「All Spaces…」（Space の一覧）を置く。「Manage Profiles…」（名前の変更と削除）は Chromium の画面のまま。
 
 ### 3.2 P2b で作ったもの: Space の一覧と検索（`kRamosusIdentities`、既定はオフ）

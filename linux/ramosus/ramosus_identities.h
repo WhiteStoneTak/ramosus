@@ -112,6 +112,15 @@ struct SpaceCatalog {
 };
 SpaceCatalog SpaceCatalogFor(BrowserWindowInterface* browser);
 
+// Orders `browser`'s window out the way a handoff does, so its profile's
+// Spaces stay in the merged bar of the window the user is looking at (Arc
+// import: one visible window for every imported profile). Does nothing, and
+// returns false, unless Identities are on, `browser` is a normal tabbed window
+// of a regular profile, and `keep_visible` is another visible normal window
+// (the app must never be left without one).
+bool TuckAwayIdentityWindow(BrowserWindowInterface* browser,
+                            BrowserWindowInterface* keep_visible);
+
 // The Space list sheet (ramosus_space_list.cc): every Space grouped by
 // Identity, a search field on top, Up/Down/Return/Esc. Choosing a row calls
 // SwitchToIdentitySpaceSoon. Does nothing unless SpaceSearchAvailable.

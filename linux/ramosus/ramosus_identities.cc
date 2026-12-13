@@ -545,6 +545,26 @@ bool IdentitiesEnabled() {
   return base::FeatureList::IsEnabled(kRamosusIdentities);
 }
 
+bool TuckAwayIdentityWindow(BrowserWindowInterface* browser,
+                            BrowserWindowInterface* keep_visible) {
+  if (!IdentitiesEnabled() || Quitting() || !browser || !keep_visible ||
+      browser == keep_visible || !IsHandoffWindow(browser) ||
+      !IsHandoffWindow(keep_visible) || !browser->GetProfile() ||
+      !browser->GetProfile()->IsRegularProfile() ||
+      browser->IsDeleteScheduled() || keep_visible->IsDeleteScheduled() ||
+      !browser->GetWindow()->IsVisible() ||
+      !keep_visible->GetWindow()->IsVisible() || HasModalSheet(browser)) {
+    return false;
+  }
+  // Same ordering rule as FinishHandoff: the window that stays is in front
+  // before the other is ordered out, so macOS never activates another app.
+  keep_visible->GetWindow()->Show();
+  keep_visible->GetWindow()->Activate();
+  browser->GetWindow()->Hide();
+  IdentityDirectory::Get().RememberHidden(browser);
+  return true;
+}
+
 std::string IdentityKeyOf(Profile* profile) {
   return profile->GetOriginalProfile()->GetPath().BaseName().AsUTF8Unsafe();
 }

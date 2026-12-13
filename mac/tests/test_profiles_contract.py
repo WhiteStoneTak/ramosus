@@ -194,6 +194,25 @@ class IdentityRuntimeContractTest(unittest.TestCase):
         self.assertIn("!own->IsRegularProfile()", bar)
         self.assertIn("entry->IsOmitted()", runtime)
 
+    def test_arc_import_keeps_one_window_with_flag(self):
+        cc = (RAMOSUS / "ramosus_identities.cc").read_text()
+        body = cc[cc.index("bool TuckAwayIdentityWindow("):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("!IdentitiesEnabled()", body)
+        self.assertIn("HasModalSheet(browser)", body)
+        self.assertIn("!keep_visible->GetWindow()->IsVisible()", body)
+        # The window that stays is shown before the other is ordered out.
+        self.assertLess(body.index("keep_visible->GetWindow()->Activate()"),
+                        body.index("browser->GetWindow()->Hide()"))
+        self.assertIn("RememberHidden(browser)", body)
+        importer = (RAMOSUS / "ramosus_import.cc").read_text()
+        commit = importer[importer.index("void ImportCurrent("):]
+        commit = commit[:commit.index("void CompleteCurrent(")]
+        self.assertLess(commit.index("CommitToBrowser("),
+                        commit.index("TuckAwayIdentityWindow("))
+        self.assertIn("IdentitiesEnabled()", importer[
+            importer.index("void PreviewArcProfileImports("):])
+
     def test_no_startup_profile_picker_with_flag(self):
         patch = (REPO / "mac/patches/after-linux/"
                  "0016-ramosus-identities-no-startup-profile-picker.patch").read_text()

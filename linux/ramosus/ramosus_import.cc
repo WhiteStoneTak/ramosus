@@ -49,6 +49,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_favicons.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_folder_session.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_folders.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_import_parser.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_toast.h"
@@ -736,6 +737,14 @@ class ArcMultiProfileImport {
                         /*show_result=*/false) >= 0;
     if (success) {
       last_imported_ = browser;
+      // Arc-style profiles (kRamosusIdentities): the imported profile's
+      // window is ordered out once its Spaces are in, so its Spaces join the
+      // bar of the window the import started from instead of leaving one
+      // window per profile on screen. It stays in the session and its
+      // profile stays loaded; a chip in the bar brings it back.
+      if (origin_ && TuckAwayIdentityWindow(browser.get(), origin_.get())) {
+        tucked_away_ = true;
+      }
     }
     CompleteCurrent(success);
   }
@@ -761,10 +770,14 @@ class ArcMultiProfileImport {
       delete this;
       return;
     }
+    // With the imported windows tucked away the result belongs in the window
+    // the user stayed in, whose bar now shows the imported Spaces.
+    const bool in_origin = tucked_away_ && origin_;
     BrowserWindowInterface* browser =
-        last_imported_ ? last_imported_.get() : origin_.get();
-    if (last_imported_ && last_imported_->GetWindow()) {
-      last_imported_->GetWindow()->Activate();
+        in_origin ? origin_.get()
+                  : (last_imported_ ? last_imported_.get() : origin_.get());
+    if (browser && browser->GetWindow()) {
+      browser->GetWindow()->Activate();
     }
     if (browser) {
       const bool partial = !failed_profiles_.empty();
@@ -790,8 +803,14 @@ class ArcMultiProfileImport {
             u"import again to retry. ";
       }
       message +=
-          u"Each imported profile has independent Spaces, top saved tabs, "
-          u"bookmarks, settings and extensions. Arc itself was not changed.";
+          in_origin
+              ? u"Their Spaces are in this window’s bar, marked with the "
+                u"profile’s name; each profile keeps its own sign-ins, "
+                u"history, passwords and extensions. Arc itself was not "
+                u"changed."
+              : u"Each imported profile has independent Spaces, top saved "
+                u"tabs, bookmarks, settings and extensions. Arc itself was "
+                u"not changed.";
       ShowMessageDialog(browser, title, message, u"Done");
     }
     delete this;
@@ -804,6 +823,7 @@ class ArcMultiProfileImport {
   size_t imported_count_ = 0;
   std::vector<std::u16string> failed_profiles_;
   bool target_closed_ = false;
+  bool tucked_away_ = false;
   base::CallbackListSubscription spaces_subscription_;
   base::CallbackListSubscription target_closed_subscription_;
   base::WeakPtrFactory<ArcMultiProfileImport> weak_factory_{this};
@@ -824,10 +844,15 @@ void PreviewArcProfileImports(base::WeakPtr<BrowserWindowInterface> browser,
                u"\n" + ArcProfileSummary(plan.source);
   }
   message +=
-      u"\n\nEach selected Arc profile becomes a separate Ramosus profile "
-      u"with its own window. Its Spaces and top saved tabs are imported only "
-      u"into that profile; Ramosus bookmarks, settings and extensions stay "
-      u"independent. Arc itself is not changed.";
+      IdentitiesEnabled()
+          ? u"\n\nAs in Arc, each selected Arc profile becomes a Ramosus "
+            u"profile (its own sign-ins, history, passwords and extensions), "
+            u"and its Spaces join this window’s bar. Arc itself is not "
+            u"changed."
+          : u"\n\nEach selected Arc profile becomes a separate Ramosus "
+            u"profile with its own window. Its Spaces and top saved tabs are "
+            u"imported only into that profile; Ramosus bookmarks, settings "
+            u"and extensions stay independent. Arc itself is not changed.";
   ShowConfirmDialog(browser.get(), u"Import Arc profiles?", message,
                     plans.size() == 1 ? u"Import profile" : u"Import profiles",
                     base::BindOnce(
