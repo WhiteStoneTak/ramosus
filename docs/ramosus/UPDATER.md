@@ -13,6 +13,8 @@ the standard updater for macOS apps outside the App Store.
 | Settings › About › Updates | browser | **Check automatically** toggle and **Check for Updates…** button |
 | Command bar | browser | **Check for Updates** action |
 | `mac/updates.json` | repo | The feed URL and the public EdDSA key (both empty = no updater) |
+| `mac/version.json` | repo | The Ramosus release number, the last part of `CFBundleVersion` |
+| `mac/release/updater_setup.py`, `publish_update.py` | release | One-time key/feed setup; each release's archive and appcast |
 | `mac/tools/embed_sparkle.py` | build (`brand-app.sh`) | Copies the framework and its license, writes `SUFeedURL` / `SUPublicEDKey` |
 | `mac/release/sign.sh` | release | Signs Sparkle's XPC services, Autoupdate and Updater.app before the framework |
 | `mac/fetch-sparkle.sh` | setup | Fetches the release pinned in `mac/vendor.json` and checks its SHA-256 |
@@ -31,24 +33,60 @@ Rules kept by contract tests (`mac/tests/test_updater_contract.py`):
 
 ## What only the release owner can do
 
-1. **Signing key, once.** Run Sparkle's `bin/generate_keys` (from
-   `mac/fetch-sparkle.sh`'s folder). The private key goes into your login
-   Keychain. Put the printed public key in `mac/updates.json` →
-   `public_ed_key`. Back the key up with `generate_keys -x <file>` somewhere
-   safe. If it's lost, existing installs can no longer be updated.
-2. **Host, once.** Choose an HTTPS location for `appcast.xml` and the archives
-   (your own domain, or object storage with a CDN). Put the appcast URL in
-   `mac/updates.json` → `feed_url`.
+Tools: `mac/release/updater_setup.py` (once) and
+`mac/release/publish_update.py` (each release). Neither reads or prints the
+private key; Sparkle's own tools use it from your login Keychain (account
+`ramosus`).
+
+1. **Signing key, once.**
+   ```bash
+   python3 mac/release/updater_setup.py key
+   ```
+   Runs Sparkle's `generate_keys --account ramosus`; macOS may ask you to
+   allow Keychain access. The public key is written to `mac/updates.json`.
+   It refuses to replace a different key already there: installed copies
+   trust only that one. Then back the private key up and keep the file
+   offline:
+   `<sparkle>/bin/generate_keys --account ramosus -x <file>`. If it is lost,
+   existing installs can never be updated again.
+2. **Host, once.** Choose an HTTPS location for `appcast.xml` and the
+   archives. The feed URL is built into every copy and can't be changed for
+   them later, so prefer a URL you control (your own domain can redirect
+   wherever the files end up).
+   ```bash
+   python3 mac/release/updater_setup.py feed https://<host>/<path>/appcast.xml
+   python3 mac/release/updater_setup.py status
+   ```
 3. **Each release.**
-   1. Bump the version.
-   2. Build, then sign with your Developer ID (`RAMOSUS_SIGN_IDENTITY=… mac/package.sh`).
+   1. Raise `release` in `mac/version.json` by one. The app's
+      `CFBundleVersion` becomes `<Chromium build>.<patch>.<release>`
+      (`mac/tools/set_bundle_version.py`, run by `brand-app.sh`), e.g.
+      `8103.78.3`. Chromium's own `8103.78` would make every Ramosus release
+      on the same Chromium look identical to Sparkle. The visible version
+      (`157.0.8103.78`) stays Chromium's.
+   2. Build, then sign with your Developer ID
+      (`RAMOSUS_SIGN_IDENTITY=… mac/package.sh`).
    3. Notarize and staple (`mac/release/notarize.sh`).
-   4. Zip the app (`ditto -c -k --sequesterRsrc --keepParent Ramosus.app Ramosus-<v>.zip`).
-   5. Sign the zip with `bin/sign_update Ramosus-<v>.zip`, or let `bin/generate_appcast <folder>` write the appcast.
-   6. Upload the zip and `appcast.xml`.
+   4. Make the update:
+      ```bash
+      python3 mac/release/publish_update.py dist/Ramosus.app <release folder> --notes notes.md
+      ```
+      It checks the feed and key are in the app, the Developer ID
+      signature, the stapled ticket, that your Keychain key matches the
+      public key, and that the version is newer than the appcast's. Then it
+      zips the app, runs `generate_appcast` (EdDSA signatures and deltas),
+      verifies the new entry, and lists the files to upload. Keep the
+      release folder between releases.
+   5. Upload the listed files, `appcast.xml` last.
 
    Every release must be signed with the same Developer ID, and its archive
    with the same EdDSA key.
+
+**The copy you use must be an installed release.** A build-tree app
+(`out/Default/Ramosus.app`) or any ad-hoc-signed copy never updates: Sparkle
+installs only updates signed with the running app's certificate. Install a
+Developer-ID-signed, notarized build in `/Applications` once; from then on it
+updates itself.
 
 ## Checking it locally
 

@@ -415,3 +415,10 @@
 - P4 deferred (tabs must belong to their window's profile; isolated sessions → Studio ST4; work state → Activity/Rewind).
 - Passkeys: `mac/release/provision.py` + `sign.sh` `RAMOSUS_PROVISION_PROFILE` embed a Developer ID profile and add `com.apple.developer.web-browser.public-key-credential`; owner submitted the Apple request 2026-12-13 (pending).
 - Verified: `mac/build.sh` EXIT 0 (full link); identity, link_routing, spaces, studio, studio_why, studio_handoff unit tests PASS; Python 264 PASS. Real app not run: `mac/tests/workspace/check_identities.py` (owner-run).
+
+## Checkpoint 42 — 2026-12-13 (in-app updates: release tooling)
+
+- Why the owner's Ramosus never updates: `mac/updates.json` has no feed/key (updater off by design), and the copy in use is the ad-hoc-signed build-tree app (`root78/.../out/Default/Ramosus.app`), which Sparkle can never update.
+- Fixed a latent blocker: CFBundleVersion was Chromium's `8103.78`, identical for every Ramosus release on one Chromium. `mac/version.json` + `mac/tools/set_bundle_version.py` (run by `brand-app.sh` before `embed_sparkle.py`) make it `<build>.<patch>.<release>`; the visible version stays `157.0.8103.78`. Chromium reads only CFBundleShortVersionString of the outer bundle (`browser_updater_client_util_mac.mm`); the framework path is compiled in.
+- `mac/release/updater_setup.py` (owner: `key` → `generate_keys --account ramosus`, `feed <https URL>`, `status`) and `mac/release/publish_update.py` (checks feed/key in app, Developer ID, stapled ticket, Keychain key, version newer than appcast; zips, `generate_appcast`, verifies the entry's EdDSA signature, lists uploads incl. deltas). Nothing uploads.
+- Verified: Python 273 PASS, incl. a real `generate_appcast`/`sign_update` run with a throwaway openssl key (two signed entries + delta, repeat version refused, ad-hoc app refused). Not run: a build with the new version step; owner key generation; hosting (owner's choice, pending).

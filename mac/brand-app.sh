@@ -20,6 +20,9 @@ for _strings in "${_app}"/Contents/Resources/*.lproj/InfoPlist.strings; do
     /usr/bin/plutil -replace CFBundleName -string Ramosus "${_strings}"
 done
 
+# A version Sparkle can compare: <Chromium build>.<patch>.<Ramosus release>.
+python3 "${_mac}/tools/set_bundle_version.py" "${_app}"
+
 # In-app updates: Sparkle and its feed (off unless mac/updates.json has one).
 python3 "${_mac}/tools/embed_sparkle.py" "${_app}"
 
