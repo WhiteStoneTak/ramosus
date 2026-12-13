@@ -444,3 +444,8 @@
 - Owner: the Import section should offer only browsers the user actually has.
 - `BuildImport` (ramosus_settings.cc) now starts the Arc/Zen/Firefox buttons hidden and shows each once `ProbeImportSources` (the onboarding probe: LaunchServices on macOS; a leftover profile folder does not count; blocked = installed) reports it. `views::ViewTracker` guards against the page being rebuilt before the probe answers. "Chrome and Others…" (Chromium's importer, which lists only what it finds) stays. `FlowView` now skips hidden children and relayouts on child visibility changes.
 - Build EXIT 0, Python 276 PASS. Not checked in the real app.
+
+## Checkpoint 46 — 2026-12-13 (real-app check attempted, blocked: screen locked)
+
+- `check_identities.py` (RAMOSUS_APP=root78 out/Default) → `RESULTS {"clean_quit": false}`: "no window" after 140 s. Same without any flag (probe). Cause is not the build: the session's screen was locked (`CGSSessionScreenIsLocked = 1`); no window of any app was on screen, so System Events counted 0 windows. No test processes left.
+- Resume: with the Mac unlocked and the desktop in front, `RAMOSUS_APP=/Volumes/Development/ramosus-verify/root78/build/src/out/Default/Ramosus.app python3 mac/tests/workspace/check_identities.py /tmp/ramosus-identities`, then Settings › Import and Arc import (synthetic `--ramosus-import-arc-file`).
