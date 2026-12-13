@@ -449,3 +449,8 @@
 
 - `check_identities.py` (RAMOSUS_APP=root78 out/Default) → `RESULTS {"clean_quit": false}`: "no window" after 140 s. Same without any flag (probe). Cause is not the build: the session's screen was locked (`CGSSessionScreenIsLocked = 1`); no window of any app was on screen, so System Events counted 0 windows. No test processes left.
 - Resume: with the Mac unlocked and the desktop in front, `RAMOSUS_APP=/Volumes/Development/ramosus-verify/root78/build/src/out/Default/Ramosus.app python3 mac/tests/workspace/check_identities.py /tmp/ramosus-identities`, then Settings › Import and Arc import (synthetic `--ramosus-import-arc-file`).
+
+## Checkpoint 47 — 2026-12-13 (real-app check, partial)
+
+- Unlocked run of `check_identities.py`: `two_windows` true, `other_identity_chip` true (chip "Home · Your Ramosus"; bar.png shows the other profile's Home with its badge in the Space bar). `handoff_hides_current`, `handoff_back`, `settings_profiles`, `clean_quit` false — but `window_names` returned [] even before the handoff and `profiles-ax.txt` is empty, i.e. the System Events queries returned nothing; the screen was found locked again right after (`CGSSessionScreenIsLocked = 1`), so these four are inconclusive, not failures. "Teardown watchdog expired" also appeared in a flag-less probe while locked, so the quit result needs an unlocked rerun too.
+- Resume: same command as checkpoint 46 with the screen kept unlocked (idle lock interrupts AX).
