@@ -15,8 +15,7 @@
 // through SwitchToIdentitySpaceSoon: this window's own Spaces switch in place
 // and another Identity's Space performs the P2a window handoff. Nothing here
 // reads or writes another profile's data; the names come from
-// SpaceCatalogFor (Ramosus Spaces stores of profiles Chromium already
-// loaded).
+// SpaceCatalogFor (Ramosus Spaces stores of the loaded profiles).
 //
 // Spacing (docs/ramosus/SPACING.md): panel edge to contents 24; title to
 // field 16; field to the list 24; a group's caption to its rows 8; rows 44

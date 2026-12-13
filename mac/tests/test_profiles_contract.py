@@ -157,20 +157,54 @@ class IdentityRuntimeContractTest(unittest.TestCase):
         # Alone, the bar keeps its plain behaviour.
         self.assertIn("if (bar.HasOtherIdentities()) {", rebuild)
 
-    def test_never_loads_profiles_and_stays_local(self):
+    def test_loads_every_identity_safely_and_stays_local(self):
+        """As in Arc, every listed profile's Spaces are in the bar from launch:
+        profiles are loaded (no window), never created, never a locked or
+        left-out one, and kept loaded until deleted or teardown."""
         runtime = self.RUNTIME.read_text()
-        for banned in ("LoadProfileByPath", "CreateMultiProfileAsync",
-                       "GetOrCreateProfile", "CreateProfileAsync",
+        for banned in ("CreateMultiProfileAsync", "GetOrCreateProfile",
+                       "CreateProfileAsync", "OpenBrowserWindowForProfile(entry",
                        "Cookie", "PasswordStore", "HistoryService",
                        "ExtensionRegistry", "URLLoader", "net/",
                        "services/network"):
             self.assertNotIn(banned, runtime)
         self.assertIn("manager->GetLoadedProfiles()", runtime)
         self.assertIn("profile->IsRegularProfile()", runtime)
+        load = self._function(runtime, "  void LoadEveryIdentity(", 1200)
+        self.assertIn("if (!IdentitiesEnabled()) {", load)
+        for skip in ("entry->IsOmitted()", "entry->IsSigninRequired()",
+                     "entry->IsEphemeral()", "manager->GetProfileByPath("):
+            self.assertIn(skip, load)
+        self.assertIn("LoadProfileByPath(entry->GetPath(), /*incognito=*/false",
+                      load)
+        start = self._function(runtime, "  void Start() {", 900)
+        self.assertLess(start.index("manager_observation_.Observe(manager)"),
+                        start.index("LoadEveryIdentity(manager)"))
+        # Kept loaded with a scoped keep-alive, released on deletion/teardown.
+        watch = self._function(runtime, "  void Watch(Profile* profile) {", 1400)
+        self.assertIn("ScopedProfileKeepAlive::TryAcquire(", watch)
+        unwatch = self._function(runtime, "  void Unwatch(Profile* profile) {", 600)
+        self.assertIn("keep_alives_.erase(profile);", unwatch)
+        teardown = self._function(runtime, "void OnProfileManagerDestroying()", 500)
+        self.assertIn("keep_alives_.clear();", teardown)
+        deletion = self._function(runtime, "void OnProfileMarkedForPermanentDeletion(", 400)
+        self.assertIn("Unwatch(profile);", deletion)
         # Incognito and Guest windows keep the plain bar.
         bar = self._function(runtime, "IdentityBar IdentityBarFor(", 600)
         self.assertIn("!own->IsRegularProfile()", bar)
         self.assertIn("entry->IsOmitted()", runtime)
+
+    def test_no_startup_profile_picker_with_flag(self):
+        patch = (REPO / "mac/patches/after-linux/"
+                 "0016-ramosus-identities-no-startup-profile-picker.patch").read_text()
+        self.assertIn("+++ b/chrome/browser/ui/profiles/profile_picker.cc", patch)
+        self.assertIn("+  if (mori::IdentitiesEnabled()) {\n"
+                      "+    return StartupProfileMode::kBrowserWindow;", patch)
+        # Right after the forced-picker policy check (the hunk's context), so
+        # a forced picker policy still wins.
+        hunk = patch[patch.index("@@ -181"):]
+        self.assertLess(hunk.index("     return StartupProfileMode::kProfilePicker;"),
+                        hunk.index("mori::IdentitiesEnabled()"))
 
     def test_handoff_shows_target_before_hiding(self):
         runtime = self.RUNTIME.read_text()
@@ -450,7 +484,7 @@ class LinkRulesAndSharingRuntimeContractTest(unittest.TestCase):
 
     def test_settings_section_behind_flag(self):
         settings = self.SETTINGS.read_text()
-        profiles = self._function(settings, "  void BuildProfiles(", 1400)
+        profiles = self._function(settings, "  void BuildProfiles(", 2600)
         self.assertIn("if (IdentitiesEnabled()) {\n      BuildIdentities(column);",
                       profiles)
         save = self._function(settings, "  void SaveRule() {", 600)

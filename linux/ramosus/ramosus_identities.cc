@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -16,6 +17,7 @@
 #include "base/feature_list.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
@@ -29,6 +31,8 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_attributes_entry.h"
 #include "chrome/browser/profiles/profile_attributes_storage.h"
+#include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
+#include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/profiles/profile_manager_observer.h"
 #include "chrome/browser/profiles/profile_observer.h"
@@ -73,7 +77,10 @@ bool Quitting() {
          browser_shutdown::HasShutdownStarted();
 }
 
-// The registry behind the merged bar. It watches, without loading anything:
+// The registry behind the merged bar. As in Arc, every Identity's Spaces are
+// in the bar from launch: Start() loads each listed profile (no window), and
+// every watched profile is kept loaded while the app runs, so closing its
+// last window does not drop its Spaces from the bar. It watches:
 //   - ProfileManager, for profiles that get loaded (OnProfileAdded) and for
 //     its own teardown;
 //   - each loaded regular profile, for its destruction, and its Ramosus
@@ -104,10 +111,10 @@ class IdentityDirectory : public ProfileManagerObserver,
       return;
     }
     manager_observation_.Observe(manager);
-    // Only what Chromium has already loaded: the bar never loads a profile.
     for (Profile* profile : manager->GetLoadedProfiles()) {
       Watch(profile);
     }
+    LoadEveryIdentity(manager);
     if (GlobalBrowserCollection* browsers =
             GlobalBrowserCollection::GetInstance()) {
       browsers_observation_.Observe(browsers);
@@ -139,6 +146,26 @@ class IdentityDirectory : public ProfileManagerObserver,
       }
     }
     return nullptr;
+  }
+
+  // Loads each profile the profile list shows (ProfileAttributesStorage),
+  // without opening a window, so that its Spaces join the bar. Skipped: a
+  // profile left out of the picker (IsOmitted), one that needs its password
+  // first (IsSigninRequired: loading it would bypass the lock) and an
+  // ephemeral one. Each arrives through OnProfileAdded.
+  void LoadEveryIdentity(ProfileManager* manager) {
+    if (!IdentitiesEnabled()) {
+      return;
+    }
+    for (ProfileAttributesEntry* entry :
+         manager->GetProfileAttributesStorage().GetAllProfilesAttributes()) {
+      if (!entry || entry->IsOmitted() || entry->IsSigninRequired() ||
+          entry->IsEphemeral() || manager->GetProfileByPath(entry->GetPath())) {
+        continue;
+      }
+      manager->LoadProfileByPath(entry->GetPath(), /*incognito=*/false,
+                                 base::DoNothing());
+    }
   }
 
   // ---- Windows a handoff ordered out ----
@@ -222,6 +249,14 @@ class IdentityDirectory : public ProfileManagerObserver,
     }
     profiles_.insert(profile);
     profile_observations_.AddObservation(profile);
+    // Kept loaded while the app runs (ProfileManager otherwise destroys a
+    // profile when its last window closes, kDestroyProfileOnBrowserClose).
+    // kBackgroundMode is the generic "alive without a window" origin
+    // (Chromium's own tests use it the same way); no new origin, no patch.
+    // Released when the profile is deleted (OnProfileMarkedForPermanentDeletion
+    // runs before DeleteProfileHelper lets it go) and at teardown.
+    keep_alives_[profile] = ScopedProfileKeepAlive::TryAcquire(
+        profile, ProfileKeepAliveOrigin::kBackgroundMode);
     // Reading the Spaces store of a loaded profile is Ramosus data only
     // (Space names, icons), and the same file that profile's own window reads.
     spaces_[profile] = AddSpacesChangedCallback(
@@ -249,6 +284,7 @@ class IdentityDirectory : public ProfileManagerObserver,
     }
     profile_observations_.RemoveObservation(profile);
     spaces_.erase(profile);
+    keep_alives_.erase(profile);
     // Loaded again later, it takes its Favorites turn again.
     const std::string key = IdentityKeyOf(profile);
     ForgetFavoritesTurn(key);
@@ -271,6 +307,7 @@ class IdentityDirectory : public ProfileManagerObserver,
   void OnProfileManagerDestroying() override {
     profile_observations_.RemoveAllObservations();
     spaces_.clear();
+    keep_alives_.clear();  // Removal is skipped while shutting down.
     profiles_.clear();
     hidden_.clear();
     recent_.clear();
@@ -364,6 +401,7 @@ class IdentityDirectory : public ProfileManagerObserver,
   bool started_ = false;
   std::set<Profile*> profiles_;
   std::map<Profile*, base::CallbackListSubscription> spaces_;
+  std::map<Profile*, std::unique_ptr<ScopedProfileKeepAlive>> keep_alives_;
   std::vector<base::WeakPtr<BrowserWindowInterface>> hidden_;
   // profile_key -> the token of the opening in progress.
   std::map<std::string, int> opening_;
@@ -593,7 +631,7 @@ void SwitchToIdentitySpace(BrowserWindowInterface* from,
                          ? own
                          : directory.ProfileForKey(profile_key);
   if (!profile) {
-    return;  // Not loaded (or gone): the bar never loads a profile.
+    return;  // Not loaded (locked, left out, or gone).
   }
   directory.NoteShown(identity::BarKey(profile_key, space_id));
 

@@ -1245,10 +1245,32 @@ class SettingsSheet : public views::View {
 
   void BuildProfiles(views::View* column) {
     Card* profiles = Section(column, u"Profiles");
-    Hint(profiles, u"Each profile has its own tabs, history, passwords and "
-                   u"extensions, in a window of its own.");
+    if (IdentitiesEnabled()) {
+      // Arc's model (PROFILES_SPEC.md): a profile is accounts, a Space is
+      // what you do. Spaces of every profile share the bar.
+      Hint(profiles, u"A profile is a set of accounts: sign-ins, history, "
+                     u"passwords and extensions. Each Space uses one, and the "
+                     u"Spaces of every profile share one bar.");
+    } else {
+      Hint(profiles, u"Each profile has its own tabs, history, passwords and "
+                     u"extensions, in a window of its own.");
+    }
     profiles->AddChildView(Buttons([&] {
       std::vector<std::unique_ptr<views::View>> buttons;
+      if (IdentitiesEnabled() && SpaceSearchAvailable(browser())) {
+        buttons.push_back(TextButton(
+            u"All Spaces…", false,
+            base::BindRepeating(
+                [](base::WeakPtr<SettingsSheet> sheet) {
+                  if (!sheet) {
+                    return;
+                  }
+                  BrowserWindowInterface* browser = sheet->browser();
+                  sheet->close_.Run();
+                  ShowSpaceList(browser);
+                },
+                weak_factory_.GetWeakPtr())));
+      }
       buttons.push_back(TextButton(
           u"Manage Profiles…", false,
           base::BindRepeating(

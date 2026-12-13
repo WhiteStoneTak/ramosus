@@ -7,12 +7,13 @@
 // reached: the Spaces bar never asks for the merged bar and no observer is
 // registered.
 //
-//   - The merged Spaces bar: the Spaces of every *loaded* regular profile
+//   - The merged Spaces bar: the Spaces of every loaded regular profile
 //     whose Ramosus Spaces are read, merged by identity::MergeBarOrder, other
-//     Identities' chips carrying a small mark. Profiles are never loaded for
-//     the bar: an Identity appears once Chromium has loaded it (it has a
-//     window, or the user opened it in the profile picker or the Create Space
-//     sheet) and disappears when it is unloaded or deleted.
+//     Identities' chips carrying a small mark. As in Arc, every listed
+//     profile is loaded at launch (no window; not ones left out of the
+//     picker, locked or ephemeral) and kept loaded while the app runs, so its
+//     Spaces stay in the bar after its last window closes. An Identity leaves
+//     the bar when it is deleted.
 //   - The window handoff: choosing another Identity's Space shows that
 //     profile's window where this one is (identity::PlanHandoff), switches it
 //     to the Space and orders this window out.

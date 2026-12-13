@@ -1,4 +1,4 @@
-# Identity・Context・Mode — Profile と Space の設計 v0.4（2026-12-13、Space ごとの Developer Mode と P4 の見送りを追記）
+# Identity・Context・Mode — Profile と Space の設計 v0.5（2026-12-13、全プロフィールの読み込みと起動時のピッカーの停止を追記）
 
 オーナーの分析（Arc の Profile と Space、Dia の変化、Firefox Containers）を受けて、Ramosus では次の 3 つを独立した軸として扱う。
 
@@ -48,7 +48,7 @@ Arc の問題①（Profile と Space の違いが分かりにくい）を避け�
 フラグがオフのときは何も変わらない（Spaces バーは新しいコードを通らず、監視も登録しない）。
 
 - **コード**: 純粋なロジックは `ramosus_identity_core.h`（`MergeBarOrder`、`PlanHandoff`、`MoveBarKey`、`OwnSpaceAfter`、`PickTargetWindow`、`ShouldReshowHidden`）。実行時の部分は `ramosus_identities.{h,cc}`、バーは `ramosus_spaces.cc` の `SpaceSwitcher`。
-- **バーに出る Identity**: Chromium が**すでに読み込んだ**通常のプロフィールだけ（`ProfileManager::GetLoadedProfiles` と `OnProfileAdded`）。バーのためにプロフィールを読み込むことはしない。シークレット、ゲスト、システムのプロフィールと、ピッカーから外したプロフィール（`IsOmitted`）は出さない。読み込みが外れる、または削除されるとバーから消える。
+- **バーに出る Identity**（2026-12-13 に Arc と同じにした）: 起動時に、プロフィールの一覧（`ProfileAttributesStorage`）にある通常のプロフィールをすべて、ウィンドウを開かずに読み込む（`ProfileManager::LoadProfileByPath`）。ピッカーから外したもの（`IsOmitted`）、パスワードが要るもの（`IsSigninRequired`、読み込むとロックを迂回する）、一時的なもの（`IsEphemeral`）は読み込まない。読み込んだプロフィールは `ScopedProfileKeepAlive`（`kBackgroundMode`、ウィンドウなしで生かす汎用の理由。Chromium 自身のテストも同じ使い方）で、アプリが動いている間は保つ。これで、最後のウィンドウを閉じてもその Space はバーに残る（`kDestroyProfileOnBrowserClose` は macOS で既定オン）。削除（`OnProfileMarkedForPermanentDeletion`、`DeleteProfileHelper` が手放す前に通知される）と終了時に手放す。代わりに、すべてのプロフィールのメモリと、その拡張機能のバックグラウンドの動作がかかる（Arc と同じ）。シークレット、ゲスト、システムのプロフィールは出さない。
 - **印**: 他の Identity のチップの右下に、名前の頭文字を載せた 12px の色付きの点。色はプロフィールのディレクトリ名から決まる（`MarkHue`、どのウィンドウでも、次の起動でも同じ）。ツールチップと読み上げは「Space · Identity」。他の Identity のチップには Edit／Delete のメニューを付けない（このウィンドウから別のプロフィールの Space を変えない）。
 - **他の Identity が 1 つもないとき**はフラグがオンでも従来どおりのバー（自分の順番、自分のドラッグ）。
 - **並び順の保存先**: 今のプロフィールの `Ramosus Settings.json` の `identity_bar_order`（`"プロフィール/Space"` のキーの列、最大 1000）。理由: Local State の pref は Chromium の `RegisterLocalState` への登録（新しいパッチ）が要る。Ramosus Settings はすでにあるローカルのファイルで、Mori Sync は名前を決めた設定だけを送る（`ramosus_sync_sources.cc`）ので同期されない。他のプロフィールのファイルには書かない（ユーザーが選んでいないプロフィール間の書き込みをしない）。そのため並び順は Identity ごとに覚え、引き継いだ先のウィンドウはその Identity の並び順で表示する。自分の Space を動かしたときは、自分の Spaces の順番も同じに保つ（⌘1–9 と次／前の Space がバーと一致する）。ファイルを読み終える前の書き込みは無視する（既定値での上書きを防ぐ）。
@@ -57,6 +57,9 @@ Arc の問題①（Profile と Space の違いが分かりにくい）を避け�
 - **フルスクリーン**: 今のウィンドウか相手がフルスクリーンなら隠さず、相手を普通に前に出すだけ（`PlanHandoff` のフォールバック）。今のウィンドウが最小化されているときは、元に戻る位置に相手を置き、最小化されたものはそのまま。
 - **隠したウィンドウへの戻り道**: どのウィンドウからでも、そのウィンドウの Space を選べば前に出る（同じプロフィールの Space でも、隠れたウィンドウがその Space を表示していれば「Move Here」ではなくそのウィンドウを戻す）。見えているウィンドウ（または Dock に最小化されたウィンドウ）が最後の 1 つまで閉じられたら、最後に隠したウィンドウをもう一度表示する。そうしないと Dock のクリックで新しいウィンドウが開き（`applicationShouldHandleReopen`）、隠れたウィンドウはそのままになる。終了中は何もしない。
 - **トレードオフ（正直に）**: 隠したウィンドウもセッションに残る（`session_service_base.cc` はウィンドウの表示状態を見ずに記録している、とソースから読んだ）。そのため終了して再び起動すると、セッションの復元で隠していたウィンドウも表示されるはず（同じ位置に重なる。最後に使ったものが前）。これは推測で、実機では確かめていない。新しく開くウィンドウは、Chromium の既定の位置に一瞬出てから今の枠へ移る。Identity の表示名の変更は、どれかの Spaces が変わるまでバーに反映されない。⌘K のコマンドバーからの切り替えは P2b（3.2）で全 Identity に広げた。
+
+- **起動時のプロフィール選択画面**（`mac/patches/after-linux/0016-ramosus-identities-no-startup-profile-picker.patch`。`linux/patches/0016`（Little のフック）とは別、`profile_picker.cc` の `ProfilePicker::GetStartupMode`）: フラグがオンなら、プロフィールが複数あっても選択画面を出さず、前回の Space で開く（ポリシーで選択画面を強制している場合と、無効にしている場合はポリシーが優先）。選ぶのはプロフィールではなく Space だから。
+- **Settings › Profiles**: フラグがオンなら説明を「プロフィールはアカウントのまとまり。各 Space が 1 つを使い、すべてのプロフィールの Space が 1 つのバーに並ぶ」に変え、「All Spaces…」（Space の一覧）を置く。「Manage Profiles…」（名前の変更と削除）は Chromium の画面のまま。
 
 ### 3.2 P2b で作ったもの: Space の一覧と検索（`kRamosusIdentities`、既定はオフ）
 
