@@ -21,4 +21,12 @@ void SetWindowButtonsVisible(views::Widget* widget, bool visible) {
   }
 }
 
+bool IsAppHidden() {
+  return NSApp && NSApp.hidden;
+}
+
+bool IsAppActive() {
+  return NSApp && NSApp.active;
+}
+
 }  // namespace mori

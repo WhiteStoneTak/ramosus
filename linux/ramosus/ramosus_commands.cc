@@ -15,6 +15,7 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_command_ids.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_import.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_onboarding.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_library.h"
@@ -130,8 +131,16 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
   // Spaces (Arc's workspaces).
   {
     const std::vector<SpaceInfo> all_spaces = ListSpaces(browser);
+    // Identities (PROFILES_SPEC P2b): every Identity's Spaces are found by
+    // name (WithSpaceMatches), so the per-Space "Switch to" rows below would
+    // only repeat them.
+    const bool space_search = SpaceSearchAvailable(browser);
     action(u"New Space", u"create workspace", "plus",
            base::BindRepeating(&PromptNewSpace, browser));
+    if (space_search) {
+      action(u"All Spaces", u"space list workspaces find search browse",
+             "layers", base::BindRepeating(&ShowSpaceList, browser));
+    }
     if (all_spaces.size() > 1) {
       command(u"Next Space", u"switch workspace", "arrow-right",
               kCommandNextSpace);
@@ -140,6 +149,9 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
     }
     for (const SpaceInfo& space : all_spaces) {
       if (!space.active) {
+        if (space_search) {
+          continue;
+        }
         action(u"Switch to " + space.name + u" Space", u"space workspace go",
                "layers", base::BindRepeating(&SwitchSpace, browser, space.id));
       } else {
@@ -281,6 +293,41 @@ std::vector<CommandItem> MatchCommands(BrowserWindowInterface* browser,
     by_title.resize(limit);
   }
   return by_title;
+}
+
+std::vector<CommandItem> WithSpaceMatches(BrowserWindowInterface* browser,
+                                          std::u16string_view query,
+                                          std::vector<CommandItem> commands,
+                                          size_t space_limit) {
+  if (space_limit == 0 || Words(query).empty() ||
+      !SpaceSearchAvailable(browser)) {
+    return commands;
+  }
+  const SpaceCatalog catalog = SpaceCatalogFor(browser);
+  std::vector<CommandItem> strong;
+  std::vector<CommandItem> weak;
+  for (const identity::SearchResult& result :
+       identity::SearchSpaces(query, catalog.items)) {
+    if (strong.size() + weak.size() == space_limit) {
+      break;
+    }
+    if (identity::BarKey(result.space) == catalog.shown_key) {
+      continue;  // Already here.
+    }
+    const bool current = result.space.profile_key == catalog.current_key;
+    CommandItem item{
+        identity::GoToTitle(result.space.name, result.identity_name, current),
+        &LucideIcon(IsLucideIcon(result.space.icon) ? result.space.icon
+                                                    : "layers"),
+        u"",
+        base::BindRepeating(&SwitchToIdentitySpaceSoon, browser,
+                            result.space.profile_key, result.space.space_id)};
+    (result.score >= identity::kStrongSpaceScore ? strong : weak)
+        .push_back(std::move(item));
+  }
+  std::ranges::move(commands, std::back_inserter(strong));
+  std::ranges::move(weak, std::back_inserter(strong));
+  return strong;
 }
 
 }  // namespace mori

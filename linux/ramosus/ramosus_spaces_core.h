@@ -56,6 +56,11 @@ struct Space {
   // The Space's light: an index into the eight theme gradients, or -1 for
   // the window's theme.
   int light = -1;
+  // Developer Mode (PROFILES_SPEC 4): Ramosus Studio runs on every http(s)
+  // tab while a window shows this Space. Written only when true ("developer"),
+  // so files from before it read as false and older builds ignore it. Kept on
+  // this device: Workspace Sync does not carry it.
+  bool developer = false;
 
   bool operator==(const Space&) const = default;
 };
@@ -201,6 +206,23 @@ inline std::optional<std::string> Create(Store& store,
 }
 
 // False for an unknown Space or a name with nothing in it.
+// Developer Mode on or off for Space `id`. False for an unknown Space or
+// when nothing changes.
+inline bool SetDeveloper(Store& store, std::string_view id, bool developer) {
+  Space* space = Find(store, id);
+  if (!space || space->developer == developer) {
+    return false;
+  }
+  space->developer = developer;
+  return true;
+}
+
+// Whether Space `id` is in Developer Mode (false for an unknown Space).
+inline bool IsDeveloper(const Store& store, std::string_view id) {
+  const Space* space = Find(store, id);
+  return space && space->developer;
+}
+
 inline bool Rename(Store& store, std::string_view id, std::string_view name) {
   Space* space = Find(store, id);
   std::string clean = CleanName(name);
@@ -407,6 +429,9 @@ inline base::DictValue ToValue(const Store& store) {
     if (space.light >= 0) {
       dict.Set("light", space.light);
     }
+    if (space.developer) {
+      dict.Set("developer", true);
+    }
     dict.Set("selected", space.selected);
     dict.Set("tabs", std::move(tabs));
     spaces.Append(std::move(dict));
@@ -457,6 +482,8 @@ inline std::optional<Store> FromValue(const base::Value& value) {
         light && *light >= 0 && *light < kLightCount) {
       space.light = *light;
     }
+    // Only a real true turns it on (a damaged or foreign value is off).
+    space.developer = dict->FindBool("developer").value_or(false);
     if (const base::ListValue* tabs = dict->FindList("tabs")) {
       for (const base::Value& tab_value : *tabs) {
         const base::DictValue* tab = tab_value.GetIfDict();

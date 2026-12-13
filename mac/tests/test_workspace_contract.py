@@ -92,6 +92,7 @@ class FlagsTest(unittest.TestCase):
         self.assertEqual(
             sorted(flags),
             [("kRamosusAutoRules", "FEATURE_DISABLED_BY_DEFAULT"),
+             ("kRamosusIdentities", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusMoveToFront", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusReflex", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusStudio", "FEATURE_DISABLED_BY_DEFAULT"),

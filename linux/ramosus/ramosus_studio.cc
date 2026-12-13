@@ -33,8 +33,11 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_film.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_glass.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_layout.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_link_routing_core.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_overlay.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_studio_handoff.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_studio_inspector.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_studio_why.h"
@@ -584,8 +587,18 @@ class StudioTabHelper : public content::WebContentsObserver,
     Update();
   }
 
+  // The tab's window may now show a Space with a different Developer Mode
+  // (a Space switch, the switch flipped, the tab moved to another window):
+  // re-evaluates only when that changed.
+  void RefreshSpaceMode() {
+    if (InDeveloperSpace() != developer_space_) {
+      Update();
+    }
+  }
+
   // Re-evaluates the committed page (also on window attach).
   void Update() {
+    developer_space_ = InDeveloperSpace();
     const GURL& url = web_contents()->GetLastCommittedURL();
     const bool want =
         ShouldBeOn(url) &&
@@ -715,17 +728,42 @@ class StudioTabHelper : public content::WebContentsObserver,
     if (manual_on_ && manual_on_->IsSameOriginWith(origin)) {
       return true;
     }
+    bool dev_target = false;
     switch (DecideTarget(url, RulesFor(profile))) {
       case TargetKind::kAuto:
       case TargetKind::kRegistered:
-        return true;
+        dev_target = true;
+        break;
       case TargetKind::kSuggest:
-        return ProfileMemory::For(profile)->accepted.contains(origin);
+        dev_target = ProfileMemory::For(profile)->accepted.contains(origin);
+        break;
       case TargetKind::kOptIn:
       case TargetKind::kNone:
-        return false;
+        break;
     }
-    return false;
+    // PROFILES_SPEC 4: in a Developer Mode Space every http(s) page is a
+    // Studio page. The policy, privileged schemes (http(s) only, above) and
+    // the user's "off" for this origin still come first.
+    return routing::ShouldStudioRunFor(
+        routing::SpaceMode{.developer = InDeveloperSpace()}, url, dev_target);
+  }
+
+  // Whether the tab's window shows a Space in Developer Mode. Regular
+  // profiles only: an off-the-record window shares its original profile's
+  // Spaces file but is never a developer Space. Needs kRamosusIdentities too
+  // (PROFILES_SPEC 4.1): with it off, Studio behaves exactly as before.
+  bool InDeveloperSpace() {
+    if (!IdentitiesEnabled()) {
+      return false;
+    }
+    tabs::TabInterface* tab =
+        tabs::TabInterface::MaybeGetFromContents(web_contents());
+    BrowserWindowInterface* browser =
+        tab ? tab->GetBrowserWindowInterface() : nullptr;
+    return browser &&
+           browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+           browser->GetProfile()->IsRegularProfile() &&
+           ShownSpaceIsDeveloper(browser);
   }
 
   // StudioSession::MayAttachCallback. The host asks for the main frame and
@@ -814,6 +852,8 @@ class StudioTabHelper : public content::WebContentsObserver,
   std::optional<url::Origin> manual_on_;
   std::optional<url::Origin> manual_off_;
   std::optional<url::Origin> refused_;
+  // InDeveloperSpace() at the last Update(), for RefreshSpaceMode().
+  bool developer_space_ = false;
   base::WeakPtrFactory<StudioTabHelper> weak_factory_{this};
 
   WEB_CONTENTS_USER_DATA_KEY_DECL();
@@ -1271,6 +1311,15 @@ class StudioWindow : public TabStripModelObserver, public views::ViewObserver {
       : browser_view_(browser_view),
         browser_(browser_view->browser()->GetWeakPtr()) {
     browser_view->browser()->GetTabStripModel()->AddObserver(this);
+    // PROFILES_SPEC 4: a Space switch, or a Space's Developer Mode flipped,
+    // re-evaluates every tab (Favorites stay through a switch).
+    // Only with kRamosusIdentities (Developer Mode needs it).
+    if (IdentitiesEnabled()) {
+      spaces_changed_ = AddSpacesChangedCallback(
+          browser_view->browser()->GetProfile(),
+          base::BindRepeating(&StudioWindow::PostSync, base::Unretained(this),
+                              /*active_changed=*/false));
+    }
     PostSync(/*active_changed=*/true);
   }
 
@@ -1314,6 +1363,8 @@ class StudioWindow : public TabStripModelObserver, public views::ViewObserver {
       if (created) {
         // A tab that loaded before its window was followed.
         helper->Update();
+      } else {
+        helper->RefreshSpaceMode();
       }
     }
     content::WebContents* active = model->GetActiveWebContents();
@@ -1450,6 +1501,7 @@ class StudioWindow : public TabStripModelObserver, public views::ViewObserver {
   std::unique_ptr<StudioHandoff> handoff_;
   base::WeakPtr<StudioTabHelper> active_helper_;
   base::CallbackListSubscription active_changed_subscription_;
+  base::CallbackListSubscription spaces_changed_;
   base::ScopedMultiSourceObservation<views::View, views::ViewObserver>
       view_observation_{this};
   base::WeakPtrFactory<StudioWindow> weak_factory_{this};

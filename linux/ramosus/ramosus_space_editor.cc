@@ -1,5 +1,6 @@
 // Edit Space (ramosus_spaces.h ShowEditSpace): a glass popover with the Space's
-// name, a grid of Lucide icons and its light. Every change applies at once.
+// name, a grid of Lucide icons, its light and, with RamosusStudio on, its
+// Developer Mode. Every change applies at once.
 
 #include <memory>
 #include <string>
@@ -37,7 +38,9 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_film.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_glass.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_studio.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_style.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_themes.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_typography.h"
@@ -209,6 +212,138 @@ class LightSwatch : public views::Button {
 BEGIN_METADATA(LightSwatch)
 END_METADATA
 
+// ---- Developer Mode (PROFILES_SPEC 4) ---------------------------------------
+
+constexpr char16_t kDeveloperModeTitle[] = u"Developer Mode";
+constexpr char16_t kDeveloperModeHint[] =
+    u"Shows Ramosus Studio on every site in this Space";
+// The switch's track, as Settings draws it (ramosus_settings.cc Toggle).
+constexpr int kSwitchWidth = 34;
+constexpr int kSwitchHeight = 20;
+// SPACING.md: a control is at least a 44pt target, whatever it draws.
+constexpr int kSwitchTarget = 44;
+// SPACING.md: a hint hugs its row (2 above); label → control 16.
+constexpr int kHintGap = 2;
+constexpr int kLabelToControl = 16;
+
+// The switch: a 44pt target with Settings' 34x20 track centred in it.
+class ModeSwitch : public views::Button {
+  METADATA_HEADER(ModeSwitch, views::Button)
+
+ public:
+  explicit ModeSwitch(PressedCallback callback)
+      : views::Button(std::move(callback)) {
+    SetPreferredSize(gfx::Size(kSwitchTarget, kSwitchTarget));
+    GetViewAccessibility().SetRole(ax::mojom::Role::kSwitch);
+    GetViewAccessibility().SetName(std::u16string(kDeveloperModeTitle));
+    GetViewAccessibility().SetDescription(std::u16string(kDeveloperModeHint));
+    SetTooltipText(kDeveloperModeHint);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(
+        this,
+        gfx::Insets::VH((kSwitchTarget - kSwitchHeight) / 2,
+                        (kSwitchTarget - kSwitchWidth) / 2),
+        kSwitchHeight / 2);
+    SetOn(false);
+  }
+
+  bool on() const { return on_; }
+
+  void SetOn(bool on) {
+    on_ = on;
+    GetViewAccessibility().SetCheckedState(
+        on ? ax::mojom::CheckedState::kTrue : ax::mojom::CheckedState::kFalse);
+    SchedulePaint();
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const gfx::RectF track((width() - kSwitchWidth) / 2.f,
+                           (height() - kSwitchHeight) / 2.f, kSwitchWidth,
+                           kSwitchHeight);
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(on_ ? Primary(this)
+                       : Foreground(this, IsDark(this) ? 0x2E : 0x33));
+    canvas->DrawRoundRect(track, kSwitchHeight / 2.f, flags);
+    // The knob, with a little shadow.
+    const gfx::PointF center(
+        track.x() + (on_ ? kSwitchWidth - kSwitchHeight / 2.f
+                         : kSwitchHeight / 2.f),
+        track.y() + kSwitchHeight / 2.f);
+    cc::PaintFlags knob;
+    knob.setAntiAlias(true);
+    knob.setColor(SkColorSetA(SK_ColorBLACK, 0x30));
+    canvas->DrawCircle(center + gfx::Vector2dF(0, 0.5f), 8, knob);
+    knob.setColor(SK_ColorWHITE);
+    canvas->DrawCircle(center, 8, knob);
+  }
+
+  void StateChanged(ButtonState) override { SchedulePaint(); }
+
+ private:
+  bool on_ = false;
+};
+
+BEGIN_METADATA(ModeSwitch)
+END_METADATA
+
+// "Developer Mode", its one-line hint under it, and the switch at the end.
+// Shown only while RamosusStudio is on: no switch that does nothing.
+class DeveloperModeRow : public views::View {
+  METADATA_HEADER(DeveloperModeRow, views::View)
+
+ public:
+  explicit DeveloperModeRow(base::RepeatingCallback<void(bool)> changed)
+      : changed_(std::move(changed)) {
+    auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal, gfx::Insets(),
+        kLabelToControl));
+    layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    auto* text = AddChildView(std::make_unique<views::View>());
+    text->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), kHintGap));
+    layout->SetFlexForView(text, 1);
+    title_ = text->AddChildView(
+        std::make_unique<views::Label>(std::u16string(kDeveloperModeTitle)));
+    title_->SetFontList(UiFont(gfx::Font::Weight::MEDIUM));
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    hint_ = text->AddChildView(
+        std::make_unique<views::Label>(std::u16string(kDeveloperModeHint)));
+    hint_->SetFontList(UiCaptionFont());
+    hint_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    hint_->SetMultiLine(true);
+    // The switch carries the name and the hint for VoiceOver.
+    title_->GetViewAccessibility().SetIsIgnored(true);
+    hint_->GetViewAccessibility().SetIsIgnored(true);
+    switch_ = AddChildView(std::make_unique<ModeSwitch>(base::BindRepeating(
+        &DeveloperModeRow::Toggle, base::Unretained(this))));
+  }
+
+  void SetOn(bool on) { switch_->SetOn(on); }
+  bool on() const { return switch_->on(); }
+
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    title_->SetEnabledColor(Foreground(this));
+    hint_->SetEnabledColor(Muted(this));
+  }
+
+ private:
+  void Toggle() {
+    switch_->SetOn(!switch_->on());
+    changed_.Run(switch_->on());
+  }
+
+  base::RepeatingCallback<void(bool)> changed_;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::Label> hint_ = nullptr;
+  raw_ptr<ModeSwitch> switch_ = nullptr;
+};
+
+BEGIN_METADATA(DeveloperModeRow)
+END_METADATA
+
 views::Label* AddCaption(views::View* parent, std::u16string text) {
   auto* label = parent->AddChildView(std::make_unique<views::Label>(text));
   label->SetFontList(UiCaptionFont(gfx::Font::Weight::SEMIBOLD));
@@ -268,6 +403,15 @@ class SpaceEditorView : public views::View, public views::TextfieldController {
           film::PaletteForLight(kThemeGradients[i]))));
     }
 
+    // Developer Mode, only where Studio exists and with kRamosusIdentities
+    // (PROFILES_SPEC 4.1).
+    if (studio::StudioEnabled() && IdentitiesEnabled()) {
+      mode_caption_ = AddCaption(this, u"Mode");
+      developer_ = AddChildView(std::make_unique<DeveloperModeRow>(
+          base::BindRepeating(&SpaceEditorView::ChooseDeveloper,
+                              base::Unretained(this))));
+    }
+
     subscription_ = AddSpacesChangedCallback(
         browser_->GetProfile(),
         base::BindRepeating(&SpaceEditorView::Update, base::Unretained(this)));
@@ -285,6 +429,9 @@ class SpaceEditorView : public views::View, public views::TextfieldController {
     const SkColor muted = Muted(this);
     icons_caption_->SetEnabledColor(muted);
     lights_caption_->SetEnabledColor(muted);
+    if (mode_caption_) {
+      mode_caption_->SetEnabledColor(muted);
+    }
     title_->SetEnabledColor(Foreground(this));
   }
 
@@ -322,10 +469,14 @@ class SpaceEditorView : public views::View, public views::TextfieldController {
     for (LightSwatch* swatch : swatches_) {
       swatch->SetSelected(swatch->light() == space->light);
     }
+    if (developer_) {
+      developer_->SetOn(space->developer);
+    }
   }
 
   void ChooseIcon(std::string icon) { SetSpaceIcon(browser_, id_, icon); }
   void ChooseLight(int light) { SetSpaceLight(browser_, id_, light); }
+  void ChooseDeveloper(bool on) { SetSpaceDeveloper(browser_, id_, on); }
 
   raw_ptr<BrowserWindowInterface> browser_;
   const std::string id_;
@@ -334,6 +485,8 @@ class SpaceEditorView : public views::View, public views::TextfieldController {
   raw_ptr<views::Textfield> name_ = nullptr;
   raw_ptr<views::Label> icons_caption_ = nullptr;
   raw_ptr<views::Label> lights_caption_ = nullptr;
+  raw_ptr<views::Label> mode_caption_ = nullptr;
+  raw_ptr<DeveloperModeRow> developer_ = nullptr;
   std::vector<raw_ptr<IconChoice>> icons_;
   std::vector<raw_ptr<LightSwatch>> swatches_;
   base::CallbackListSubscription subscription_;
@@ -566,9 +719,9 @@ END_METADATA
 class SpaceInProfile {
  public:
   static void Start(std::u16string name, std::string icon, int light,
-                    std::optional<base::FilePath> path) {
+                    bool developer, std::optional<base::FilePath> path) {
     auto* self = new SpaceInProfile(std::move(name), std::move(icon), light,
-                                    !path.has_value());
+                                    developer, !path.has_value());
     if (path) {
       if (!g_browser_process->profile_manager()->LoadProfileByPath(
               *path, /*incognito=*/false,
@@ -587,10 +740,11 @@ class SpaceInProfile {
 
  private:
   SpaceInProfile(std::u16string name, std::string icon, int light,
-                 bool new_profile)
+                 bool developer, bool new_profile)
       : name_(std::move(name)),
         icon_(std::move(icon)),
         light_(light),
+        developer_(developer),
         new_profile_(new_profile) {}
 
   void OnProfile(Profile* profile) {
@@ -636,7 +790,7 @@ class SpaceInProfile {
   void Finish() {
     if (BrowserWindowInterface* browser = browser_.get()) {
       CreateSpaceWith(browser, name_, icon_, light_,
-                      /*use_lone_space=*/new_profile_);
+                      /*use_lone_space=*/new_profile_, developer_);
     }
     delete this;
   }
@@ -644,6 +798,7 @@ class SpaceInProfile {
   const std::u16string name_;
   const std::string icon_;
   const int light_;
+  const bool developer_;
   const bool new_profile_;
   base::WeakPtr<BrowserWindowInterface> browser_;
   base::CallbackListSubscription spaces_;
@@ -744,6 +899,17 @@ class CreateSpaceSheet : public views::View, public views::TextfieldController {
           choices_[i].title, choices_[i].detail)));
     }
     Gap(kSheetGroupGap);
+
+    // Developer Mode, only where Studio exists and with kRamosusIdentities
+    // (PROFILES_SPEC 4.1).
+    if (studio::StudioEnabled() && IdentitiesEnabled()) {
+      captions_.push_back(AddCaption(panel_, u"Mode"));
+      Gap(kSheetCaptionGap);
+      developer_row_ = panel_->AddChildView(
+          std::make_unique<DeveloperModeRow>(base::BindRepeating(
+              &CreateSpaceSheet::ChooseDeveloper, base::Unretained(this))));
+      Gap(kSheetGroupGap);
+    }
 
     auto* footer = panel_->AddChildView(std::make_unique<views::View>());
     auto* footer_layout =
@@ -863,6 +1029,7 @@ class CreateSpaceSheet : public views::View, public views::TextfieldController {
     accounts_ = index;
     Update();
   }
+  void ChooseDeveloper(bool on) { developer_ = on; }
 
   void Update() {
     preview_->Set(icon_, light_);
@@ -889,15 +1056,16 @@ class CreateSpaceSheet : public views::View, public views::TextfieldController {
     switch (choice.kind) {
       case AccountsChoice::Kind::kThisProfile:
         CreateSpaceWith(browser_, name, icon_, light_,
-                        /*use_lone_space=*/false);
+                        /*use_lone_space=*/false, developer_);
         break;
       case AccountsChoice::Kind::kOtherProfile:
         ShowToast(browser_, u"Opening “" + name + u"” with " + choice.title);
-        SpaceInProfile::Start(name, icon_, light_, choice.path);
+        SpaceInProfile::Start(name, icon_, light_, developer_, choice.path);
         break;
       case AccountsChoice::Kind::kNewProfile:
         ShowToast(browser_, u"Making a profile for “" + name + u"”…");
-        SpaceInProfile::Start(name, icon_, light_, std::nullopt);
+        SpaceInProfile::Start(name, icon_, light_, developer_,
+                              std::nullopt);
         break;
     }
     Cancel();
@@ -914,12 +1082,15 @@ class CreateSpaceSheet : public views::View, public views::TextfieldController {
   std::string icon_;
   int light_ = -1;
   size_t accounts_ = 0;
+  // Developer Mode for the new Space (only offered with RamosusStudio on).
+  bool developer_ = false;
   std::vector<AccountsChoice> choices_;
   raw_ptr<views::View> panel_ = nullptr;
   raw_ptr<views::Label> title_ = nullptr;
   raw_ptr<SpacePreview> preview_ = nullptr;
   raw_ptr<views::Textfield> name_ = nullptr;
   raw_ptr<SheetButton> create_ = nullptr;
+  raw_ptr<DeveloperModeRow> developer_row_ = nullptr;
   std::vector<raw_ptr<views::Label>> captions_;
   std::vector<raw_ptr<IconChoice>> icons_;
   std::vector<raw_ptr<LightSwatch>> swatches_;

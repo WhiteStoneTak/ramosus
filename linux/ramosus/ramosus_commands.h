@@ -32,6 +32,18 @@ std::vector<CommandItem> MatchCommands(BrowserWindowInterface* browser,
                                        std::u16string_view query,
                                        size_t limit);
 
+// Identities (PROFILES_SPEC P2b, kRamosusIdentities): the Spaces of every
+// loaded Identity matching `query` (identity::SearchSpaces), as "Go to
+// <Space> — <Identity>" rows (the Identity only when it is not this
+// window's), merged with `commands`: Space-name prefix and word-start matches
+// first, then `commands`, then weaker Space matches. At most `space_limit`
+// Space rows; the Space this window shows is left out. Returns `commands`
+// unchanged when the flag is off or the window has no Space search.
+std::vector<CommandItem> WithSpaceMatches(BrowserWindowInterface* browser,
+                                          std::u16string_view query,
+                                          std::vector<CommandItem> commands,
+                                          size_t space_limit);
+
 }  // namespace mori
 
 #endif  // CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_COMMANDS_H_

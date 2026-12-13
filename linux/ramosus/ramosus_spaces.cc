@@ -35,6 +35,8 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_folders.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_glass.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identity_core.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_json_file.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_page_binding.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces_core.h"
@@ -70,6 +72,7 @@
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
+#include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/paint_vector_icon.h"
 #include "ui/gfx/scoped_canvas.h"
@@ -656,6 +659,9 @@ class SpaceChip : public views::Button {
           color, GetLocalBounds(),
           gfx::Canvas::TEXT_ALIGN_CENTER | gfx::Canvas::NO_SUBPIXEL_RENDERING);
     }
+    if (mark_) {
+      PaintMark(canvas, colors);
+    }
     if (HasFocus()) {
       cc::PaintFlags ring;
       ring.setAntiAlias(true);
@@ -718,7 +724,42 @@ class SpaceChip : public views::Button {
 
   bool active() const { return active_; }
 
+  // Identities (kRamosusIdentities): another Identity's Space carries that
+  // Identity's mark, one letter on a tinted dot in the chip's lower right.
+  void set_mark(identity::IdentityMark mark) {
+    mark_ = std::move(mark);
+    SchedulePaint();
+  }
+
  private:
+  // The dot is 12px: big enough for one 8px letter, small enough to leave
+  // the 16px icon readable inside the 28px chip (it overlaps only the icon's
+  // corner). Its hue comes from the profile key (identity::MarkHue), so an
+  // Identity looks the same in every window and on every launch.
+  void PaintMark(gfx::Canvas* canvas, const ui::ColorProvider* colors) {
+    constexpr float kDot = 12;
+    const gfx::RectF dot(width() - kDot, height() - kDot, kDot, kDot);
+    const SkScalar hsv[3] = {static_cast<SkScalar>(mark_->hue), 0.55f, 0.80f};
+    cc::PaintFlags fill;
+    fill.setAntiAlias(true);
+    fill.setColor(SkHSVToColor(0xFF, hsv));
+    canvas->DrawRoundRect(dot, kDot / 2, fill);
+    // A hairline in the frame's colour keeps the dot apart from the icon.
+    cc::PaintFlags edge;
+    edge.setAntiAlias(true);
+    edge.setStyle(cc::PaintFlags::kStroke_Style);
+    edge.setStrokeWidth(1);
+    edge.setColor(SkColorSetA(colors->GetColor(ui::kColorFrameActive), 0xCC));
+    canvas->DrawRoundRect(dot, kDot / 2, edge);
+    canvas->DrawStringRectWithFlags(
+        mark_->letter,
+        gfx::FontList()
+            .DeriveWithWeight(gfx::Font::Weight::BOLD)
+            .DeriveWithSizeDelta(-5),
+        SK_ColorWHITE, gfx::ToEnclosingRect(dot),
+        gfx::Canvas::TEXT_ALIGN_CENTER | gfx::Canvas::NO_SUBPIXEL_RENDERING);
+  }
+
   gfx::Point ScreenPoint(const ui::MouseEvent& event) const {
     gfx::Point point = event.location();
     views::View::ConvertPointToScreen(this, &point);
@@ -728,6 +769,7 @@ class SpaceChip : public views::Button {
   std::u16string label_;
   std::string icon_;
   bool active_;
+  std::optional<identity::IdentityMark> mark_;
   DragCallback drag_;
   gfx::Point press_;
   bool dragging_ = false;
@@ -765,6 +807,13 @@ class SpaceSwitcher : public views::View,
     subscription_ = AddSpacesChangedCallback(
         browser->GetProfile(),
         base::BindRepeating(&SpaceSwitcher::Rebuild, base::Unretained(this)));
+    // Identities (PROFILES_SPEC P2a): with the flag on, the bar also lists
+    // the Spaces of every other loaded Identity and rebuilds when any of them
+    // changes. With it off nothing below runs and the bar is as before.
+    if (IdentitiesEnabled()) {
+      identities_subscription_ = AddIdentityBarCallback(
+          base::BindRepeating(&SpaceSwitcher::Rebuild, base::Unretained(this)));
+    }
     Rebuild();
   }
 
@@ -867,6 +916,12 @@ class SpaceSwitcher : public views::View,
                                                          : this);
     } else if (command_id == kDelete) {
       PromptDeleteSpace(browser_, menu_target_);
+    } else if (command_id >= kSwitchBase && !merged_.empty()) {
+      const size_t index = static_cast<size_t>(command_id - kSwitchBase);
+      if (index < merged_.size()) {
+        SwitchEntry(merged_[index].space.profile_key,
+                    merged_[index].space.space_id);
+      }
     } else if (command_id >= kSwitchBase) {
       const auto spaces = ListSpaces(browser_);
       const size_t index = static_cast<size_t>(command_id - kSwitchBase);
@@ -885,6 +940,17 @@ class SpaceSwitcher : public views::View,
     menu_anchor_ = nullptr;
     RemoveAllChildViews();
     chip_ids_.clear();
+    chip_keys_.clear();
+    merged_.clear();
+    if (IdentitiesEnabled()) {
+      IdentityBar bar = IdentityBarFor(browser_);
+      // Only when another Identity has Spaces to show: alone, the bar keeps
+      // its own order and drag exactly as without the flag.
+      if (bar.HasOtherIdentities()) {
+        RebuildMerged(std::move(bar));
+        return;
+      }
+    }
     const std::vector<SpaceInfo> all = ListSpaces(browser_);
     // Up to kMaxChips buttons; with more Spaces the active one stays in view
     // and "…" lists them all.
@@ -927,10 +993,91 @@ class SpaceSwitcher : public views::View,
 
   void Switch(const std::string& id) { SwitchSpace(browser_, id); }
 
+  // The merged bar (kRamosusIdentities): every loaded Identity's Spaces in
+  // identity::MergeBarOrder's order. This Identity's chips work as before
+  // (switch in place, Edit/Delete menu); another Identity's chips carry its
+  // mark, name it in the tooltip, and hand the window off. They have no
+  // Edit/Delete menu: this window never edits another profile's Spaces.
+  void RebuildMerged(IdentityBar bar) {
+    merged_ = std::move(bar.entries);
+    identity_names_ = std::move(bar.names);
+    std::vector<size_t> shown;
+    for (size_t i = 0; i < merged_.size(); ++i) {
+      shown.push_back(i);
+    }
+    const bool overflow = shown.size() > kMaxChips;
+    if (overflow) {
+      std::optional<size_t> active;
+      for (size_t i = 0; i < merged_.size(); ++i) {
+        if (merged_[i].space.active) {
+          active = i;
+        }
+      }
+      shown.resize(kMaxChips - 1);
+      if (active && std::ranges::find(shown, *active) == shown.end()) {
+        shown.back() = *active;
+      }
+    }
+    for (size_t index : shown) {
+      const identity::BarEntry& entry = merged_[index];
+      const bool own = !entry.mark.has_value();
+      auto* chip = AddChildView(std::make_unique<SpaceChip>(
+          base::BindRepeating(&SpaceSwitcher::SwitchEntry,
+                              base::Unretained(this), entry.space.profile_key,
+                              entry.space.space_id),
+          FirstLetter(entry.space.name), EntryLabel(entry), entry.space.active,
+          /*is_space=*/true, entry.space.icon));
+      if (own) {
+        chip->set_context_menu_controller(this);
+        chip_ids_[chip] = entry.space.space_id;
+      } else {
+        chip->set_mark(*entry.mark);
+      }
+      chip->set_drag_callback(base::BindRepeating(&SpaceSwitcher::OnChipDrag,
+                                                  base::Unretained(this)));
+      chip_keys_[chip] = identity::BarKey(entry.space);
+    }
+    if (overflow) {
+      AddChildView(std::make_unique<SpaceChip>(
+          base::BindRepeating(&SpaceSwitcher::ShowAll, base::Unretained(this)),
+          u"…", u"All Spaces", false, false, "ellipsis"));
+    }
+    PreferredSizeChanged();
+  }
+
+  // "Space" for this Identity's Spaces, "Space · Identity" for the others'
+  // (tooltip, accessible name and the All Spaces menu).
+  std::u16string EntryLabel(const identity::BarEntry& entry) const {
+    if (!entry.mark) {
+      return entry.space.name;
+    }
+    auto it = identity_names_.find(entry.space.profile_key);
+    return it == identity_names_.end() || it->second.empty()
+               ? entry.space.name
+               : entry.space.name + u" · " + it->second;
+  }
+
+  // A chip of the merged bar, always after the click returns: another
+  // Identity's Space is handed off, and an own Space may bring back a window
+  // a handoff hid (which orders this window out). Either rebuilds the bar,
+  // which must not happen inside the chip's own event. (Own Spaces otherwise
+  // switch in place as before, one task later.)
+  void SwitchEntry(const std::string& profile_key, const std::string& id) {
+    SwitchToIdentitySpaceSoon(browser_, profile_key, id);
+  }
+
+  std::string CurrentKey() const {
+    return IdentityKeyOf(browser_->GetProfile());
+  }
+
   // A chip dragged along the bar: a line marks where it would go; dropped,
   // its Space moves there. (A point outside the bar, or none, cancels.)
   void OnChipDrag(views::View* chip, const gfx::Point& screen_point, bool done) {
-    auto dragged = chip_ids_.find(chip);
+    // The merged bar drags by bar key ("profile/space"); the plain bar by
+    // Space id, as before.
+    const std::map<views::View*, std::string>& ids =
+        merged_.empty() ? chip_ids_ : chip_keys_;
+    auto dragged = ids.find(chip);
     gfx::Point point = screen_point;
     views::View::ConvertPointFromScreen(this, &point);
     gfx::Rect area = GetLocalBounds();
@@ -939,7 +1086,7 @@ class SpaceSwitcher : public views::View,
     // The chips in order, and the first whose middle is past the point.
     std::vector<std::pair<views::View*, std::string>> chips;
     for (views::View* child : children()) {
-      if (auto it = chip_ids_.find(child); it != chip_ids_.end()) {
+      if (auto it = ids.find(child); it != ids.end()) {
         chips.emplace_back(child, it->second);
       }
     }
@@ -961,11 +1108,15 @@ class SpaceSwitcher : public views::View,
     }
     drop_x_ = -1;
     SchedulePaint();
-    if (!inside || dragged == chip_ids_.end()) {
+    if (!inside || dragged == ids.end()) {
       return;
     }
     const std::string id = dragged->second;
     const std::string before = gap < chips.size() ? chips[gap].second : "";
+    if (!merged_.empty()) {
+      DropMerged(id, before);
+      return;
+    }
     // Not from inside the chip's own event: moving rebuilds every chip.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
@@ -978,8 +1129,65 @@ class SpaceSwitcher : public views::View,
                        browser_->GetWeakPtr(), id, before));
   }
 
+  // A chip of the merged bar dropped before `before` (a bar key, "" for the
+  // end). The whole order is stored in this profile's Ramosus Settings; if
+  // the chip is one of this Identity's Spaces, its own store follows too, so
+  // ⌘1-9 and the next/previous Space keep matching the bar.
+  void DropMerged(const std::string& key, const std::string& before) {
+    std::vector<std::string> keys = identity::MoveBarKey(
+        identity::BarOrderKeys(merged_), key, before);
+    std::optional<std::string> own_before =
+        identity::OwnSpaceAfter(keys, key, CurrentKey());
+    std::string own_id;
+    if (own_before) {
+      own_id = key.substr(CurrentKey().size() + 1);
+    }
+    // Not from inside the chip's own event: both rebuild every chip.
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(
+            [](base::WeakPtr<BrowserWindowInterface> weak,
+               std::vector<std::string> keys, std::string own_id,
+               std::optional<std::string> own_before) {
+              BrowserWindowInterface* browser = weak.get();
+              if (!browser) {
+                return;
+              }
+              if (own_before) {
+                MoveSpace(browser, own_id, *own_before);
+              }
+              SetIdentityBarOrderFor(browser, std::move(keys));
+            },
+            browser_->GetWeakPtr(), std::move(keys), std::move(own_id),
+            std::move(own_before)));
+  }
+
   void ShowAll() {
+    // Identities (PROFILES_SPEC P2b): "…" opens the named, searchable Space
+    // list instead of the menu. With the flag off, the menu as before.
+    if (SpaceSearchAvailable(browser_)) {
+      ShowSpaceList(browser_);
+      return;
+    }
     menu_model_.Clear();
+    // The merged bar without the search: only while this window's own Spaces
+    // are not read yet (SpaceSearchAvailable needs SpacesReady) but other
+    // Identities' are, so merged_ holds only theirs.
+    if (!merged_.empty()) {
+      for (size_t i = 0; i < merged_.size(); ++i) {
+        menu_model_.AddCheckItem(kSwitchBase + static_cast<int>(i),
+                                 EntryLabel(merged_[i]));
+      }
+      menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+      menu_model_.AddItem(kNewSpaceMenuCommand, u"New Space…");
+      runner_ = std::make_unique<views::MenuRunner>(
+          &menu_model_, views::MenuRunner::HAS_MNEMONICS);
+      runner_->RunMenuAt(GetWidget(), nullptr,
+                         gfx::Rect(GetBoundsInScreen().origin(), gfx::Size()),
+                         views::MenuAnchorPosition::kBubbleTopRight,
+                         ui::mojom::MenuSourceType::kMouse);
+      return;
+    }
     const auto all = ListSpaces(browser_);
     for (size_t i = 0; i < all.size(); ++i) {
       menu_model_.AddCheckItem(kSwitchBase + static_cast<int>(i), all[i].name);
@@ -998,6 +1206,10 @@ class SpaceSwitcher : public views::View,
     if (command_id < kSwitchBase) {
       return false;
     }
+    if (!merged_.empty()) {
+      const size_t index = static_cast<size_t>(command_id - kSwitchBase);
+      return index < merged_.size() && merged_[index].space.active;
+    }
     const auto all = ListSpaces(browser_);
     const size_t index = static_cast<size_t>(command_id - kSwitchBase);
     return index < all.size() && all[index].active;
@@ -1010,6 +1222,13 @@ class SpaceSwitcher : public views::View,
 
   raw_ptr<BrowserWindowInterface> browser_;
   base::CallbackListSubscription subscription_;
+  // kRamosusIdentities only: other Identities' Spaces, the stored order.
+  base::CallbackListSubscription identities_subscription_;
+  // The merged bar as last built; empty when the bar is the plain one.
+  std::vector<identity::BarEntry> merged_;
+  std::map<std::string, std::u16string> identity_names_;
+  // The merged bar's chips by bar key, this Identity's and the others'.
+  std::map<views::View*, std::string> chip_keys_;
   // The shown Space's bead: where it was and where it's going, and its light.
   bool has_lens_ = false;
   int bead_light_ = -1;
@@ -1049,7 +1268,7 @@ std::vector<SpaceInfo> ListSpaces(Profile* profile) {
     }
     out.push_back({space.id, base::UTF8ToUTF16(space.name), std::move(icon),
                    space.id == spaces_store->store().active, space.light,
-                   space.tabs.size()});
+                   space.tabs.size(), space.developer});
   }
   return out;
 }
@@ -1096,6 +1315,22 @@ void SetSpaceLight(BrowserWindowInterface* browser,
     space->light = light;
     store->Changed();
   }
+}
+
+void SetSpaceDeveloper(BrowserWindowInterface* browser,
+                       const std::string& id,
+                       bool developer) {
+  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  if (store->loaded() &&
+      spaces::SetDeveloper(store->store(), id, developer)) {
+    store->Changed();
+  }
+}
+
+bool ShownSpaceIsDeveloper(BrowserWindowInterface* browser) {
+  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  return store->loaded() &&
+         spaces::IsDeveloper(store->store(), ShownSpaceIdFor(browser));
 }
 
 std::string ShownSpaceId(Profile* profile) {
@@ -1407,7 +1642,8 @@ std::optional<std::string> CreateSpaceWith(BrowserWindowInterface* browser,
                                            const std::u16string& name,
                                            const std::string& icon,
                                            int light,
-                                           bool use_lone_space) {
+                                           bool use_lone_space,
+                                           bool developer) {
   SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
   if (!Ready(browser, spaces_store)) {
     return std::nullopt;
@@ -1431,6 +1667,7 @@ std::optional<std::string> CreateSpaceWith(BrowserWindowInterface* browser,
     if (light >= -1 && light < spaces::kLightCount) {
       space->light = light;
     }
+    space->developer = developer;
   }
   spaces_store->Changed();
   Show(browser, spaces_store, *id);

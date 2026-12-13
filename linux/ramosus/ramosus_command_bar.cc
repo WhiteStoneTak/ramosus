@@ -119,6 +119,9 @@ GURL InternalAddress(std::u16string_view text) {
 // Zen's.
 constexpr size_t kMaxResults = 10;
 constexpr size_t kMaxCommands = 3;
+// kRamosusIdentities (PROFILES_SPEC P2b): "Go to" rows for Spaces of every
+// loaded Identity, on top of the named commands.
+constexpr size_t kMaxSpaceCommands = 3;
 // Before anything is typed (Mori): the other tabs, most recent
 // first, then pages from history.
 constexpr size_t kIdleRows = 8;
@@ -725,6 +728,9 @@ class CommandBar : public views::View,
     if (!input_is_url_) {
       commands_ = MatchCommands(browser_view_->browser(), field_->GetText(),
                                 kMaxCommands);
+      // Unchanged unless kRamosusIdentities is on.
+      commands_ = WithSpaceMatches(browser_view_->browser(), field_->GetText(),
+                                   std::move(commands_), kMaxSpaceCommands);
     }
     for (const AutocompleteMatch& match : controller_->result()) {
       if (matches_.size() + commands_.size() == max_results) {

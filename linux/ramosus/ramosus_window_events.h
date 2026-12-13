@@ -43,6 +43,11 @@ bool IsEventInChildWidget(const ui::Event& event, const views::Widget* child);
 // the sidebar and shows them when it slides out). Elsewhere, nothing.
 void SetWindowButtonsVisible(views::Widget* widget, bool visible);
 
+// macOS: whether the app is hidden (⌘H, [NSApp isHidden]) and whether it is
+// the active app ([NSApp isActive]). Elsewhere: false and true.
+bool IsAppHidden();
+bool IsAppActive();
+
 }  // namespace mori
 
 #endif  // CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_WINDOW_EVENTS_H_

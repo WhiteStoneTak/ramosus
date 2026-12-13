@@ -34,6 +34,9 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_command_bar.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identity_links.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identity_core.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_json_file.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_tab_list.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
@@ -171,6 +174,20 @@ class Settings {
     Save();
   }
 
+  // Identities (PROFILES_SPEC P2a): the cross-Identity Spaces bar order as
+  // "profile_key/space_id" keys. Not written before the file is read, so a
+  // write can never replace the settings with defaults.
+  const std::vector<std::string>& identity_bar_order() const {
+    return identity_bar_order_;
+  }
+  void set_identity_bar_order(std::vector<std::string> keys) {
+    if (!loaded_) {
+      return;
+    }
+    identity_bar_order_ = identity::SanitizeBarKeys(keys);
+    Save();
+  }
+
   base::CallbackListSubscription AddObserver(base::RepeatingClosure closure) {
     return observers_.Add(std::move(closure));
   }
@@ -218,6 +235,16 @@ class Settings {
           }
         }
       }
+      if (const base::ListValue* order =
+              value->GetDict().FindList("identity_bar_order")) {
+        std::vector<std::string> keys;
+        for (const base::Value& key : *order) {
+          if (key.is_string()) {
+            keys.push_back(key.GetString());
+          }
+        }
+        identity_bar_order_ = identity::SanitizeBarKeys(keys);
+      }
       if (const base::DictValue* folders =
               value->GetDict().FindDict("studio_folders")) {
         for (const auto [origin, path] : *folders) {
@@ -244,7 +271,11 @@ class Settings {
     for (const auto& [origin, path] : studio_folders_) {
       folders.Set(origin, path);
     }
-    file_.Write(base::Value(
+    base::ListValue bar_order;
+    for (const std::string& key : identity_bar_order_) {
+      bar_order.Append(key);
+    }
+    base::DictValue settings =
         base::DictValue()
             .Set("auto_rules", std::move(rules))
             .Set("studio_folders", std::move(folders))
@@ -257,7 +288,12 @@ class Settings {
             .Set("archive_after_hours", archive_after_hours_)
             .Set("spaces_ungrouped", spaces_ungrouped_)
             .Set("search_engines_set_up", search_engines_set_up_)
-            .Set("sort_today", sort_today_by_use_ ? "recent_use" : "newest")));
+            .Set("sort_today", sort_today_by_use_ ? "recent_use" : "newest");
+    // Only written once the user has reordered the bar across Identities.
+    if (!identity_bar_order_.empty()) {
+      settings.Set("identity_bar_order", std::move(bar_order));
+    }
+    file_.Write(base::Value(std::move(settings)));
     observers_.Notify();
   }
 
@@ -273,6 +309,9 @@ class Settings {
   // chose for Save to Project Folder. Local only: Mori Sync sends named
   // settings, never this map.
   std::map<std::string, std::string> studio_folders_;
+  // Identities (PROFILES_SPEC P2a): the merged Spaces bar order. Local only:
+  // Mori Sync sends named settings (ramosus_sync_sources.cc), never this.
+  std::vector<std::string> identity_bar_order_;
   // D-06: learning from use on this Mac (Trails, suggestion counts, Keep
   // days). On by default; sites listed here are never learned from.
   bool learns_ = true;
@@ -669,6 +708,14 @@ void SetStudioProjectFolder(Profile* profile,
   Settings::For(profile)->set_studio_folder(std::move(origin), std::move(path));
 }
 
+std::vector<std::string> IdentityBarOrder(Profile* profile) {
+  return Settings::For(profile)->identity_bar_order();
+}
+
+void SetIdentityBarOrder(Profile* profile, std::vector<std::string> keys) {
+  Settings::For(profile)->set_identity_bar_order(std::move(keys));
+}
+
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure) {
   Settings::For(profile)->WhenLoaded(std::move(closure));
 }
@@ -704,12 +751,30 @@ void SetLinksOpenInLittle(Profile* profile, bool little) {
 }
 
 bool ShouldOpenInLittle(BrowserWindowInterface* browser, const GURL& url) {
-  return browser && url.SchemeIsHTTPOrHTTPS() &&
-         !browser->GetProfile()->IsOffTheRecord() &&
-         LinksOpenInLittle(browser->GetProfile());
+  if (!browser || !url.SchemeIsHTTPOrHTTPS() ||
+      browser->GetProfile()->IsOffTheRecord()) {
+    return false;
+  }
+  // Identities P3: a link rule takes the link wherever it says (flag on
+  // only; RouteLinkFrom is nullopt with the flag off).
+  if (IdentitiesEnabled() && RouteLinkFrom(browser->GetProfile(), url)) {
+    return true;
+  }
+  return LinksOpenInLittle(browser->GetProfile());
 }
 
 void OpenLittle(Profile* profile, const GURL& url) {
+  if (IdentitiesEnabled()) {
+    if (std::optional<routing::Destination> destination =
+            RouteLinkFrom(profile, url)) {
+      OpenRoutedLink(profile, url, *destination);
+      return;
+    }
+  }
+  OpenLittleWindow(profile, url);
+}
+
+void OpenLittleWindow(Profile* profile, const GURL& url) {
   BrowserWindowCreateParams params(BrowserWindowInterface::TYPE_POPUP, *profile,
                                    /*from_user_gesture=*/true);
   // Centred on the screen.

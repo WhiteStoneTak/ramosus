@@ -53,6 +53,12 @@ bool IsEventInChildWidget(const ui::Event& event, const views::Widget* child) {
 
 #if !BUILDFLAG(IS_MAC)
 void SetWindowButtonsVisible(views::Widget* widget, bool visible) {}
+bool IsAppHidden() {
+  return false;
+}
+bool IsAppActive() {
+  return true;
+}
 #endif
 
 }  // namespace mori

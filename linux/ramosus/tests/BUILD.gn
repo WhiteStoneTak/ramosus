@@ -19,6 +19,8 @@ group("all") {
     ":ramosus_studio_tests",
     ":ramosus_studio_why_tests",
     ":ramosus_studio_handoff_tests",
+    ":ramosus_identity_tests",
+    ":ramosus_link_routing_tests",
   ]
 }
 
@@ -160,6 +162,25 @@ executable("ramosus_studio_why_tests") {
 executable("ramosus_studio_handoff_tests") {
   testonly = true
   sources = [ "ramosus_studio_handoff_test.cc" ]
+  deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+executable("ramosus_link_routing_tests") {
+  testonly = true
+  sources = [ "ramosus_link_routing_test.cc" ]
+  deps = [
+    "//base",
+    "//base:i18n",
+    "//url",
+  ]
+}
+
+executable("ramosus_identity_tests") {
+  testonly = true
+  sources = [ "ramosus_identity_test.cc" ]
   deps = [
     "//base",
     "//url",

@@ -52,6 +52,8 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_film.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_corners.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_identity_links.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_import.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_layout.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_little.h"
@@ -463,6 +465,9 @@ class SettingsSheet : public views::View {
     default_browser_timer_.Stop();
     sync_status_ = {};
     sync_key_shown_ = false;
+    identity_links_ = {};
+    rule_form_open_ = false;
+    rule_error_.clear();
   }
 
   // Opens on the Appearance category (the theme).
@@ -1257,6 +1262,336 @@ class SettingsSheet : public views::View {
               weak_factory_.GetWeakPtr())));
       return buttons;
     }()));
+    if (IdentitiesEnabled()) {
+      BuildIdentities(column);
+    }
+  }
+
+  // ---- Identities P3 (PROFILES_SPEC 3.3, kRamosusIdentities): Favorites
+  // sharing and the rules for links from other apps.
+
+  static std::u16string IdentityName(
+      const std::vector<IdentityChoice>& identities,
+      const std::string& key) {
+    for (const IdentityChoice& identity : identities) {
+      if (identity.key == key) {
+        return identity.name.empty() ? base::UTF8ToUTF16(identity.key)
+                                     : identity.name;
+      }
+    }
+    return u"A removed profile";
+  }
+
+  static std::u16string RuleText(const std::vector<IdentityChoice>& identities,
+                                 const routing::Rule& rule) {
+    std::u16string space = u"its current Space";
+    if (!rule.destination.space_id.empty()) {
+      space = u"a Space of it";
+      for (const IdentityChoice& identity : identities) {
+        if (identity.key != rule.destination.profile_key) {
+          continue;
+        }
+        for (const auto& [id, name] : identity.spaces) {
+          if (id == rule.destination.space_id) {
+            space = name;
+          }
+        }
+      }
+    }
+    std::u16string text =
+        (rule.match_host.empty() ? u"Any site"
+                                 : base::UTF8ToUTF16(rule.match_host)) +
+        u" → " + IdentityName(identities, rule.destination.profile_key) +
+        u" · " + space;
+    if (rule.destination.little) {
+      text += u", Little window";
+    }
+    if (!rule.source_app.empty()) {
+      // Kept from the file; the sending app is not known yet (see the spec).
+      text += u" (only from " + base::UTF8ToUTF16(rule.source_app) +
+              u": not used yet)";
+    }
+    return text;
+  }
+
+  void OnIdentityLinksChanged() {
+    // Not while a rule is being typed: rebuilding would take the focus.
+    if (category_ == Category::kProfiles && !rule_form_open_) {
+      PostRebuild();
+    }
+  }
+
+  void OpenRuleForm(int index) {
+    rule_form_open_ = true;
+    rule_edit_index_ = index;
+    rule_edit_original_.reset();
+    rule_error_.clear();
+    const std::vector<routing::Rule> rules = LinkRules();
+    if (index >= 0 && static_cast<size_t>(index) < rules.size()) {
+      const routing::Rule& rule = rules[index];
+      // Saved only if the rule at `index` is still this one.
+      rule_edit_original_ = rule;
+      rule_host_ = base::UTF8ToUTF16(rule.match_host);
+      rule_profile_ = rule.destination.profile_key;
+      rule_space_ = rule.destination.space_id;
+      rule_little_ = rule.destination.little;
+    } else {
+      rule_edit_index_ = -1;
+      rule_host_.clear();
+      rule_profile_ = IdentityKeyOf(profile());
+      rule_space_.clear();
+      rule_little_ = false;
+    }
+    PostRebuild();
+  }
+
+  void CloseRuleForm() {
+    rule_form_open_ = false;
+    rule_error_.clear();
+    PostRebuild();
+  }
+
+  void SaveRule() {
+    const std::optional<std::string> host =
+        routing::NormalizeHostPattern(base::UTF16ToUTF8(rule_host_));
+    if (!host) {
+      rule_error_ = u"Type a site such as example.com or *.example.com, "
+                    u"without https:// or a path.";
+      PostRebuild();
+      return;
+    }
+    const std::vector<IdentityChoice> identities = ListIdentityChoices();
+    if (std::ranges::none_of(identities, [&](const IdentityChoice& identity) {
+          return identity.key == rule_profile_;
+        })) {
+      rule_error_ = u"Choose a profile.";
+      PostRebuild();
+      return;
+    }
+    std::vector<routing::Rule> rules = LinkRules();
+    routing::Rule rule;
+    rule.match_host = *host;
+    rule.destination = {rule_profile_, rule_space_, rule_little_};
+    if (rule_edit_index_ >= 0) {
+      // The rules may have changed since the form opened (Settings in
+      // another window): never overwrite a different rule.
+      if (static_cast<size_t>(rule_edit_index_) >= rules.size() ||
+          !rule_edit_original_ ||
+          rules[rule_edit_index_] != *rule_edit_original_) {
+        rule_error_ = u"This rule was changed in another window. Cancel, "
+                      u"then edit it again.";
+        PostRebuild();
+        return;
+      }
+      rule.source_app = rules[rule_edit_index_].source_app;
+      rules[rule_edit_index_] = rule;
+    } else if (rules.size() < routing::kMaxRules) {
+      rules.push_back(rule);
+    } else {
+      rule_error_ = u"There are too many rules. Remove one first.";
+      PostRebuild();
+      return;
+    }
+    SetLinkRules(std::move(rules));
+    CloseRuleForm();
+  }
+
+  // `expected` is the rule the row showed: nothing is removed if the rule at
+  // `index` is another one by now (the rules changed in another window).
+  void RemoveRule(size_t index, const routing::Rule& expected) {
+    std::vector<routing::Rule> rules = LinkRules();
+    if (index >= rules.size() || rules[index] != expected) {
+      PostRebuild();
+      return;
+    }
+    rules.erase(rules.begin() + index);
+    SetLinkRules(std::move(rules));
+    if (rule_form_open_ && rule_edit_index_ == static_cast<int>(index)) {
+      rule_form_open_ = false;
+    }
+  }
+
+  // A rule: its text, Edit and Remove.
+  void RuleRow(views::View* card,
+               const std::u16string& text,
+               size_t index,
+               const routing::Rule& rule) {
+    auto* row = card->AddChildView(std::make_unique<views::BoxLayoutView>());
+    row->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kCenter);
+    row->SetMinimumCrossAxisSize(kSpaceRowMinHeight);
+    // SPACING.md: label -> control 16; the two buttons sit 8 apart.
+    row->SetBetweenChildSpacing(8);
+    auto* label = row->AddChildView(std::make_unique<ThemedLabel>(text, false));
+    label->SetElideBehavior(gfx::ELIDE_MIDDLE);
+    label->SetTooltipText(text);
+    label->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(0, 0, 0, 8));
+    row->SetFlexForView(label, 1);
+    row->AddChildView(TextButton(
+        u"Edit", false,
+        base::BindRepeating(&SettingsSheet::OpenRuleForm,
+                            weak_factory_.GetWeakPtr(),
+                            static_cast<int>(index))));
+    row->AddChildView(TextButton(
+        u"Remove", false,
+        Then(base::BindRepeating(&SettingsSheet::RemoveRule,
+                                 weak_factory_.GetWeakPtr(), index, rule))));
+  }
+
+  void RuleForm(views::View* card,
+                const std::vector<IdentityChoice>& identities) {
+    Field(card, u"Site", TextField(&rule_host_, u"example.com or *.example.com",
+                                   u"Site"));
+    auto set_profile = [](base::WeakPtr<SettingsSheet> sheet,
+                          std::string key) {
+      if (sheet && sheet->rule_profile_ != key) {
+        sheet->rule_profile_ = std::move(key);
+        sheet->rule_space_.clear();  // Spaces belong to one profile.
+      }
+    };
+    std::vector<std::pair<std::u16string, base::RepeatingClosure>> profiles;
+    int selected_profile = -1;
+    const IdentityChoice* chosen = nullptr;
+    for (const IdentityChoice& identity : identities) {
+      if (identity.key == rule_profile_) {
+        selected_profile = static_cast<int>(profiles.size());
+        chosen = &identity;
+      }
+      profiles.emplace_back(
+          IdentityName(identities, identity.key),
+          base::BindRepeating(set_profile, weak_factory_.GetWeakPtr(),
+                              identity.key));
+    }
+    Field(card, u"Open in profile",
+          Choice(std::move(profiles), selected_profile));
+
+    auto set_space = [](base::WeakPtr<SettingsSheet> sheet, std::string id) {
+      if (sheet) {
+        sheet->rule_space_ = std::move(id);
+      }
+    };
+    std::vector<std::pair<std::u16string, base::RepeatingClosure>> spaces;
+    int selected_space = 0;
+    spaces.emplace_back(u"Current Space",
+                        base::BindRepeating(set_space,
+                                            weak_factory_.GetWeakPtr(),
+                                            std::string()));
+    bool space_known = rule_space_.empty();
+    if (chosen) {
+      for (const auto& [id, name] : chosen->spaces) {
+        if (id == rule_space_) {
+          selected_space = static_cast<int>(spaces.size());
+          space_known = true;
+        }
+        spaces.emplace_back(name, base::BindRepeating(
+                                      set_space, weak_factory_.GetWeakPtr(),
+                                      id));
+      }
+    }
+    if (!space_known) {
+      // A Space of a profile that is not open: keep it as it is.
+      selected_space = static_cast<int>(spaces.size());
+      spaces.emplace_back(u"Saved Space",
+                          base::BindRepeating(set_space,
+                                              weak_factory_.GetWeakPtr(),
+                                              rule_space_));
+    }
+    Field(card, u"Space", Choice(std::move(spaces), selected_space));
+    if (chosen && !chosen->loaded) {
+      Hint(card, u"Open a window of this profile to choose one of its Spaces.");
+    }
+    Field(card, u"Little window",
+          Toggle(rule_little_,
+                 base::BindRepeating(
+                     [](base::WeakPtr<SettingsSheet> sheet, bool on) {
+                       if (sheet) {
+                         sheet->rule_little_ = on;
+                       }
+                     },
+                     weak_factory_.GetWeakPtr())));
+    if (!rule_error_.empty()) {
+      Hint(card, rule_error_);
+    }
+    card->AddChildView(Buttons([&] {
+      std::vector<std::unique_ptr<views::View>> buttons;
+      buttons.push_back(TextButton(
+          rule_edit_index_ >= 0 ? u"Save Rule" : u"Add Rule", true,
+          base::BindRepeating(&SettingsSheet::SaveRule,
+                              weak_factory_.GetWeakPtr())));
+      buttons.push_back(TextButton(
+          u"Cancel", false,
+          base::BindRepeating(&SettingsSheet::CloseRuleForm,
+                              weak_factory_.GetWeakPtr())));
+      return buttons;
+    }()));
+  }
+
+  void BuildIdentities(views::View* column) {
+    if (!identity_links_) {
+      identity_links_ = AddIdentityLinksCallback(
+          base::BindRepeating(&SettingsSheet::OnIdentityLinksChanged,
+                              weak_factory_.GetWeakPtr()));
+    }
+    if (!IdentityLinksReady()) {
+      Card* loading = Section(column, u"Favorites");
+      Hint(loading, u"Loading…");
+      return;
+    }
+    const std::vector<IdentityChoice> identities = ListIdentityChoices();
+    const std::string current = IdentityKeyOf(profile());
+
+    Card* favorites = Section(column, u"Favorites");
+    auto set_sharing = [](std::string key, routing::FavoritesSharing sharing) {
+      SetFavoritesSharing(key, sharing);
+    };
+    for (const IdentityChoice& identity : identities) {
+      const bool shared = FavoritesSharingOf(identity.key) ==
+                          routing::FavoritesSharing::kShared;
+      std::u16string name = IdentityName(identities, identity.key);
+      if (identity.key == current) {
+        name += u" · this window";
+      }
+      Field(favorites, name,
+            Choice({{u"Own", base::BindRepeating(
+                                 set_sharing, identity.key,
+                                 routing::FavoritesSharing::kOwn)},
+                    {u"Shared", base::BindRepeating(
+                                    set_sharing, identity.key,
+                                    routing::FavoritesSharing::kShared)}},
+                   shared ? 1 : 0));
+    }
+    Hint(favorites,
+         u"Profiles set to Shared give each other their Favorites (only the "
+         u"address and title) when they open. Removing a favorite removes it "
+         u"from that profile only. Sign-ins, cookies, history, passwords and "
+         u"extensions always stay in their own profile.");
+
+    Card* links = Section(column, u"Links from other apps");
+    Hint(links, u"While Ramosus is open, a link from another app goes to the "
+                u"first rule for its site. Other links open as set in "
+                u"General.");
+    const std::vector<routing::Rule> rules = LinkRules();
+    for (size_t i = 0; i < rules.size(); ++i) {
+      if (rule_form_open_ && rule_edit_index_ == static_cast<int>(i)) {
+        RuleForm(links, identities);
+        continue;
+      }
+      RuleRow(links, RuleText(identities, rules[i]), i, rules[i]);
+    }
+    if (rule_form_open_ &&
+        (rule_edit_index_ < 0 ||
+         static_cast<size_t>(rule_edit_index_) >= rules.size())) {
+      RuleForm(links, identities);
+    }
+    if (!rule_form_open_) {
+      links->AddChildView(Buttons([&] {
+        std::vector<std::unique_ptr<views::View>> buttons;
+        buttons.push_back(TextButton(
+            u"Add Rule…", false,
+            base::BindRepeating(&SettingsSheet::OpenRuleForm,
+                                weak_factory_.GetWeakPtr(), -1)));
+        return buttons;
+      }()));
+    }
   }
 
   void BuildSites(views::View* column) {
@@ -1738,6 +2073,16 @@ class SettingsSheet : public views::View {
   std::u16string sync_error_;
   std::vector<std::unique_ptr<FieldController>> field_controllers_;
   base::CallbackListSubscription sync_status_;
+  // Profiles page (kRamosusIdentities): the rule being added or edited.
+  base::CallbackListSubscription identity_links_;
+  bool rule_form_open_ = false;
+  int rule_edit_index_ = -1;
+  std::optional<routing::Rule> rule_edit_original_;
+  std::u16string rule_host_;
+  std::string rule_profile_;
+  std::string rule_space_;
+  bool rule_little_ = false;
+  std::u16string rule_error_;
   base::WeakPtrFactory<SettingsSheet> weak_factory_{this};
 };
 

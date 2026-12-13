@@ -61,6 +61,10 @@ BASE_DECLARE_FEATURE(kRamosusReflex);
 // Ramosus Studio, the developer mode (docs/ramosus/STUDIO_SPEC.md 8): every
 // stage (ST0-ST3) checks this; see ramosus_studio.h.
 BASE_DECLARE_FEATURE(kRamosusStudio);
+// Identities (docs/ramosus/PROFILES_SPEC.md P2-P3): the Spaces bar across
+// profiles, the window handoff, Space search and link routing. Every new
+// behaviour checks this; see ramosus_identity_core.h.
+BASE_DECLARE_FEATURE(kRamosusIdentities);
 
 // A saved navigation list (4.3): entries without page state or POST data,
 // and the selected one.

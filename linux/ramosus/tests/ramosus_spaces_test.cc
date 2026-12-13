@@ -230,6 +230,64 @@ void MoveAndOrder() {
   CHECK(Ids(store) == (std::vector<std::string>{"c", "a", "home", "b"}));
 }
 
+// PROFILES_SPEC 4: Developer Mode per Space.
+void DeveloperMode() {
+  Store store = ThreeSpaces();
+  CHECK(!IsDeveloper(store, "work"));
+  CHECK(SetDeveloper(store, "work", true));
+  CHECK(!SetDeveloper(store, "work", true));   // Nothing changes.
+  CHECK(!SetDeveloper(store, "ghost", true));  // Unknown Space.
+  CHECK(IsDeveloper(store, "work"));
+  CHECK(!IsDeveloper(store, "home"));
+  CHECK(!IsDeveloper(store, "ghost"));
+
+  // Written only for the developer Space, and read back.
+  const base::DictValue value = ToValue(store);
+  const base::ListValue* spaces = value.FindList("spaces");
+  CHECK(spaces);
+  int written = 0;
+  for (const base::Value& item : *spaces) {
+    if (item.GetDict().contains("developer")) {
+      ++written;
+      CHECK_EQ(*item.GetDict().FindString("id"), "work");
+      CHECK(*item.GetDict().FindBool("developer"));
+    }
+  }
+  CHECK_EQ(written, 1);
+  const std::string text = *base::WriteJson(value);
+  auto parsed = FromValue(*base::JSONReader::Read(text, base::JSON_PARSE_RFC));
+  CHECK(parsed);
+  CHECK(*parsed == store);
+  CHECK(IsDeveloper(*parsed, "work"));
+
+  // Files from before Developer Mode stay readable (off), and only a real
+  // true turns it on.
+  auto old_file = FromValue(*base::JSONReader::Read(
+      R"({"version":1,"active":"a","spaces":[{"id":"a","name":"A"},
+        {"id":"b","name":"B","developer":"yes"},
+        {"id":"c","name":"C","developer":1},
+        {"id":"d","name":"D","developer":false},
+        {"id":"e","name":"E","developer":true}]})",
+      base::JSON_PARSE_RFC));
+  CHECK(old_file);
+  CHECK_EQ(old_file->spaces.size(), 5u);
+  CHECK(!IsDeveloper(*old_file, "a"));
+  CHECK(!IsDeveloper(*old_file, "b"));
+  CHECK(!IsDeveloper(*old_file, "c"));
+  CHECK(!IsDeveloper(*old_file, "d"));
+  CHECK(IsDeveloper(*old_file, "e"));
+
+  // Turning it off removes the key again.
+  CHECK(SetDeveloper(store, "work", false));
+  const base::DictValue off = ToValue(store);
+  for (const base::Value& item : *off.FindList("spaces")) {
+    CHECK(!item.GetDict().contains("developer"));
+  }
+  // A new Space starts off.
+  CHECK(Create(store, "new", "New"));
+  CHECK(!IsDeveloper(store, "new"));
+}
+
 int main() {
   NamesAreCleaned();
   MoveAndOrder();
@@ -241,5 +299,6 @@ int main() {
   DamagedFilesAreRepaired();
   IconsAndLights();
   OneSpacePerWindow();
+  DeveloperMode();
   std::cout << "Spaces regressions passed\n";
 }

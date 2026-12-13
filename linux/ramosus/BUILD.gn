@@ -142,6 +142,13 @@ source_set("ramosus") {
     "ramosus_studio_why.cc",
     "ramosus_studio_why.h",
     "ramosus_studio_why_core.h",
+    "ramosus_identity_core.h",
+    "ramosus_identities.cc",
+    "ramosus_identities.h",
+    "ramosus_space_list.cc",
+    "ramosus_link_routing_core.h",
+    "ramosus_identity_links.cc",
+    "ramosus_identity_links.h",
   ]
   if (is_mac) {
     sources += [

@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/callback_list.h"
 #include "base/functional/callback_forward.h"
@@ -27,11 +28,17 @@ class Point;
 namespace mori {
 
 // Whether `url`, handed over by another app to `browser`'s profile, opens
-// in Little Mori (the setting is on).
+// in Little Mori (the setting is on). With kRamosusIdentities on, also true
+// when a link rule routes `url` (PROFILES_SPEC 3.3): OpenLittle then follows
+// the rule. The startup hook (patch 0016) calls these two.
 bool ShouldOpenInLittle(BrowserWindowInterface* browser, const GURL& url);
 
-// A new Little Mori window for `url`.
+// A new Little Mori window for `url`, or, with kRamosusIdentities on and a
+// link rule for `url`, wherever the rule sends it (ramosus_identity_links.h).
 void OpenLittle(Profile* profile, const GURL& url);
+
+// A new Little Mori window for `url` in `profile`, never routed.
+void OpenLittleWindow(Profile* profile, const GURL& url);
 
 // The setting (Mori's "Open links from other apps in"): Little Mori, or
 // a tab of the last window.
@@ -78,6 +85,13 @@ std::string StudioProjectFolder(Profile* profile, std::string_view origin);
 void SetStudioProjectFolder(Profile* profile,
                             std::string origin,
                             std::string path);
+
+// Identities (PROFILES_SPEC P2a, behind kRamosusIdentities): the order of
+// the merged Spaces bar as "profile_key/space_id" keys, empty until the user
+// drags a chip there or while the file is being read. Kept in this profile's
+// file, never synced; a write before the file is read is ignored.
+std::vector<std::string> IdentityBarOrder(Profile* profile);
+void SetIdentityBarOrder(Profile* profile, std::vector<std::string> keys);
 
 // Runs `closure` once these settings of `profile` are read.
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure);

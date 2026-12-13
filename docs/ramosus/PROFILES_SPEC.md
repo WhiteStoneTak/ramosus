@@ -1,4 +1,4 @@
-# Identity・Context・Mode — Profile と Space の設計 v0.1（2026-12-12）
+# Identity・Context・Mode — Profile と Space の設計 v0.4（2026-12-13、Space ごとの Developer Mode と P4 の見送りを追記）
 
 オーナーの分析（Arc の Profile と Space、Dia の変化、Firefox Containers）を受けて、Ramosus では次の 3 つを独立した軸として扱う。
 
@@ -36,19 +36,108 @@ Arc の問題①（Profile と Space の違いが分かりにくい）を避け�
 
 | 段階 | 内容 | 要点 |
 |---|---|---|
-| **P2** 1 つのウィンドウの体験 | Spaces バーに全 Identity の Space を並べる（Identity ごとに小さな印）。別 Identity の Space を選ぶと、そのプロフィールのウィンドウを今のウィンドウと同じ位置と大きさで前に出し、今のウィンドウは隠す（ウィンドウの引き継ぎ） | 試作で確かめること: 隠し方（`orderOut` ／ 最小化 ／ 閉じてセッション保存）、Dock とアプリスイッチャーでの見え方、フルスクリーンとステージマネージャ |
-| P2 | Space の一覧と検索 | Arc の問題②（Space が増えると探せない）。⌘K のコマンドバーと、名前付きの縦の一覧 |
-| P3 リンクの振り分け | 外部から開いたリンクを、ルール（ドメイン、送り元のアプリ）で Identity と Space へ送る（Air Traffic Control） | 既存の「他のアプリからのリンク」（Little）を拡張する |
-| P3 共有の選択 | Favorites をプロフィール間で共有するかを選べるようにする | Chromium は Cookie を共有できない。共有するのは Ramosus 側のデータ（Favorites、Spaces の設定）だけ |
-| P4 タブ単位の Identity | 1 つの Space の中で、管理者・一般・未ログインのタブを並べる | Studio の Responsive Canvas と同じ、独立したセッション（`OTRProfileID::CreateUnique`）。開発者向け |
-| P4 作業状態の復元 | Space に「どこまでやったか」「次にやること」「使っていたローカルサーバ」を持たせる | 既存の Activity、Rewind、Studio の Project Space と統合する |
+| **P2** 1 つのウィンドウの体験 | Spaces バーに全 Identity の Space を並べる（Identity ごとに小さな印）。別 Identity の Space を選ぶと、そのプロフィールのウィンドウを今のウィンドウと同じ位置と大きさで前に出し、今のウィンドウは隠す（ウィンドウの引き継ぎ） | **P2a として実装済み（`kRamosusIdentities`、既定はオフ）**。下の 3.1。オーナーの実機確認が残る: Dock とアプリスイッチャーでの見え方、フルスクリーンとステージマネージャ |
+| P2 | Space の一覧と検索 | Arc の問題②（Space が増えると探せない）。⌘K のコマンドバーと、名前付きの縦の一覧。**P2b として実装済み（`kRamosusIdentities`、既定はオフ）**。下の 3.2。見た目とキーボード操作はオーナーの実機確認が残る |
+| P3 リンクの振り分け | 外部から開いたリンクを、ルール（ドメイン、送り元のアプリ）で Identity と Space へ送る（Air Traffic Control） | 既存の「他のアプリからのリンク」（Little）を拡張する。**ドメインのルールを実装済み（`kRamosusIdentities`、既定はオフ）**。送り元のアプリのルールは保存できるが使わない（下の 3.3） |
+| P3 共有の選択 | Favorites をプロフィール間で共有するかを選べるようにする | Chromium は Cookie を共有できない。共有するのは Ramosus 側のデータ（Favorites、Spaces の設定）だけ。**設定と、プロフィールを開いたときの統合を実装済み（`kRamosusIdentities`）**。変更をその場で他のプロフィールへ送ることと、削除を伝えることはまだ（3.3） |
+| P4 タブ単位の Identity | 1 つの Space の中で、管理者・一般・未ログインのタブを並べる | **見送り**（3.4）。Studio の Responsive Canvas（ST4）で扱う |
+| P4 作業状態の復元 | Space に「どこまでやったか」「次にやること」「使っていたローカルサーバ」を持たせる | **見送り**（3.4）。Activity と Rewind との統合が先 |
+
+### 3.1 P2a で作ったもの（`kRamosusIdentities`、既定はオフ）
+
+フラグがオフのときは何も変わらない（Spaces バーは新しいコードを通らず、監視も登録しない）。
+
+- **コード**: 純粋なロジックは `ramosus_identity_core.h`（`MergeBarOrder`、`PlanHandoff`、`MoveBarKey`、`OwnSpaceAfter`、`PickTargetWindow`、`ShouldReshowHidden`）。実行時の部分は `ramosus_identities.{h,cc}`、バーは `ramosus_spaces.cc` の `SpaceSwitcher`。
+- **バーに出る Identity**: Chromium が**すでに読み込んだ**通常のプロフィールだけ（`ProfileManager::GetLoadedProfiles` と `OnProfileAdded`）。バーのためにプロフィールを読み込むことはしない。シークレット、ゲスト、システムのプロフィールと、ピッカーから外したプロフィール（`IsOmitted`）は出さない。読み込みが外れる、または削除されるとバーから消える。
+- **印**: 他の Identity のチップの右下に、名前の頭文字を載せた 12px の色付きの点。色はプロフィールのディレクトリ名から決まる（`MarkHue`、どのウィンドウでも、次の起動でも同じ）。ツールチップと読み上げは「Space · Identity」。他の Identity のチップには Edit／Delete のメニューを付けない（このウィンドウから別のプロフィールの Space を変えない）。
+- **他の Identity が 1 つもないとき**はフラグがオンでも従来どおりのバー（自分の順番、自分のドラッグ）。
+- **並び順の保存先**: 今のプロフィールの `Ramosus Settings.json` の `identity_bar_order`（`"プロフィール/Space"` のキーの列、最大 1000）。理由: Local State の pref は Chromium の `RegisterLocalState` への登録（新しいパッチ）が要る。Ramosus Settings はすでにあるローカルのファイルで、Mori Sync は名前を決めた設定だけを送る（`ramosus_sync_sources.cc`）ので同期されない。他のプロフィールのファイルには書かない（ユーザーが選んでいないプロフィール間の書き込みをしない）。そのため並び順は Identity ごとに覚え、引き継いだ先のウィンドウはその Identity の並び順で表示する。自分の Space を動かしたときは、自分の Spaces の順番も同じに保つ（⌘1–9 と次／前の Space がバーと一致する）。ファイルを読み終える前の書き込みは無視する（既定値での上書きを防ぐ）。
+- **引き継ぎ**（`SwitchToIdentitySpace`）: 相手のウィンドウは、その Space を表示しているもの → 引き継ぎで隠したもの → 最後に使ったもの、の順に選ぶ。なければ `profiles::OpenBrowserWindowForProfile` で開く（同じ Identity への二重クリックは待つ）。`PlanHandoff` に従って、相手に今の枠を与え（ディスプレイが残っている場合だけ）、`SwitchSpace` し、`Show` と `Activate` で前に出してから、今のウィンドウを隠す。この順番なので、アプリに見えるウィンドウがない瞬間はない。
+- **隠し方**: `BaseWindow::Hide` → `views::Widget::Hide` → `NativeWidgetMac::Hide` → `-orderOut:`（Chromium 157 のソースで確認）。閉じない理由: プロフィールの最後のウィンドウを閉じると Chromium がプロフィールを解放し、その Identity がバーから消える。最小化しない理由: Dock へ吸い込まれるアニメーションで「同じウィンドウ」に見えなくなる。シート（ウィンドウやタブのモーダルダイアログ）があるウィンドウは隠さない（AppKit で `orderOut:` するとシートが失われる、`native_widget_ns_window_bridge.mm`）。
+- **フルスクリーン**: 今のウィンドウか相手がフルスクリーンなら隠さず、相手を普通に前に出すだけ（`PlanHandoff` のフォールバック）。今のウィンドウが最小化されているときは、元に戻る位置に相手を置き、最小化されたものはそのまま。
+- **隠したウィンドウへの戻り道**: どのウィンドウからでも、そのウィンドウの Space を選べば前に出る（同じプロフィールの Space でも、隠れたウィンドウがその Space を表示していれば「Move Here」ではなくそのウィンドウを戻す）。見えているウィンドウ（または Dock に最小化されたウィンドウ）が最後の 1 つまで閉じられたら、最後に隠したウィンドウをもう一度表示する。そうしないと Dock のクリックで新しいウィンドウが開き（`applicationShouldHandleReopen`）、隠れたウィンドウはそのままになる。終了中は何もしない。
+- **トレードオフ（正直に）**: 隠したウィンドウもセッションに残る（`session_service_base.cc` はウィンドウの表示状態を見ずに記録している、とソースから読んだ）。そのため終了して再び起動すると、セッションの復元で隠していたウィンドウも表示されるはず（同じ位置に重なる。最後に使ったものが前）。これは推測で、実機では確かめていない。新しく開くウィンドウは、Chromium の既定の位置に一瞬出てから今の枠へ移る。Identity の表示名の変更は、どれかの Spaces が変わるまでバーに反映されない。⌘K のコマンドバーからの切り替えは P2b（3.2）で全 Identity に広げた。
+
+### 3.2 P2b で作ったもの: Space の一覧と検索（`kRamosusIdentities`、既定はオフ）
+
+フラグがオフのときは何も変わらない（コマンドバーは従来の「Switch to 〈Space〉 Space」を出し、Spaces バーの「…」は従来のメニューを開く）。フラグがオンでも、シークレットとゲストのウィンドウ、Spaces をまだ読み終えていないウィンドウでは従来どおり（`SpaceSearchAvailable`）。
+
+- **コード**: 純粋なロジックは `ramosus_identity_core.h` の 5 節（`NoteRecent`、`RecencyRanks`、`SearchItemsFor`、`GoToTitle`、`RowAccessibleName`、`BuildSpaceList`、`StepSelection`、`kStrongSpaceScore`）。実行時は `ramosus_identities.{h,cc}`（`SpaceSearchAvailable`、`SpaceCatalogFor`、`SwitchToIdentitySpaceSoon`）、コマンドバーは `ramosus_commands.cc` の `WithSpaceMatches` と `ramosus_command_bar.cc`、一覧のシートは新しい `ramosus_space_list.cc`。
+- **対象**: P2a のバーと同じ集合（`IdentityBarFor`。すでに読み込まれた通常のプロフィールの Space だけ。検索のためにプロフィールを読み込まない）。名前とアイコンは各プロフィールの Ramosus Spaces から読むだけで、他のプロフィールのデータには書かない。
+- **⌘K のコマンドバー**: 文字を打つと、全 Identity の Space を `identity::SearchSpaces` で探し、「Go to 〈Space〉 — 〈Identity〉」の行を最大 3 つ出す（Identity 名は今のウィンドウの Identity でないときだけ）。Space 名の先頭か語の先頭に一致したもの（スコア 5 以上）は名前付きのコマンドより上、それより弱い一致（Space 名の飛び飛びの一致、Identity 名の一致）はコマンドの下。このウィンドウが表示している Space は出さない。選ぶと P2a の入口 `SwitchToIdentitySpace` を、イベントが終わってから呼ぶ（`SwitchToIdentitySpaceSoon`。引き継ぎの処理は複製していない）。フラグがオンのとき、従来の「Switch to 〈Space〉 Space」の行は重複するので出さない。新しいコマンド「All Spaces」で一覧を開く。
+- **一覧（All Spaces）**: Create Space シートと同じ層（ページカードの上の glass パネル、`Overlay::Layer::kPageSheet`）。開く場所は Spaces バーの「…」（チップが入りきらないとき）と、コマンド「All Spaces」。上に検索欄、その下に Identity ごとのグループ（今の Identity が先頭、ほかは表示名、次にディレクトリ名の順。打っている間もグループの順は動かない）。グループの見出しは Identity 名（今の Identity には「· this window」、ほかの Identity にはバーと同じ色の印）。行は Space のアイコンと名前、このウィンドウが表示している Space には「Current」。読み上げの名前は「〈Space〉, 〈Identity〉」。
+  - キーボード: 検索欄にフォーカスを置いたまま、↑↓ で選択（端で折り返す）、Return で開く、Esc で閉じる。シートの外側（スクリム）のクリックでも閉じる。選択は、最初は「このウィンドウが表示していない最初の Space」（Return で必ずどこかへ行く）。
+  - 余白（`SPACING.md`）: パネルの内側 24、タイトル→検索欄 16、検索欄→一覧 24、見出し→行 8、行の高さ 44（行の間 2）、グループの間 24。見出しの文字は行の文字と同じ位置（40）から始める。一覧はウィンドウの高さに合わせてスクロールする（パネルは最大 560）。
+  - 開いている間に Identity が読み込まれる、外れる、Space が変わると、一覧は作り直す（選択していた Space がまだあれば選択を保つ）。
+- **新しさの順（recency）**: 保存しない、メモリの中だけ。起動してから表示された Space（P2a の切り替えと、各プロフィールの Spaces の変化のときに表示中の Space を記録、最大 200）を新しい順に、その後に各ウィンドウが表示している Space をウィンドウの最近使った順に並べる。どちらにもない Space はバーの順。再起動すると忘れる。これは `SearchSpaces` の同点の並べ替えにだけ使う。
+- **トレードオフ（正直に）**: Spaces の変化（名前の変更など）でも、そのプロフィールの表示中の Space が「最近」に上がる。「Spaces の変化で記録する表示中の Space」は `ShownSpaceId(profile)`（プロフィール単位）なので、同じプロフィールのウィンドウが 2 つあると、どちらのウィンドウの Space かは区別しない。Unicode の大文字と小文字の同一視は ASCII だけ（`identity` の検索の制約、ICU を使っていない）。チップが入りきるときは「…」がないので、一覧はコマンド「All Spaces」から開く。
+
+### 3.3 P3 で作ったもの: リンクの振り分けと Favorites の共有（`kRamosusIdentities`、既定はオフ）
+
+フラグがオフのときは何も変わらない。他のアプリからのリンクは従来どおり `ShouldOpenInLittle`／`OpenLittle` の古い判断（Little か、最後のウィンドウのタブ）で開き、Settings › Profiles は従来の「Manage Profiles…」だけ、共有のファイルは読みもしない。
+
+- **コード**: 純粋なロジックは `ramosus_link_routing_core.h`（`Route`、`NormalizeHostPattern`、`MergeSharedFavorites` に加えて、この段階で `SyncProfileFavorites`、`SerializeFavorites`／`ParseFavorites`、`SerializeIdLists`／`ParseIdLists`）。単体テストは `ramosus_link_routing_tests` の `ProfileFavoritesSyncStep()`（合成データ）。実行時は新しい `ramosus_identity_links.{h,cc}`、入口は `ramosus_little.cc`、設定は `ramosus_settings.cc` の `BuildIdentities`。
+- **リンクが届く場所（Chromium 157 のソースで確認）**: macOS では `-[AppController application:openURLs:]` → `openStartupTabsReplacingNTP:` → `OpenStartupTabsInBrowser` → `StartupBrowserCreatorImpl::OpenTabsInBrowser(…, IsProcessStartup::kNo, …)` → パッチ 0016 のフックが `mori::ShouldOpenInLittle` と `mori::OpenLittle` を呼ぶ。パッチは変えていない。フラグがオンでルールに一致すると `ShouldOpenInLittle` が true を返し、`OpenLittle` がルールに従う（`OpenRoutedLink`）。ルールのない Little は新しい `OpenLittleWindow`（中身は従来の `OpenLittle`）。
+- **送り元のアプリ**: このフックには送り元の情報が届かない。`application:openURLs:` は URL の配列だけを受け取り、`StartupTabs` にも送り元はない。Apple Event の `keySenderPIDAttr`（`NSAppleEventManager currentAppleEvent`）なら取れる見込みだが、`openURLs:` の中で常に有効かは実機でしか確かめられず、取るには `app_controller_mac.mm` への新しいパッチと、起動途中でキューに入る URL（`_startupTabs`）への受け渡しが要る。そのため **アプリのルールは無効**: `Route` には常に空の送り元を渡すので、`app` を持つルールは一致しない。ファイルにある `app` は読み込んで保存し直すだけで、Settings にはアプリの欄を置かない（動かない欄は置かない）。行には「only from 〈アプリ〉: not used yet」と出す。
+- **振り分け**（`RouteLinkFrom` → `OpenRoutedLink`）: ルールは `routing::Route` の順（ホストとアプリ → ホストだけ → アプリだけ、同じ種類の中では一覧の順）。行き先の Identity がプロフィールの一覧にない（または外されている `IsOmitted`）ときは振り分けない。
+  - 読み込まれていないプロフィールは、このときだけ `ProfileManager::LoadProfileByPath(path, incognito=false, …)` で読み込む（ユーザーがそのルールを作ったため）。
+  - **ロックされたプロフィール**（強制サインインのポリシーで `ProfileAttributesEntry::IsSigninRequired()` が true）には、ルールで窓を開かない。読み込む前と、Little／タブのどちらの道でも最初に確かめ、今日の動き（元のプロフィール）で開く。`OpenLittleWindow` は窓を直接作るので、`profiles::OpenBrowserWindowForProfile` の中のロックの確認（`profile_window.cc`、プロフィールの選択画面を出して nullptr で callback）を通らないため（2026-12-13 のレビューで修正）。
+  - `OpenBrowserWindowForProfile` の callback には、そのプロフィールで最初に作られた窓が種類を問わず渡る（`BrowserAddedForProfileObserver`: 復元されたポップアップやアプリの窓、Little、シークレットが強制されているときのシークレットの窓）。通常のタブの窓でなければ、そのプロフィールの通常の窓を探し直し、なければ今日の動きで開く。引き継ぎも同じで、通常の窓でなければ何も隠さない。
+  - Little のルールは、そのプロフィールの Little ウィンドウ。タブのルールは、その Space を表示しているウィンドウ → 最後に使ったウィンドウ、の順に選び（1 つの Space は 1 つのウィンドウだけなので「Move Here」にならないように）、Space を切り替えてから新しいタブで開き、`Show` と `Activate` で前に出す（引き継ぎで隠したウィンドウも戻る）。ウィンドウがなければ `profiles::OpenBrowserWindowForProfile` で開く。
+  - Space がもうない、または Spaces をまだ読み終えていないときは、そのウィンドウが表示している Space に開く。
+  - プロフィールを読み込めない、ウィンドウが開かないときは今日の動き（元のプロフィールの設定に従って Little か、最後のウィンドウのタブ）。
+  - 制約（正直に）: 振り分けるのはアプリが**起動している間**に届いたリンクだけ。リンクで Ramosus が起動したとき（`IsProcessStartup::kYes`）は、従来の Little と同じくフックを通らない。ファイルを読み終える前に届いたリンクも振り分けない。ウィンドウが 1 つもないときに届いたリンクは、Chromium が先に元のプロフィールの空のウィンドウを作る（従来の Little でも同じ）。
+- **Settings › Profiles**（フラグがオンのときだけ、`SPACING.md` の `kSpace…` に従う）:
+  - 「Favorites」: プロフィールごとに Own／Shared（セグメント）。今のウィンドウのプロフィールには「· this window」。
+  - 「Links from other apps」: 説明、ルールの行（「サイト → プロフィール · Space、Little window」と Edit・Remove。行の高さ 44、ボタンの間 8）、「Add Rule…」。編集の欄は Site（`NormalizeHostPattern` で確かめ、だめなら行の下に理由）、Open in profile、Space（Current Space と、そのプロフィールが読み込まれていればその Space。読み込まれていなければ「Open a window of this profile to choose one of its Spaces.」）、Little window、Add Rule／Save Rule と Cancel。
+- **保存先**: ユーザーデータのディレクトリ（Local State の隣）の `Ramosus Identities.json`。キーは `link_rules`、`favorites_sharing`、`shared_favorites`、`favorites_published`、`favorites_declined`。どれもプロフィールをまたぐので、プロフィールのファイルには置かない。Local State を使わない理由: pref の登録には Chromium の `RegisterLocalState`（`chrome/browser/prefs/browser_prefs.cc`）へのパッチが要る。このファイルは `ramosus_json_file.h` で原子的に書き、Mori Sync は名前を決めた設定だけを送る（`ramosus_sync_sources.cc` にこれらのキーはない）ので同期されない。読み終える前の書き込みは無視する。
+- **Favorites の共有**（Ramosus の Favorites = ピン留めしたタブ）: Shared を選んだプロフィールが 2 つ以上あるときだけ動く。
+  - 動くとき: Shared のプロフィールのセッションの復元が終わったとき（`SessionRestore::RegisterOnSessionRestoredCallback`）、そのウィンドウが作られて 2 秒後（復元中なら復元の終わりを待つ）、共有のファイルを読み終えたとき、Settings で Shared を選んだとき（そのクリックの後で、読み込まれた Shared のプロフィール全部を 2 回まわす）。起動ごとにプロフィールあたり 1 回（読み込みが外れたらまた 1 回）。
+  - すること（`SyncProfileFavorites`）: そのプロフィールの全ウィンドウのピン留めタブの「アドレスとタイトル」だけを集め（アドレスは `routing::ShareableFavoriteUrl` で整えたもの: http(s) だけ、ユーザー名・パスワード・`#` 以降を落とし、秘密に見えるクエリの引数（名前に token、auth、code、key、session、sig、state などを含むもの）を落とす。id はその SHA-1。ページの中を移動して `#` が変わっても同じお気に入りのまま。パスが変わると別のお気に入りになる。ピン留めした時のアドレスは Ramosus が覚えていないため）、共有グループと `MergeSharedFavorites` で統合し、足りないものを最後に使ったウィンドウにピン留めタブとして足す。足すタブは Space の復元と同じ `chrome::AddRestoredTab`（選択しない）で作るので、開くまで読み込まない作りのはず（実機では未確認）。Cookie、ログイン、履歴、パスワード、拡張機能は動かない。
+  - 削除: どのプロフィールからもタブを閉じない。あるプロフィールで外したお気に入り（前回はあって今回はないもの）は、そのプロフィールでは「declined」として二度と足さない。他のプロフィールの分は残る。そのプロフィールが空のとき（復元されなかったとき）は何も declined にしない。Shared から Own に戻すと、そのプロフィールの記録（published、declined）を消し、**そのプロフィールだけが出したもの**（他のどのプロフィールの published にもない id、`routing::WithoutSoleContributions`）をグループから消す。後から加わるプロフィールには届かない。すでに受け取ったプロフィールの分（そのプロフィールの published にある）は残る。プロフィールを削除したとき（`OnProfileMarkedForPermanentDeletion`）も同じで、加えて Shared の選択と、そのプロフィールを行き先にするルールを消す（ファイルを読み終える前なら読み終えたとき）。
+  - **まだないもの（正直に）**: 変更をその場で他のプロフィールへ送ること（TabStripModel の変化の監視はしていない。次にそのプロフィールが開いたときに届く）。削除を他のプロフィールへ伝えること（トゥームストーンは作らない）。同じプロフィールの 2 つ目以降のウィンドウへ足すこと（最後に使ったウィンドウだけ）。グループ内の並び順。名前を変えたお気に入りのタイトルを、すでに持っているプロフィールで書き換えること。
+
+### 3.4 P4 を見送る理由（2026-12-13）
+
+- **タブ単位の Identity**: Chromium では、タブ（`WebContents`）はそのウィンドウのプロフィールに属し、別のプロフィールのタブを同じ TabStripModel に入れることはできない。1 つの Space に「管理者・一般・未ログイン」を並べるには、独立したセッション（`OTRProfileID::CreateUnique` の一時プロフィール）が要る。これは開発者向けの機能で、Studio の ST4 Responsive Canvas（複数のビューポートを並べる）と同じ仕組みになる。Identity の側で別に作ると、セッションの寿命、Cookie の分離、保存しないことの保証を 2 か所で持つことになるため、ST4 で一度だけ作る。
+- **作業状態の復元**: 「どこまでやったか」「次にやること」「使っていたローカルサーバ」は、既存の Activity（Space の中の作業の単位）と Rewind（過去の状態）がすでに一部を持っている。Space の側に別の記録を足すと、同じことを 2 か所で覚えることになる。Activity と Rewind との統合を設計してから作る。
 
 ## 4. Mode（Studio）との関係
 
-- Create Space シートには、Studio を作ってから「Developer Mode」のスイッチを足す（ST0 以降）。動かないスイッチは置かない。
 - Mode は Space に覚えさせる。たとえば「Ramosus」の Space では、localhost 以外のタブでも Studio のツールバーを出す。
+
+### 4.1 Space ごとの Developer Mode（実装済み、`kRamosusStudio`、既定はオフ）
+
+**どのフラグが何を決めるか**
+
+| 部分 | フラグ | フラグがオフのとき |
+|---|---|---|
+| Spaces ファイルの `developer` | なし（いつも読み書きする） | 読むが、使う人がいない。スイッチがないので true は書かれない |
+| Create Space シートと Edit Space の「Developer Mode」スイッチ | `kRamosusStudio` と `kRamosusIdentities` の両方 | どちらかがオフなら出さない（動かないスイッチは置かない） |
+| Studio が developer の Space のタブで動くこと | `kRamosusStudio` と `kRamosusIdentities` の両方 | Studio がオフなら Studio 自体が動かない（`StudioEnabled()`）。Identities がオフなら `InDeveloperSpace()` がいつも false で、Studio は以前と同じ |
+| `StudioWindow` の Spaces の監視 | `kRamosusIdentities` | 登録しない |
+
+決定（2026-12-13、レビューを受けて）: v0.4 では `kRamosusIdentities` は要らないとしていたが、「新しい動きはすべて `kRamosusIdentities` の後ろに置く」という作業の決まりに合わせ、両方のフラグが要るように変えた。Studio だけをオンにしたときの動きは、この段階の前と同じ。オーナーが Studio だけで Developer Mode を使いたいと決めたら、`InDeveloperSpace()`、`StudioWindow` のコンストラクタ、`ramosus_space_editor.cc` の 2 か所から `IdentitiesEnabled()` を外す。
+
+- **保存**（`ramosus_spaces_core.h`）: `Space::developer`。オンのときだけ `"developer": true` を書く。古いファイルにはキーがないのでオフとして読む。`true` 以外の値（`"yes"`、`1`）はオフ。形式の版（`kFormatVersion = 1`）は変えないので、古いビルドもそのまま読める（知らないキーは無視される）。Workspace Sync では送らない（この端末だけの設定）。`SetDeveloper`／`IsDeveloper`。単体テストは `ramosus_spaces_tests` の `DeveloperMode()`（合成データ）。
+- **実行時**（`ramosus_spaces.{h,cc}`）: `SetSpaceDeveloper`（変わったら保存して監視に知らせる）、`ShownSpaceIsDeveloper(browser)`（そのウィンドウが表示している Space）、`CreateSpaceWith(…, developer)`、`SpaceInfo::developer`。
+- **スイッチ**（`ramosus_space_editor.cc` の `DeveloperModeRow`）: 「Developer Mode」と、その下に 1 行の説明「Shows Ramosus Studio on every site in this Space」、右端にスイッチ。Create Space シートでは Accounts の次に「Mode」の見出しを付けて置く（見出し→操作 8、グループの間 24）。説明は行に寄せる（上 2）、ラベル→操作 16、スイッチの当たり判定は 44（描くのは Settings と同じ 34×20）。VoiceOver にはスイッチが名前、説明、オンとオフを伝える（`Role::kSwitch`）。別のプロフィールの Space を作るときも選択を引き継ぐ。
+- **Studio**（`ramosus_studio.cc`）: タブのウィンドウが developer の Space を表示していると、http(s) のタブはすべて Studio のタブになる（`routing::ShouldStudioRunFor`）。順番は、フラグ → http(s) だけ（特権スキームは対象外）→ DeveloperToolsAvailability ポリシー（`IsInspectionAllowed`）→ そのタブでその origin に手で「オフ」にしたもの → 手で「オン」にしたもの → Developer Mode か開発用の URL。シークレットとゲスト（通常のプロフィールでないもの）と通常のウィンドウ以外では、developer の Space とみなさない。
+- **切り替え**: `StudioWindow` が Spaces の変更（Space の切り替え、スイッチ）を監視し、ウィンドウのすべてのタブで、developer かどうかが変わったものだけ評価し直す（Favorites は切り替えをまたいで残るので、ここでオンとオフが変わる）。タブを別のウィンドウへ移したときも、次のタブの変化で評価し直す。
 
 ## 5. 確かめたこと・確かめていないこと
 
+- **2026-12-13 のレビューの修正**（Chromium 157.0.8103.78 のソースで確認）: `profiles::OpenBrowserWindowForProfile` はロックされたプロフィールで選択画面を出し callback を nullptr で呼ぶ（`profile_window.cc`）。`BrowserAddedForProfileObserver` は種類を問わず最初の窓で callback し、窓が通知の前に閉じたときは nullptr で呼ぶが、窓が作られないとき（選択画面、最初の起動の画面）は呼ばない。そのため Identity のチップの「開いている途中」は 5 秒で自然に終わる（`kOpeningTimeout`、トークンで後の開きを消さない）。`chrome::AddClosingAllBrowsersCallback`（`application_lifetime_desktop.h`。`app_controller_mac.mm` と `application_lifetime.cc` が窓を閉じ始める前に `OnClosingAllBrowsers(true)` を呼ぶ）で、終了や「すべて閉じる」の前に隠した窓を `ShowInactive` で戻し、beforeunload の「Leave site?」などが見えない窓の後ろで終了を止めないようにした（実機では未確認）。アプリが隠れている（⌘H、`[NSApp isHidden]`）間は隠した窓を戻さず、アプリが前面でないときは `ShowInactive` で戻す（`ramosus_window_events_mac.mm`）。`ProfileAttributesEntry::IsSigninRequired`、`GURL::Replacements::{ClearUsername, ClearPassword, ClearRef, SetQueryStr, ClearQuery}`、`views::kMarginsKey`（`BoxLayout` が読む）、`ui::BaseWindow::ShowInactive`。
+- **確認していない危険（実機が要る）**: 引き継ぎで隠した窓の中のページは動き続ける。終了のときは上のとおり先に戻すが、終了以外で隠れた窓のタブに JavaScript の alert、権限の確認、ダウンロードや認証のダイアログが出ても、その窓は前に出ない（チップや Space の一覧からその Space を選ぶと戻る）。`WebContentsModalDialogManager`／`TabModalDialogManager` の監視は作っていない。Little やアプリの窓だけが見えている状態は「届く窓がある」とはみなさない（隠した窓の Space へはそれらの窓から行けないため）。
+
 - **確認済み**（Chromium 157 のヘッダ）: `ProfileManager::LoadProfileByPath`、`CreateMultiProfileAsync`、`profiles::OpenBrowserWindowForProfile`、`ProfileAttributesStorage`、`ProfileAttributesEntry::{GetName, GetPath, IsOmitted}`。
-- **確認していない**: P2 のウィンドウ引き継ぎが macOS でどう見えるか（試作が要る）。Dia の内部の仕組み（オーナーの資料では公開ガイドの記述のみ）。
+- **確認済み（P2a、Chromium 157.0.8103.78 のヘッダとソース）**: `ProfileManager::GetLoadedProfiles`／`AddObserver`、`ProfileManagerObserver::{OnProfileAdded, OnProfileMarkedForPermanentDeletion, OnProfileManagerDestroying}`、`ProfileObserver::OnProfileWillBeDestroyed`、`Profile::IsRegularProfile`、`GlobalBrowserCollection::ForEach(…, Order::kActivation)` と `BrowserCollectionObserver::OnBrowserClosed`、`ui::BaseWindow::{Show, Hide, Activate, SetBounds, GetBounds, GetRestoredBounds, IsMinimized, IsFullscreen, IsVisible}`、`BrowserView::Hide` → `Widget::Hide` → `-orderOut:`、`profiles::OpenBrowserWindowForProfile`（`always_create=false` なら既存のウィンドウを `Activate` してから callback）、`display::Screen::{GetDisplayMatching, GetDisplayWithDisplayId}`、`views::Widget::GetAllOwnedWidgets`、`browser_shutdown::{IsTryingToQuit, HasShutdownStarted}`、Dock クリック時の `applicationShouldHandleReopen`（見えるウィンドウがないと新しいウィンドウを作る）。
+- **確認済み（ビルドとテスト）**: `ramosus_identities.o`、`ramosus_spaces.o`、`ramosus_little.o` と、変えたヘッダを読む全オブジェクトのコンパイル。`ramosus_identity_tests`（純粋なロジック、合成データ）と `mac/tests` の契約テスト。ブラウザ全体のリンクと実機での動作は確認していない。
+- **確認済み（P2b、Chromium 157.0.8103.78 のヘッダ）**: `views::ScrollView::{SetContents, ClipHeightTo, SetBackgroundColor, SetHorizontalScrollBarMode, SetDrawOverflowIndicator}`、`View::{ScrollViewToVisible, ConvertRectToTarget(RectF), NotifyAccessibilityEventDeprecated}`、`View::FocusBehavior::ACCESSIBLE_ONLY`、`ViewAccessibility::{SetName, SetDescription, SetRole}`、`gfx::Canvas::GetStringWidth`。ビルド: `ramosus_space_list.o`、`ramosus_identities.o`、`ramosus_commands.o`、`ramosus_command_bar.o`、`ramosus_spaces.o`、`ramosus_little.o` のコンパイル。`ramosus_identity_tests` の `SpaceListAndCommands()`（合成データ）と `mac/tests` の `SpaceListContractTest`。
+- **確認していない（P2b、実機が要る）**: 一覧のシートの見た目（余白、スクロール、ダークモード）、↑↓ と Return と Esc の実際の動き、VoiceOver が「〈Space〉, 〈Identity〉」と選択の移動を読むか、コマンドバーの行の並び、一覧から別の Identity を選んだときの引き継ぎ。ブラウザ全体のリンクも未確認。
+- **確認済み（P3、Chromium 157.0.8103.78 のヘッダとソース）**: `-[AppController application:openURLs:]` から `StartupBrowserCreatorImpl::OpenTabsInBrowser(…, IsProcessStartup::kNo, …)` までの経路（送り元の情報は渡らない）、`ProfileManager::{LoadProfileByPath, GetProfileByPath, user_data_dir, GetLoadedProfiles}`（`LoadProfileByPath` は一覧にないプロフィールでは callback を nullptr ですぐ呼んで false を返す）、`ProfileAttributesStorage::{GetProfileAttributesWithPath, GetAllProfilesAttributesSortedForDisplay}`、`profiles::OpenBrowserWindowForProfile`、`NavigateParams(BrowserWindowInterface*/Profile*, GURL, PageTransition)` と `WindowAction::kShowWindow`、`chrome::AddRestoredTab`（`pin` 引数）、`SessionRestore::{RegisterOnSessionRestoredCallback, IsRestoring}`、`BrowserCollectionObserver::OnBrowserCreated`、`base::SHA1HashString`、`base::TruncateUTF8ToByteSize`。ビルド: `ramosus_identity_links.o`、`ramosus_little.o`、`ramosus_identities.o`、`ramosus_settings.o` と、変えたヘッダ（`ramosus_little.h`、`ramosus_link_routing_core.h`）を読む `ramosus_*.o` と `startup_browser_creator_impl.o` のコンパイル。`ramosus_link_routing_tests`（`ProfileFavoritesSyncStep()` を含む、合成データ）と `mac/tests` の `LinkRulesAndSharingRuntimeContractTest`。
+- **確認していない（P3、実機が要る）**: ブラウザ全体のリンク。他のアプリからのリンクが実際にルールの Identity と Space に開くか、読み込まれていないプロフィールの読み込みと最初のウィンドウ、隠れたウィンドウが前に出るか。Settings › Profiles の見た目（余白、ピルの折り返し、ダークモード）と編集の流れ。Favorites の統合がセッションの復元の後に正しい時に動くか（復元と重なって二重にならないか）、足したピン留めタブが本当に読み込まれないか、Ramosus の Activity／Today との関係。Apple Event から送り元のアプリが取れるか。
+- **確認していない（オーナーの実機確認が要る）**: 引き継ぎが macOS で実際にどう見えるか（ちらつき、フォーカス）。隠したウィンドウが Dock のメニュー、Window メニュー、ウィンドウの切り替え（⌘ とバッククォート）、アプリスイッチャー、Mission Control でどう見えるか。ステージマネージャでのグループの扱い。フルスクリーンのフォールバックの見え方。他のアプリからのリンクが隠れたウィンドウに開いたとき前に出るか。終了と再起動での復元の見え方。Dia の内部の仕組み（オーナーの資料では公開ガイドの記述のみ）。
+- **確認済み（4.1 Developer Mode、Chromium 157.0.8103.78 のヘッダ）**: `tabs::TabInterface::{MaybeGetFromContents, GetBrowserWindowInterface}`、`Profile::IsRegularProfile`、`ax::mojom::Role::kSwitch`、`ViewAccessibility::{SetCheckedState, SetDescription, SetIsIgnored}`、`views::Label::SetMultiLine`、`views::BoxLayout::SetFlexForView`。ビルド: `ramosus_spaces.o`、`ramosus_space_editor.o`、`ramosus_studio.o` のコンパイルと、`mac/build.sh` の全体のビルド（結果は AGENT_STATE とこの段の報告）。`ramosus_spaces_tests` の `DeveloperMode()` と `mac/tests` の `DeveloperModeContractTest`。
+- **確認していない（4.1、実機が要る）**: スイッチの見た目（説明の折り返し、ダークモード、Edit Space の 300pt の幅での収まり）、VoiceOver の読み上げ、Space を切り替えたときに Studio のツールバーが実際に出たり消えたりするか、DeveloperToolsAvailability ポリシーでブロックしたときに出ないこと。
+

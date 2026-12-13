@@ -44,6 +44,8 @@ struct SpaceInfo {
   int light = -1;
   // Tabs the Space keeps (its last saved snapshot).
   size_t tab_count = 0;
+  // Developer Mode (PROFILES_SPEC 4; used only with RamosusStudio on).
+  bool developer = false;
 };
 
 // The Spaces in order; empty until the profile's file has been read.
@@ -129,6 +131,15 @@ void SetSpaceIcon(BrowserWindowInterface* browser,
 void SetSpaceLight(BrowserWindowInterface* browser,
                    const std::string& id,
                    int light);
+// Developer Mode (PROFILES_SPEC 4): with RamosusStudio on, Studio runs on
+// every http(s) tab of a window that shows the Space. Saved whatever the
+// flag; nothing reads it with RamosusStudio off.
+void SetSpaceDeveloper(BrowserWindowInterface* browser,
+                       const std::string& id,
+                       bool developer);
+// Whether the Space `browser` shows is in Developer Mode (false until the
+// Spaces are loaded).
+bool ShownSpaceIsDeveloper(BrowserWindowInterface* browser);
 
 // The shown Space's light as a theme gradient, if it has its own.
 std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(Profile* profile);
@@ -168,11 +179,14 @@ void ApplyRemoteSpaces(
 // A name not yet used ("Space 3"), for the Create Space sheet.
 std::u16string SuggestedSpaceName(Profile* profile);
 
+// `developer`: the new Space starts in Developer Mode (the sheet offers it
+// only with RamosusStudio on).
 std::optional<std::string> CreateSpaceWith(BrowserWindowInterface* browser,
                                            const std::u16string& name,
                                            const std::string& icon,
                                            int light,
-                                           bool use_lone_space);
+                                           bool use_lone_space,
+                                           bool developer = false);
 
 // The sheet that creates a Space: name, icon, light, and whose accounts it
 // uses (this profile's, another's, or a new profile's). See
