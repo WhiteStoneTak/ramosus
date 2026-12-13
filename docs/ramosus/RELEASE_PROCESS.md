@@ -30,7 +30,7 @@ Chromium's open-source set: `com.apple.security.cs.allow-jit` for the V8 rendere
 entitlements on the main app so camera/microphone/location/USB prompts work under Hardened Runtime.
 **Not used:** `chrome/app/app-entitlements-chrome.plist` (application-identifier, keychain-access-groups, passkey/web-browser
 entitlements): those are *restricted* entitlements that require an Apple provisioning profile for `com.wovol.ramosus`.
-Consequence: no platform passkeys/iCloud-Keychain passkey integration in v1 unless the owner creates such a profile.
+Consequence: iCloud Keychain passkeys need that profile; `sign.sh` now embeds one when `RAMOSUS_PROVISION_PROFILE` is set (see "Passkeys on this Mac" below).
 
 ## Passkeys on this Mac (iCloud Keychain)
 
