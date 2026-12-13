@@ -15,6 +15,16 @@ while IFS= read -r -d '' b; do
   flags=$(codesign -dvv "$b" 2>&1 | grep -E '^CodeDirectory' || true)
   case "$b" in *.app|*.framework) echo "$flags" | grep -q 'runtime' && ok "hardened runtime: ${b##*/} ($cid)" || bad "no hardened runtime: $b";; esac
 done < <(find "$app" \( -name '*.app' -o -name '*.framework' \) -not -path '*/Versions/[A-Z]*/*/*/*/*' -print0)
+# Passkeys on this Mac: with an embedded profile, the app must carry the
+# managed entitlement (and the profile must grant it).
+if [ -f "$app/Contents/embedded.provisionprofile" ]; then
+  ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null || true)
+  grep -q 'com.apple.developer.web-browser.public-key-credential' <<<"$ents" \
+    && ok "passkey entitlement (iCloud Keychain)" || bad "embedded profile but no passkey entitlement"
+  security cms -D -i "$app/Contents/embedded.provisionprofile" 2>/dev/null \
+    | grep -q 'com.apple.developer.web-browser.public-key-credential' \
+    && ok "profile grants the passkey entitlement" || bad "profile does not grant the passkey entitlement"
+fi
 if [ "$mode" = "--expect-developer-id" ]; then
   info=$(codesign -dvv "$app" 2>&1 || true)
   grep -q 'Authority=Developer ID Application' <<<"$info" && ok "Developer ID authority" || bad "not Developer ID signed"

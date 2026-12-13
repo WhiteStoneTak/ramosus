@@ -32,6 +32,34 @@ entitlements on the main app so camera/microphone/location/USB prompts work unde
 entitlements): those are *restricted* entitlements that require an Apple provisioning profile for `com.wovol.ramosus`.
 Consequence: no platform passkeys/iCloud-Keychain passkey integration in v1 unless the owner creates such a profile.
 
+## Passkeys on this Mac (iCloud Keychain)
+
+Chromium offers the passkeys saved on this Mac only when the app carries Apple's
+managed entitlement `com.apple.developer.web-browser.public-key-credential`
+(`device/fido/mac/icloud_keychain_sys.mm`, `ProcessHasEntitlement`). Without it
+only "another device / QR code" appears. Ad-hoc builds can never have it.
+
+1. Owner: request "macOS Web Browser Public Key Credential" for the App ID
+   `com.wovol.ramosus` (submitted 2026-12-13, awaiting Apple).
+2. Owner, after approval: in Certificates, IDs & Profiles, enable the capability
+   on the explicit App ID and create a **Developer ID** provisioning profile for
+   it (regenerate it if it was made before approval). Download it.
+3. Sign with it (the profile is checked first; a mismatch stops before anything
+   is signed):
+   `RAMOSUS_SIGN_IDENTITY="Developer ID Application: … (TEAMID)" RAMOSUS_PROVISION_PROFILE=/path/Ramosus.provisionprofile mac/release/sign.sh Ramosus.app`
+4. `mac/release/verify.sh Ramosus.app --expect-developer-id` checks the
+   entitlement and that the embedded profile grants it; then notarize.
+5. Check by hand on a site with a saved passkey: the sheet offers "this Mac"
+   (Touch ID) rather than only QR.
+
+`mac/release/provision.py` adds only `com.apple.application-identifier`,
+`com.apple.developer.team-identifier` and the passkey entitlement to
+`entitlements/app.plist` (as `chrome/app/app-entitlements-chrome.plist` does);
+it refuses expired, development-only, wildcard, wrong-team or non-macOS
+profiles. Not verified yet: a real approved profile (none exists until Apple
+approves), and whether Sparkle's updates keep the profile (they replace the
+whole signed bundle, so they should).
+
 ## Bundle-id change impact (`io.github.whitestonetak.ramosus` → `com.wovol.ramosus`)
 - Profile dir `~/Library/Application Support/Ramosus`, Keychain item "Ramosus Safe Storage": keyed by the *product name*, unchanged → existing profiles keep working, nothing migrated or deleted.
 - Only per-bundle-id macOS state is new: NSUserDefaults domain (`~/Library/Preferences/<id>.plist`: window-frame autosave etc.), TCC permission grants (camera/mic/location re-prompt), default-browser registration, Launch Services record. All are re-created; the old plist (dev test residue) is left in place.

@@ -8,6 +8,14 @@
 # RAMOSUS_SIGN_IDENTITY is a certificate name or SHA-1 from
 # `security find-identity -v -p codesigning`, e.g. "Developer ID Application: NAME (TEAMID)".
 # Nothing secret is read or stored here; the private key stays in the Keychain.
+#
+# Passkeys saved on this Mac (iCloud Keychain) need Apple's managed entitlement
+# com.apple.developer.web-browser.public-key-credential. Once Apple approves it,
+# download the Developer ID provisioning profile for com.wovol.ramosus and set
+#   RAMOSUS_PROVISION_PROFILE=/path/to/Ramosus.provisionprofile
+# The profile is checked (mac/release/provision.py), embedded as
+# Contents/embedded.provisionprofile, and the app is signed with the passkey
+# entitlements. Without the variable nothing changes.
 set -euo pipefail
 _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 app="${1:?usage: sign.sh <Ramosus.app>}"
@@ -29,6 +37,18 @@ if [ "$id" = "-" ]; then
     /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$tmp/$n.plist"
   done
   ent="$tmp"
+fi
+
+app_ent="$ent/app.plist"
+profile="${RAMOSUS_PROVISION_PROFILE:-}"
+if [ -n "$profile" ]; then
+  [ -f "$profile" ] || { echo "no such provisioning profile: $profile" >&2; exit 1; }
+  bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist")
+  ptmp="$(mktemp -d)"
+  python3 "$_here/provision.py" entitlements --profile "$profile" \
+    --base "$ent/app.plist" --bundle-id "$bundle_id" --identity "$id" \
+    --out "$ptmp/app.plist"
+  app_ent="$ptmp/app.plist"
 fi
 
 sign() { /usr/bin/codesign "${opts[@]}" "$@"; }
@@ -64,5 +84,9 @@ fi
 # 3. Any other embedded frameworks, then ours, then the app.
 while IFS= read -r -d '' f; do [ "$f" = "$fw" ] || sign "$f"; done < <(find "$app/Contents/Frameworks" -maxdepth 1 -name '*.framework' -print0)
 sign "$fw"
-sign --entitlements "$ent/app.plist" "$app"
+# The profile goes in before the app's own signature seals Contents/.
+if [ -n "$profile" ]; then
+  cp "$profile" "$app/Contents/embedded.provisionprofile"
+fi
+sign --entitlements "$app_ent" "$app"
 echo "signed: $app (identity: $id)"
