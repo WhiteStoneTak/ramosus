@@ -925,9 +925,13 @@ void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
       }
       ShowMultiSelectionDialog(
           browser, u"Choose Arc profiles",
-          u"Select one or more Arc profiles. Every selected profile becomes a "
-          u"separate Ramosus profile, keeping its Spaces and top saved tabs "
-          u"isolated from every other profile.",
+          IdentitiesEnabled()
+              ? u"Select one or more Arc profiles. Each becomes a Ramosus "
+                u"profile with its own sign-ins and history, and its Spaces "
+                u"join this window's bar."
+              : u"Select one or more Arc profiles. Every selected profile "
+                u"becomes a separate Ramosus profile, keeping its Spaces and "
+                u"top saved tabs isolated from every other profile.",
           choices, u"Continue",
           base::BindOnce(
               [](base::WeakPtr<BrowserWindowInterface> weak_browser,

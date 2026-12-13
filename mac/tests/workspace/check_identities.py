@@ -40,17 +40,15 @@ FLAGS = ["--no-proxy-server", "--enable-logging=stderr",
 
 def window_names(app):
     """Names of the process's windows that are on screen (orderOut ones are
-    not listed by System Events)."""
-    script = f"""
-function run() {{
-  const p = Application('System Events').processes.whose({{unixId: {app.proc.pid}}})[0];
-  return p.windows().map(w => {{ try {{ return w.name() || ''; }} catch (e) {{ return ''; }} }}).join('\\n');
-}}"""
+    not listed by System Events). AppleScript, not JXA: on macOS 27 a JXA
+    window's name() throws, which read as "no windows"."""
+    script = ('tell application "System Events" to get name of every window '
+              f'of (first process whose unix id is {app.proc.pid})')
     try:
-        out = driver.osa("-e", script, language="JavaScript")
+        out = driver.osa(script)
     except driver.DriverError:
         return []
-    return [n for n in out.splitlines() if n]
+    return [n.strip() for n in out.split(", ") if n.strip()]
 
 
 def buttons(app):
@@ -82,6 +80,19 @@ def press(app, label):
     return False
 
 
+# Window number, on screen or not, and size of the process's normal windows
+# (CoreGraphics: what is really on screen, independent of System Events).
+CG_WINDOWS = """
+import CoreGraphics
+let pid = Int(CommandLine.arguments[1])!
+let on = Set((CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]).map { $0[kCGWindowNumber as String] as! Int })
+for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as! [[String: Any]] where (w[kCGWindowOwnerPID as String] as? Int) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
+  let n = w[kCGWindowNumber as String] as! Int
+  let b = w[kCGWindowBounds as String] as! [String: Any]
+  if (b["Height"] as! Int) > 100 { print(n, on.contains(n) ? "on" : "off", b["Width"]!, b["Height"]!) }
+}
+"""
+
 R = {}
 fx = driver.Fixture()
 app = driver.App(ROOT, time.strftime("p-%Y%m%d-%H%M%S"), 9684)
@@ -109,33 +120,40 @@ try:
     R["other_identity_chip"] = bool(chips)
     app.screenshot(ROOT / "bar.png")
 
+    def shows_only(identity):
+        names = window_names(app)
+        return len(names) == 1 and names[0].endswith(" - " + identity)
+
     if chips:
-        own_before = window_names(app)
+        # Both windows are on screen at first, so the AX tree has the chips of
+        # both: each one names the Identity it goes to ("Home · Person 1").
+        # Pressing it must leave exactly that Identity's window on screen.
+        before = window_names(app)
+        first = chips[0].split(" · ", 1)[1]
         R["handoff_hides_current"] = press(app, chips[0]) and wait_for(
-            lambda: len(window_names(app)) == 1 and
-            any("beta" in n for n in window_names(app)), 10)
-        print("before:", own_before, "after handoff:", window_names(app), flush=True)
-        # Back: the visible (beta) window shows alpha's Space as a chip too.
+            lambda: shows_only(first), 10)
+        print("before:", before, "pressed:", chips[0], "after handoff:",
+              window_names(app), flush=True)
+        print("windows (CG):", subprocess.run(
+            ["swift", "-e", CG_WINDOWS, str(app.proc.pid)],
+            capture_output=True, text=True).stdout.strip(), flush=True)
+        # Back: the window now on screen offers the other Identity's Space.
         time.sleep(1.5)
-        back = [b for b in buttons(app) if " · " in b]
+        back = [b for b in buttons(app)
+                if " · " in b and not b.endswith(" · " + first)]
         print("chips in the other window:", back, flush=True)
+        second = back[0].split(" · ", 1)[1] if back else None
         R["handoff_back"] = bool(back) and press(app, back[0]) and wait_for(
-            lambda: len(window_names(app)) == 1 and
-            any("alpha" in n for n in window_names(app)), 10)
+            lambda: shows_only(second), 10)
         print("after going back:", window_names(app), flush=True)
 
     # Settings > Profiles.
     try:
-        script = f"""
-function run() {{
-  const p = Application('System Events').processes.whose({{unixId: {app.proc.pid}}})[0];
-  for (const item of p.menuBars[0].menuBarItems[1].menus[0].menuItems()) {{
-    let n = ''; try {{ n = item.name() || ''; }} catch (e) {{}}
-    if (n.startsWith('Settings')) {{ item.click(); return 'ok'; }}
-  }}
-  return 'none';
-}}"""
-        driver.osa("-e", script, language="JavaScript")
+        # AppleScript (JXA's name() throws on macOS 27).
+        driver.osa('tell application "System Events" to tell (first process '
+                   f'whose unix id is {app.proc.pid}) to click (first menu item '
+                   'of menu 1 of menu bar item 2 of menu bar 1 whose name '
+                   'starts with "Settings")')
         time.sleep(2)
         press(app, "Profiles")
         time.sleep(1.5)

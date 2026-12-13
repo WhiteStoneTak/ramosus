@@ -454,3 +454,11 @@
 
 - Unlocked run of `check_identities.py`: `two_windows` true, `other_identity_chip` true (chip "Home · Your Ramosus"; bar.png shows the other profile's Home with its badge in the Space bar). `handoff_hides_current`, `handoff_back`, `settings_profiles`, `clean_quit` false — but `window_names` returned [] even before the handoff and `profiles-ax.txt` is empty, i.e. the System Events queries returned nothing; the screen was found locked again right after (`CGSSessionScreenIsLocked = 1`), so these four are inconclusive, not failures. "Teardown watchdog expired" also appeared in a flag-less probe while locked, so the quit result needs an unlocked rerun too.
 - Resume: same command as checkpoint 46 with the screen kept unlocked (idle lock interrupts AX).
+
+## Checkpoint 48 — 2026-12-13 (real-app checks, unlocked runs)
+
+- check scripts fixed: on macOS 27 a JXA window's `name()` throws, so `window_names` read "no windows"; now AppleScript (window names, Settings menu click). Handoff expectations now follow the chip pressed (both windows are on screen at first, so the AX tree has both windows' chips).
+- `check_identities.py` (root78 build, isolated profile, mock keychain), two consecutive runs: two_windows, other_identity_chip, handoff_hides_current, handoff_back, settings_profiles all **true**. clean_quit false ("Teardown watchdog expired", exit 2) — **pre-existing**: the shipped notarized 8103.78.1 dist build exits 2 the same way with no flags (2/2 runs). Separate follow-up.
+- New `mac/tests/workspace/check_arc_import_identities.py` (synthetic export: Arc profiles Default + Personal via `--ramosus-import-arc-file`). Run 1: chooser, preview, **one_window true** (only the origin window on screen after importing two profiles), chips "Work · Arc — Personal", "Default Work · Arc — Default" present (the script's expected name was wrong, fixed since), clean_quit true. Settings > Import screenshot (import.png): only **Arc** (export given) and **Chrome and Others…**; Zen/Firefox not installed on this Mac and not shown. The script's AX read of those buttons came back empty (fixed to read any role; not yet rerun). Run 2 hit a locked screen (all false, inconclusive).
+- Profile chooser text now Arc-style when Identities are on.
+- Next: flip `kRamosusIdentities` to enabled by default, `mac/version.json` release 2, package/notarize/publish (owner).
