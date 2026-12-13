@@ -57,6 +57,12 @@ private key; Sparkle's own tools use it from your login Keychain (account
    python3 mac/release/updater_setup.py feed https://<host>/<path>/appcast.xml
    python3 mac/release/updater_setup.py status
    ```
+   Chosen (2026-12-13): `https://updates.wovol.com/ramosus/appcast.xml`.
+   wovol.com's DNS is on Cloudflare, so the simplest host is a Cloudflare R2
+   bucket with `updates.wovol.com` as its custom domain (static files, HTTPS
+   and CDN included); upload into its `ramosus/` folder. Any static HTTPS host
+   works if the URLs stay the same. Until the host serves the appcast,
+   updater-enabled builds just find no update.
 3. **Each release.**
    1. Raise `release` in `mac/version.json` by one. The app's
       `CFBundleVersion` becomes `<Chromium build>.<patch>.<release>`
