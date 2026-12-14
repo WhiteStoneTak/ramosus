@@ -94,6 +94,42 @@ installs only updates signed with the running app's certificate. Install a
 Developer-ID-signed, notarized build in `/Applications` once; from then on it
 updates itself.
 
+## One command: `mac/release/ship_release.py`
+
+The steps of "Each release" above, end to end:
+
+```bash
+python3 mac/release/ship_release.py --check        # preflight, changes nothing
+python3 mac/release/ship_release.py                # build → package → notarize → publish → upload → verify
+python3 mac/release/ship_release.py --from upload  # resume after a failure
+```
+
+Before it: raise `release` in `mac/version.json` and write
+`docs/ramosus/release-notes/r<release>.md`. The release owner runs it (it uses
+the Developer ID, the `ramosus-notary` profile, the Sparkle key and the R2
+credentials; it sends the app to Apple and the files to the bucket). It reads
+no secret itself.
+
+Preflight refuses to start a new release while the live appcast differs from
+`~/ramosus-releases/appcast.xml` (the last upload is unfinished), or when the
+release is not newer than the live one. Upload skips files already served with
+the same size and sends `appcast.xml` last with `Cache-Control: no-cache`.
+Verify compares every served size and the live appcast's bytes with the local
+files.
+
+One-time setup (outside the repository):
+
+1. Cloudflare dashboard › R2 › Manage API tokens: a token with **Object Read &
+   Write** on the bucket behind `updates.wovol.com`.
+2. `aws configure --profile ramosus-r2`: the token's Access Key ID and Secret,
+   region `auto`.
+3. `~/.config/ramosus/release.json`:
+   ```json
+   {"vendor_root": "/Volumes/Development/ramosus-verify/root78",
+    "endpoint": "https://<account id>.r2.cloudflarestorage.com",
+    "bucket": "<bucket name>", "aws_profile": "ramosus-r2"}
+   ```
+
 ## Checking it locally
 
 ```bash

@@ -54,7 +54,12 @@ def appcast_items(path):
     """[(version, enclosure url, edSignature)] of an appcast; [] if none yet."""
     if not path.exists():
         return []
-    root = ET.parse(path).getroot()
+    return appcast_items_from_bytes(path.read_bytes())
+
+
+def appcast_items_from_bytes(data):
+    """appcast_items for an appcast already in memory (e.g. the live one)."""
+    root = ET.fromstring(data)
     items = []
     for item in root.iter("item"):
         enclosure = item.find("enclosure")

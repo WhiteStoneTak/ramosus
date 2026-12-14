@@ -1,0 +1,94 @@
+"""mac/release/ship_release.py: the one-command release. Pure helpers only;
+nothing is built, sent to Apple or uploaded here."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "mac/release"))
+import publish_update as pu  # noqa: E402
+import ship_release as sr  # noqa: E402
+
+FEED = "https://updates.example.test/ramosus/appcast.xml"
+APPCAST = b"""<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+<channel><title>Ramosus</title>
+<item><sparkle:version>8103.78.2</sparkle:version>
+<enclosure url="https://updates.example.test/ramosus/Ramosus-157.0.8103.78-r2.zip"
+ sparkle:edSignature="sig2" length="10" type="application/octet-stream"/></item>
+<item><sparkle:version>8103.78.1</sparkle:version>
+<enclosure url="https://updates.example.test/ramosus/Ramosus-157.0.8103.78-r1.zip"
+ sparkle:edSignature="sig1" length="10" type="application/octet-stream"/></item>
+</channel></rss>"""
+
+
+class HelpersTest(unittest.TestCase):
+    def test_developer_identity(self):
+        out = ('  1) ABC "Apple Development: A (X)"\n'
+               '  2) DEF "Developer ID Application: Someone (TEAM123)"\n'
+               '     2 valid identities found\n')
+        self.assertEqual(sr.developer_identity(out),
+                         "Developer ID Application: Someone (TEAM123)")
+        for bad in ("", out + '  3) GHI "Developer ID Application: Other (T2)"\n'):
+            with self.assertRaises(sr.ShipError):
+                sr.developer_identity(bad)
+
+    def test_release_number(self):
+        self.assertEqual(sr.release_number('{"release": 3}'), 3)
+        for bad in ('{"release": 0}', '{"release": "2"}', '{"release": true}'):
+            with self.assertRaises(sr.ShipError):
+                sr.release_number(bad)
+        sr.release_number((ROOT / "mac/version.json").read_text())
+
+    def test_keys_and_urls_follow_the_feed(self):
+        self.assertEqual(sr.object_key(FEED, "a.zip"), "ramosus/a.zip")
+        self.assertEqual(sr.object_key("https://u.test/appcast.xml", "a.zip"), "a.zip")
+        self.assertEqual(sr.file_url(FEED, "a.zip"),
+                         "https://updates.example.test/ramosus/a.zip")
+
+    def test_versions(self):
+        items = pu.appcast_items_from_bytes(APPCAST)
+        self.assertEqual(sr.newest_version(items), "8103.78.2")
+        self.assertEqual(sr.release_of("8103.78.2"), 2)
+        self.assertIsNone(sr.release_of("8103.78"))
+        self.assertIsNone(sr.newest_version([]))
+
+    def test_uploads_skip_published_files_and_appcast_goes_last(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for name, size in (("r1.zip", 5), ("r2.zip", 7), ("x.delta", 3), ("appcast.xml", 2)):
+                p = Path(d, name)
+                p.write_bytes(b"x" * size)
+                paths.append(p)
+            todo = sr.plan_uploads(paths, {"r1.zip": 5, "r2.zip": 6, "x.delta": None})
+            self.assertEqual([p.name for p in todo], ["r2.zip", "x.delta", "appcast.xml"])
+            todo = sr.plan_uploads(paths, {"r1.zip": 5, "r2.zip": 7, "x.delta": 3})
+            self.assertEqual([p.name for p in todo], ["appcast.xml"])
+
+    def test_settings_needed_per_stage(self):
+        self.assertEqual(sr.settings_problems({}, ["verify"]), [])
+        self.assertEqual(len(sr.settings_problems({}, ["upload"])), 2)
+        self.assertTrue(sr.settings_problems({}, ["build"]))
+        ok = {"vendor_root": "/x", "bucket": "b", "endpoint": "https://a.test"}
+        self.assertEqual(sr.settings_problems(ok, sr.STAGES), [])
+        self.assertTrue(sr.settings_problems(dict(ok, endpoint="http://a.test"), ["upload"]))
+
+    def test_stage_order_matches_the_runbook(self):
+        self.assertEqual(sr.STAGES, ["build", "package", "notarize", "publish",
+                                     "upload", "verify"])
+        source = (ROOT / "mac/release/ship_release.py").read_text()
+        # No secret handling of its own: tools read the Keychain / ~/.aws.
+        for word in ("find-generic-password", "aws_secret_access_key", "-x "):
+            self.assertNotIn(word, source)
+        self.assertIn('"--cache-control", "no-cache"', source)
+        self.assertIn('"User-Agent": "ramosus-release/1"', source)
+
+    def test_settings_live_outside_the_repo(self):
+        self.assertFalse(str(sr.SETTINGS).startswith(str(ROOT)))
+        json.dumps({"ok": True})
+
+
+if __name__ == "__main__":
+    unittest.main()
