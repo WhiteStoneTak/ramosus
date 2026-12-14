@@ -462,3 +462,11 @@
 - New `mac/tests/workspace/check_arc_import_identities.py` (synthetic export: Arc profiles Default + Personal via `--ramosus-import-arc-file`). Run 1: chooser, preview, **one_window true** (only the origin window on screen after importing two profiles), chips "Work · Arc — Personal", "Default Work · Arc — Default" present (the script's expected name was wrong, fixed since), clean_quit true. Settings > Import screenshot (import.png): only **Arc** (export given) and **Chrome and Others…**; Zen/Firefox not installed on this Mac and not shown. The script's AX read of those buttons came back empty (fixed to read any role; not yet rerun). Run 2 hit a locked screen (all false, inconclusive).
 - Profile chooser text now Arc-style when Identities are on.
 - Next: flip `kRamosusIdentities` to enabled by default, `mac/version.json` release 2, package/notarize/publish (owner).
+
+## Checkpoint 49 — 2026-12-14 (Identities on by default, release 2 built)
+
+- Owner approved ("Turn it on"). `kRamosusIdentities` → `FEATURE_ENABLED_BY_DEFAULT` (ramosus_workspace.cc); contract tests updated in the same commit (`test_flags_off_by_default` list, `test_flag_declared_default_on`). PROFILES_SPEC says "release 2 から既定でオン". Studio stays off (only Developer Mode needs it; the bar and handoff do not).
+- `mac/version.json` release 2. Release notes: `docs/ramosus/release-notes/r2.md`.
+- Verified: Python 276 PASS; `mac/build.sh` (root78) EXIT 0, `CFBundleVersion 8103.78.2`, Sparkle feed embedded. Not re-run in the real app after the flip (owner on the Mac); the flag-on behaviour was checked in checkpoint 48 with `--enable-features`.
+- Known: quit "Teardown watchdog expired" (exit 2) is pre-existing in 8103.78.1 too.
+- Next (owner, one at a time): `RAMOSUS_SIGN_IDENTITY="Developer ID Application: …" mac/package.sh` → `mac/release/notarize.sh` → `python3 mac/release/publish_update.py dist/Ramosus.app ~/ramosus-releases --notes docs/ramosus/release-notes/r2.md` → upload the listed files to R2 `ramosus/`, `appcast.xml` last.

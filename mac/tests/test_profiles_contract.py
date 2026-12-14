@@ -104,12 +104,13 @@ class IdentityCoreContractTest(unittest.TestCase):
         self.assertNotIn("hide_current = true", full)
         self.assertNotIn("plan.frame =", full)
 
-    def test_flag_declared_default_off(self):
+    def test_flag_declared_default_on(self):
+        """On by default since release 2 (real-app checks passed, bb69c8d)."""
         header = (RAMOSUS / "ramosus_workspace.h").read_text()
         source = (RAMOSUS / "ramosus_workspace.cc").read_text()
         self.assertIn("BASE_DECLARE_FEATURE(kRamosusIdentities);", header)
         self.assertIn("BASE_FEATURE(kRamosusIdentities, "
-                      "base::FEATURE_DISABLED_BY_DEFAULT);", source)
+                      "base::FEATURE_ENABLED_BY_DEFAULT);", source)
 
     def test_target_registered_and_covered(self):
         build = (RAMOSUS / "tests/BUILD.gn").read_text()

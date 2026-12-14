@@ -36,14 +36,14 @@ Arc の問題①（Profile と Space の違いが分かりにくい）を避け�
 
 | 段階 | 内容 | 要点 |
 |---|---|---|
-| **P2** 1 つのウィンドウの体験 | Spaces バーに全 Identity の Space を並べる（Identity ごとに小さな印）。別 Identity の Space を選ぶと、そのプロフィールのウィンドウを今のウィンドウと同じ位置と大きさで前に出し、今のウィンドウは隠す（ウィンドウの引き継ぎ） | **P2a として実装済み（`kRamosusIdentities`、既定はオフ）**。下の 3.1。オーナーの実機確認が残る: Dock とアプリスイッチャーでの見え方、フルスクリーンとステージマネージャ |
-| P2 | Space の一覧と検索 | Arc の問題②（Space が増えると探せない）。⌘K のコマンドバーと、名前付きの縦の一覧。**P2b として実装済み（`kRamosusIdentities`、既定はオフ）**。下の 3.2。見た目とキーボード操作はオーナーの実機確認が残る |
-| P3 リンクの振り分け | 外部から開いたリンクを、ルール（ドメイン、送り元のアプリ）で Identity と Space へ送る（Air Traffic Control） | 既存の「他のアプリからのリンク」（Little）を拡張する。**ドメインのルールを実装済み（`kRamosusIdentities`、既定はオフ）**。送り元のアプリのルールは保存できるが使わない（下の 3.3） |
+| **P2** 1 つのウィンドウの体験 | Spaces バーに全 Identity の Space を並べる（Identity ごとに小さな印）。別 Identity の Space を選ぶと、そのプロフィールのウィンドウを今のウィンドウと同じ位置と大きさで前に出し、今のウィンドウは隠す（ウィンドウの引き継ぎ） | **P2a として実装済み（`kRamosusIdentities`、release 2 から既定でオン）**。下の 3.1。オーナーの実機確認が残る: Dock とアプリスイッチャーでの見え方、フルスクリーンとステージマネージャ |
+| P2 | Space の一覧と検索 | Arc の問題②（Space が増えると探せない）。⌘K のコマンドバーと、名前付きの縦の一覧。**P2b として実装済み（`kRamosusIdentities`、release 2 から既定でオン）**。下の 3.2。見た目とキーボード操作はオーナーの実機確認が残る |
+| P3 リンクの振り分け | 外部から開いたリンクを、ルール（ドメイン、送り元のアプリ）で Identity と Space へ送る（Air Traffic Control） | 既存の「他のアプリからのリンク」（Little）を拡張する。**ドメインのルールを実装済み（`kRamosusIdentities`、release 2 から既定でオン）**。送り元のアプリのルールは保存できるが使わない（下の 3.3） |
 | P3 共有の選択 | Favorites をプロフィール間で共有するかを選べるようにする | Chromium は Cookie を共有できない。共有するのは Ramosus 側のデータ（Favorites、Spaces の設定）だけ。**設定と、プロフィールを開いたときの統合を実装済み（`kRamosusIdentities`）**。変更をその場で他のプロフィールへ送ることと、削除を伝えることはまだ（3.3） |
 | P4 タブ単位の Identity | 1 つの Space の中で、管理者・一般・未ログインのタブを並べる | **見送り**（3.4）。Studio の Responsive Canvas（ST4）で扱う |
 | P4 作業状態の復元 | Space に「どこまでやったか」「次にやること」「使っていたローカルサーバ」を持たせる | **見送り**（3.4）。Activity と Rewind との統合が先 |
 
-### 3.1 P2a で作ったもの（`kRamosusIdentities`、既定はオフ）
+### 3.1 P2a で作ったもの（`kRamosusIdentities`、release 2 から既定でオン）
 
 フラグがオフのときは何も変わらない（Spaces バーは新しいコードを通らず、監視も登録しない）。
 
@@ -62,7 +62,7 @@ Arc の問題①（Profile と Space の違いが分かりにくい）を避け�
 - **Arc からの取り込み**（`ramosus_import.cc` の `ArcMultiProfileImport`）: フラグがオンなら、Arc のプロフィールごとに作った Ramosus プロフィールのウィンドウは、Space を入れ終えたところで隠す（`TuckAwayIdentityWindow`。handoff と同じく、残すウィンドウを前に出してから `orderOut`。シートが開いているときと、残すウィンドウが見えていないときは隠さない）。取り込んだ Space は取り込みを始めたウィンドウのバーに並び、結果のダイアログもそのウィンドウに出る。フラグがオフなら従来どおり、プロフィールごとにウィンドウが残る。
 - **Settings › Profiles**: フラグがオンなら説明を「プロフィールはアカウントのまとまり。各 Space が 1 つを使い、すべてのプロフィールの Space が 1 つのバーに並ぶ」に変え、「All Spaces…」（Space の一覧）を置く。「Manage Profiles…」（名前の変更と削除）は Chromium の画面のまま。
 
-### 3.2 P2b で作ったもの: Space の一覧と検索（`kRamosusIdentities`、既定はオフ）
+### 3.2 P2b で作ったもの: Space の一覧と検索（`kRamosusIdentities`、release 2 から既定でオン）
 
 フラグがオフのときは何も変わらない（コマンドバーは従来の「Switch to 〈Space〉 Space」を出し、Spaces バーの「…」は従来のメニューを開く）。フラグがオンでも、シークレットとゲストのウィンドウ、Spaces をまだ読み終えていないウィンドウでは従来どおり（`SpaceSearchAvailable`）。
 
@@ -76,7 +76,7 @@ Arc の問題①（Profile と Space の違いが分かりにくい）を避け�
 - **新しさの順（recency）**: 保存しない、メモリの中だけ。起動してから表示された Space（P2a の切り替えと、各プロフィールの Spaces の変化のときに表示中の Space を記録、最大 200）を新しい順に、その後に各ウィンドウが表示している Space をウィンドウの最近使った順に並べる。どちらにもない Space はバーの順。再起動すると忘れる。これは `SearchSpaces` の同点の並べ替えにだけ使う。
 - **トレードオフ（正直に）**: Spaces の変化（名前の変更など）でも、そのプロフィールの表示中の Space が「最近」に上がる。「Spaces の変化で記録する表示中の Space」は `ShownSpaceId(profile)`（プロフィール単位）なので、同じプロフィールのウィンドウが 2 つあると、どちらのウィンドウの Space かは区別しない。Unicode の大文字と小文字の同一視は ASCII だけ（`identity` の検索の制約、ICU を使っていない）。チップが入りきるときは「…」がないので、一覧はコマンド「All Spaces」から開く。
 
-### 3.3 P3 で作ったもの: リンクの振り分けと Favorites の共有（`kRamosusIdentities`、既定はオフ）
+### 3.3 P3 で作ったもの: リンクの振り分けと Favorites の共有（`kRamosusIdentities`、release 2 から既定でオン）
 
 フラグがオフのときは何も変わらない。他のアプリからのリンクは従来どおり `ShouldOpenInLittle`／`OpenLittle` の古い判断（Little か、最後のウィンドウのタブ）で開き、Settings › Profiles は従来の「Manage Profiles…」だけ、共有のファイルは読みもしない。
 
