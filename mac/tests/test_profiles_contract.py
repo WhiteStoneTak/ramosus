@@ -207,12 +207,23 @@ class IdentityRuntimeContractTest(unittest.TestCase):
                         body.index("browser->GetWindow()->Hide()"))
         self.assertIn("RememberHidden(browser)", body)
         importer = (RAMOSUS / "ramosus_import.cc").read_text()
+        # Another profile's window is ordered out as soon as it opens, before
+        # its Spaces are filled in (no window per profile flashes up and
+        # stays); a second try follows the commit.
+        opened = importer[importer.index("void OnBrowserOpened("):]
+        opened = opened[:opened.index("void OnSpacesChanged(")]
+        self.assertLess(opened.index("TuckAwayIdentityWindow(browser, origin_.get())"),
+                        opened.index("ImportCurrent(browser->GetWeakPtr())"))
         commit = importer[importer.index("void ImportCurrent("):]
         commit = commit[:commit.index("void CompleteCurrent(")]
         self.assertLess(commit.index("CommitToBrowser("),
                         commit.index("TuckAwayIdentityWindow("))
-        self.assertIn("IdentitiesEnabled()", importer[
-            importer.index("void PreviewArcProfileImports("):])
+        # Arc's Default profile goes into this window: never tucked away.
+        self.assertIn("plan.destination != importer::ArcDestination::kCurrent && origin_",
+                      commit)
+        # The whole import runs in the import sheet.
+        sheet = importer[importer.index("void ShowArcProfileSheet("):]
+        self.assertIn("ShowImportSheet(", sheet)
 
     def test_no_startup_profile_picker_with_flag(self):
         patch = (REPO / "mac/patches/after-linux/"

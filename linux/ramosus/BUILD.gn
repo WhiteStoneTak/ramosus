@@ -43,6 +43,8 @@ source_set("ramosus") {
     "ramosus_import.cc",
     "ramosus_import.h",
     "ramosus_import_parser.h",
+    "ramosus_import_sheet.cc",
+    "ramosus_import_sheet.h",
     "ramosus_json_file.cc",
     "ramosus_json_file.h",
     "ramosus_layout.h",

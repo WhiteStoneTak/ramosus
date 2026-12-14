@@ -1,4 +1,6 @@
 #include <iostream>
+#include <string>
+#include <vector>
 
 #include "base/check.h"
 #include "base/files/file_path.h"
@@ -156,7 +158,7 @@ void ArcProfilesAndTopTabs() {
         "directoryBasename":"Personal","machineID":"machine-one"}}},
         "containerIDs":["pinned","P1"]},
       "S1b",{"title":"Second","profile":{"custom":{"_0":{
-        "directoryBasename":"Personal","machineID":"machine-one"}}},
+        "directoryBasename":"Personal","machineID":"machine-two"}}},
         "containerIDs":["pinned","P1b"]},
       "S2",{"title":"Default Work","profile":{"default":true},
         "containerIDs":["pinned","P2"]}
@@ -166,55 +168,163 @@ void ArcProfilesAndTopTabs() {
     ]}]}
   })"));
   CHECK(imported.found);
+  // A Space synced from another Mac (machine-two) is still the same Arc
+  // profile: one profile per folder (owner report: one Arc profile became
+  // several). Arc's main profile comes first.
   CHECK_EQ(imported.profiles.size(), 2u);
-  const auto& custom = imported.profiles[0];
-  CHECK_EQ(custom.name, "Personal");
-  CHECK(!custom.is_default);
-  CHECK_EQ(custom.spaces.size(), 2u);
-  CHECK_EQ(custom.spaces[0].tabs[0].url, "https://one-space-a.test/");
-  CHECK_EQ(custom.spaces[1].tabs[0].url, "https://one-space-b.test/");
-  CHECK_EQ(custom.favorites.size(), 1u);
-  CHECK_EQ(custom.favorites[0].url, "https://one-top.test/");
-  const auto& standard = imported.profiles[1];
+  const auto& standard = imported.profiles[0];
   CHECK_EQ(standard.name, "Default");
   CHECK(standard.is_default);
   CHECK_EQ(standard.spaces.size(), 1u);
   CHECK_EQ(standard.spaces[0].tabs[0].url, "https://two-space.test/");
   CHECK_EQ(standard.favorites.size(), 1u);
   CHECK_EQ(standard.favorites[0].url, "https://two-top.test/");
+  const auto& custom = imported.profiles[1];
+  CHECK_EQ(custom.name, "Personal");
+  CHECK_EQ(custom.id, "dir:Personal");
+  CHECK(!custom.is_default);
+  CHECK_EQ(custom.spaces.size(), 2u);
+  CHECK_EQ(custom.spaces[0].tabs[0].url, "https://one-space-a.test/");
+  CHECK_EQ(custom.spaces[1].tabs[0].url, "https://one-space-b.test/");
+  CHECK_EQ(custom.favorites.size(), 1u);
+  CHECK_EQ(custom.favorites[0].url, "https://one-top.test/");
+}
+
+void ArcNamesOrderIconsAndContainers() {
+  // Arc's own names for its profiles, from its Local State.
+  const auto names = mori::importer::ParseArcProfileNames(Json(R"({
+    "profile":{"info_cache":{
+      "Default":{"name":"Personal"},
+      "Profile 1":{"name":"Work"},
+      "Profile 2":{"name":"  "}}}})"));
+  CHECK_EQ(names.size(), 2u);
+  CHECK_EQ(names.at("Profile 1"), "Work");
+  CHECK(mori::importer::ParseArcProfileNames(Json("[]")).empty());
+
+  const auto imported = mori::importer::ParseArcSidebar(Json(R"({
+    "firebaseSyncState":{"syncData":{"orderedSpaceIDs":{"value":["S3","S1"]}}},
+    "sidebar":{"containers":[
+      {"littleBrowser":{}},{"items":[
+        "L",{"id":"L","childrenIds":["lt"]},
+        "lt",{"id":"lt","data":{"tab":{"savedURL":"https://little.test/"}}}
+      ]},
+      {"global":{}},{"items":[
+        "A",{"id":"A","childrenIds":["a1"]},
+        "B",{"id":"B","childrenIds":["b1"]},
+        "C",{"id":"C","childrenIds":["c1"]},
+        "a1",{"id":"a1","data":{"tab":{"savedURL":"https://a.test/"}}},
+        "b1",{"id":"b1","data":{"tab":{"savedURL":"https://b.test/"}}},
+        "c1",{"id":"c1","data":{"tab":{"savedURL":"https://c.test/"}}}
+      ],"spaces":[
+        "S1",{"id":"S1","title":"One","profile":{"default":{}},
+          "containerIDs":["pinned","A"],
+          "customInfo":{"iconType":{"emoji_v2":"🏡","emoji":127969},
+            "windowTheme":{"background":{"single":{"_0":{"style":{"color":{"_0":{
+              "blendedSingleColor":{"_0":{"color":{
+                "red":1.2,"green":0.5,"blue":0,"alpha":1}}}}}}}}}}}},
+        "S2",{"id":"S2","title":"Two","profile":{"custom":{"_0":{
+          "directoryBasename":"Profile 1","machineID":"m"}}},
+          "containerIDs":["pinned","B"],
+          "customInfo":{"iconType":{"icon":"planet"},
+            "windowTheme":{"background":{"single":{"_0":{"style":{"color":{"_0":{
+              "blendedGradient":{"_0":{"baseColors":[
+                {"red":0,"green":0,"blue":1},{"red":0,"green":1,"blue":0},
+                {"red":1,"green":1,"blue":1}]}}}}}}}}}}},
+        "S3",{"id":"S3","title":"Three","profile":{"default":true},
+          "containerIDs":["pinned","C"],
+          "customInfo":{"iconType":{"emoji":128512}}}
+      ]}
+    ]}
+  })"), names);
+  CHECK(imported.found);
+  CHECK_EQ(imported.profiles.size(), 2u);
+  // The main window's payload (after {"global":{}}), not Little Arc's.
+  const auto& main = imported.profiles[0];
+  CHECK(main.is_default);
+  CHECK_EQ(main.name, "Personal");
+  // Arc's order: S3 before S1.
+  CHECK_EQ(main.spaces.size(), 2u);
+  CHECK_EQ(main.spaces[0].name, "Three");
+  CHECK_EQ(main.spaces[1].name, "One");
+  CHECK_EQ(main.spaces[1].icon, "🏡");             // emoji_v2 wins.
+  CHECK_EQ(main.spaces[0].icon, "\xF0\x9F\x98\x80");  // U+1F600 from a number.
+  CHECK_EQ(main.spaces[1].colors.size(), 1u);
+  CHECK_EQ(main.spaces[1].colors[0], 0xFF8000u);    // Clamped extended sRGB.
+  const auto& work = imported.profiles[1];
+  CHECK_EQ(work.name, "Work");
+  CHECK_EQ(work.spaces[0].icon, "globe");            // Arc's "planet".
+  CHECK_EQ(work.spaces[0].colors.size(), 2u);        // First two stops.
+  CHECK_EQ(work.spaces[0].colors[0], 0x0000FFu);
+  CHECK_EQ(work.spaces[0].colors[1], 0x00FF00u);
+  CHECK(mori::importer::ArcIconToLucide("nonexistent").empty());
+  CHECK(mori::importer::Utf8FromCodePoint(0xD800).empty());
 }
 
 void ArcMultiProfileImportPlan() {
-  mori::importer::Imported imported;
-  imported.found = true;
-  for (size_t i = 0; i < 2; ++i) {
-    mori::importer::ImportedProfile profile;
-    profile.id = i == 0 ? "work" : "personal";
-    profile.name = i == 0 ? "Work" : "Work";
-    profile.favorites.push_back(
-        {i == 0 ? "https://work-top.test/" : "https://personal-top.test/",
-         "Top", std::nullopt});
-    profile.spaces.push_back(
-        {"Shared",
-         {{i == 0 ? "https://work-space.test/" : "https://personal-space.test/",
-           "Space", std::nullopt}}});
-    imported.profiles.push_back(std::move(profile));
-  }
-
-  // Selection order is retained, repeated or invalid rows are ignored, and
-  // both source and existing Ramosus names get deterministic suffixes.
+  using mori::importer::ArcDestination;
+  auto profiles = [] {
+    mori::importer::Imported imported;
+    imported.found = true;
+    const char* ids[] = {"default", "dir:Profile 1", "dir:Profile 2",
+                         "dir:Profile 3"};
+    const char* names[] = {"Personal", "Work", "Client", "Work"};
+    for (size_t i = 0; i < 4; ++i) {
+      mori::importer::ImportedProfile profile;
+      profile.id = ids[i];
+      profile.name = names[i];
+      profile.is_default = i == 0;
+      profile.favorites.push_back(
+          {"https://top-" + std::to_string(i) + ".test/", "Top", std::nullopt});
+      profile.spaces.push_back(
+          {"Space", {{"https://space-" + std::to_string(i) + ".test/", "S",
+                      std::nullopt}}});
+      imported.profiles.push_back(std::move(profile));
+    }
+    return imported;
+  };
+  const std::vector<mori::importer::ExistingProfile> existing = {
+      {"Default", "Your Ramosus"},
+      {"Profile 4", "Arc — Client"},  // Made by an earlier version.
+      {"Profile 7", "Renamed by the user"},
+  };
+  const mori::importer::ExistingProfile current = {"Default", "Your Ramosus"};
+  // Arc's Default goes into this window's profile; a remembered target is
+  // reused even after a rename; an old "Arc — <name>" profile is reused; the
+  // rest are new, two "Work"s getting distinct names. Selection order is
+  // kept; repeats and invalid rows are ignored.
   auto plans = mori::importer::PlanArcProfileImports(
-      std::move(imported), {1, 0, 1, 99}, {"Arc — Work"});
+      profiles(), {0, 1, 2, 3, 1, 99}, existing, current,
+      {{"dir:Profile 1", "Profile 7"}, {"dir:Gone", "Profile 99"}});
+  CHECK_EQ(plans.size(), 4u);
+  CHECK(plans[0].destination == ArcDestination::kCurrent);
+  CHECK_EQ(plans[0].destination_dir, "Default");
+  CHECK_EQ(plans[0].source.favorites[0].url, "https://top-0.test/");
+  CHECK(plans[1].destination == ArcDestination::kExisting);
+  CHECK_EQ(plans[1].destination_dir, "Profile 7");
+  CHECK_EQ(plans[1].destination_name, "Renamed by the user");
+  CHECK(plans[2].destination == ArcDestination::kExisting);
+  CHECK_EQ(plans[2].destination_dir, "Profile 4");
+  CHECK(plans[3].destination == ArcDestination::kNew);
+  CHECK_EQ(plans[3].destination_name, "Work");
+  CHECK_EQ(plans[3].source.spaces[0].tabs[0].url, "https://space-3.test/");
+
+  // Importing the same Arc again with nothing remembered and no earlier
+  // profiles: Default still goes to this profile, a same-named profile is
+  // reused instead of making "Work 2" (owner report: re-imports doubled).
+  plans = mori::importer::PlanArcProfileImports(
+      profiles(), {1, 3}, {{"Default", "Me"}, {"Profile 5", "Work"}},
+      {"Default", "Me"});
   CHECK_EQ(plans.size(), 2u);
-  CHECK_EQ(plans[0].source.id, "personal");
-  CHECK_EQ(plans[0].destination_name, "Arc — Work 2");
-  CHECK_EQ(plans[0].source.favorites[0].url, "https://personal-top.test/");
-  CHECK_EQ(plans[0].source.spaces[0].tabs[0].url,
-           "https://personal-space.test/");
-  CHECK_EQ(plans[1].source.id, "work");
-  CHECK_EQ(plans[1].destination_name, "Arc — Work 3");
-  CHECK_EQ(plans[1].source.favorites[0].url, "https://work-top.test/");
-  CHECK_EQ(plans[1].source.spaces[0].tabs[0].url, "https://work-space.test/");
+  CHECK(plans[0].destination == ArcDestination::kExisting);
+  CHECK_EQ(plans[0].destination_dir, "Profile 5");
+  // The second "Work" cannot share it: a new profile, named apart.
+  CHECK(plans[1].destination == ArcDestination::kNew);
+  CHECK_EQ(plans[1].destination_name, "Work 2");
+
+  // No current profile (e.g. a Guest window): Default becomes a new profile.
+  plans = mori::importer::PlanArcProfileImports(profiles(), {0});
+  CHECK(plans[0].destination == ArcDestination::kNew);
+  CHECK_EQ(plans[0].destination_name, "Personal");
   CHECK(mori::importer::PlanArcProfileImports({}, {}).empty());
 }
 
@@ -350,6 +460,7 @@ int main() {
   ArcFolders();
   ChromeBookmarks();
   ArcProfilesAndTopTabs();
+  ArcNamesOrderIconsAndContainers();
   ArcMultiProfileImportPlan();
   EmptyFolders();
   NestedTreeLayout();

@@ -42,6 +42,11 @@ struct ImportedTab {
 struct ImportedSpace {
   std::string name;
   std::vector<ImportedTab> tabs;
+  // Arc only: its emoji, or a Lucide name for one of Arc's own icons ("" if
+  // none), and up to two theme colours as 0xRRGGBB (its solid colour or the
+  // first stops of its gradient).
+  std::string icon = {};
+  std::vector<uint32_t> colors = {};
 };
 
 // Why nothing was found, when nothing was: the app is not there, macOS
@@ -66,33 +71,100 @@ struct Imported {
   std::vector<ImportedProfile> profiles;
 };
 
-// One selected Arc identity and the distinct Ramosus browser profile it will
-// become. Moving the complete ImportedProfile prevents its Spaces or top saved
-// tabs from being flattened into another selected profile.
+// Where one selected Arc profile goes:
+//  kCurrent   the profile of the window the import runs in (Arc's Default
+//             profile: like Arc, the main profile is the one already open);
+//  kExisting  a Ramosus profile made for it by an earlier import (remembered,
+//             or with its name), so importing again adds to it;
+//  kNew       a new Ramosus profile named as in Arc.
+// Owner report: every import made new profiles, Default included, so a
+// re-import doubled them.
+enum class ArcDestination { kCurrent, kExisting, kNew };
+
 struct ArcProfileImport {
   ImportedProfile source;
+  ArcDestination destination = ArcDestination::kNew;
+  // The Ramosus profile's display name (kNew: the name it is created with).
   std::string destination_name;
+  // kCurrent / kExisting: the profile folder's base name ("Profile 3").
+  std::string destination_dir;
+};
+
+// A Ramosus profile the plan may reuse.
+struct ExistingProfile {
+  std::string dir;
+  std::string name;
 };
 
 inline std::vector<ArcProfileImport> PlanArcProfileImports(
     Imported imported,
     const std::vector<size_t>& selected,
-    const std::set<std::string>& existing_profile_names = {}) {
+    const std::vector<ExistingProfile>& existing = {},
+    const ExistingProfile& current = {},
+    const std::map<std::string, std::string>& remembered = {}) {
   std::vector<ArcProfileImport> out;
   std::set<size_t> planned;
-  std::set<std::string> used_names = existing_profile_names;
+  std::set<std::string> used_dirs;
+  std::set<std::string> used_names;
+  for (const ExistingProfile& profile : existing) {
+    used_names.insert(profile.name);
+  }
+  auto existing_dir = [&](std::string_view dir) -> const ExistingProfile* {
+    for (const ExistingProfile& profile : existing) {
+      if (profile.dir == dir) {
+        return &profile;
+      }
+    }
+    return nullptr;
+  };
   for (size_t index : selected) {
     if (index >= imported.profiles.size() || !planned.insert(index).second) {
       continue;
     }
-    ImportedProfile source = std::move(imported.profiles[index]);
-    const std::string base =
-        "Arc — " + (source.name.empty() ? std::string("Default") : source.name);
-    std::string destination = base;
-    for (size_t suffix = 2; !used_names.insert(destination).second; ++suffix) {
-      destination = base + " " + base::NumberToString(suffix);
+    ArcProfileImport plan;
+    plan.source = std::move(imported.profiles[index]);
+    const std::string name =
+        plan.source.name.empty() ? std::string("Arc") : plan.source.name;
+    const bool can_use_current =
+        !current.dir.empty() && !used_dirs.contains(current.dir);
+    if (plan.source.is_default && can_use_current) {
+      plan.destination = ArcDestination::kCurrent;
+      plan.destination_dir = current.dir;
+      plan.destination_name = current.name;
+      used_dirs.insert(current.dir);
+      out.push_back(std::move(plan));
+      continue;
     }
-    out.push_back({std::move(source), std::move(destination)});
+    // Remembered from an earlier import, if that profile is still there.
+    const ExistingProfile* reuse = nullptr;
+    if (auto it = remembered.find(plan.source.id); it != remembered.end()) {
+      reuse = existing_dir(it->second);
+    }
+    // Else a profile with its name, or the name earlier versions gave it.
+    if (!reuse) {
+      for (const ExistingProfile& profile : existing) {
+        if (profile.name == name || profile.name == "Arc — " + name) {
+          reuse = &profile;
+          break;
+        }
+      }
+    }
+    if (reuse && !used_dirs.contains(reuse->dir)) {
+      plan.destination = reuse->dir == current.dir ? ArcDestination::kCurrent
+                                                   : ArcDestination::kExisting;
+      plan.destination_dir = reuse->dir;
+      plan.destination_name = reuse->name;
+      used_dirs.insert(reuse->dir);
+      out.push_back(std::move(plan));
+      continue;
+    }
+    std::string destination = name;
+    for (size_t suffix = 2; !used_names.insert(destination).second; ++suffix) {
+      destination = name + " " + base::NumberToString(suffix);
+    }
+    plan.destination = ArcDestination::kNew;
+    plan.destination_name = std::move(destination);
+    out.push_back(std::move(plan));
   }
   return out;
 }
@@ -471,39 +543,252 @@ inline std::optional<ImportedTab> ArcTab(const base::DictValue& item) {
   return ImportedTab{*url, title, std::nullopt};
 }
 
-inline ImportedProfile ArcProfile(const base::DictValue* profile) {
+// Arc's user-visible profile names, from its Chromium "Local State"
+// (profile.info_cache.<folder>.name), by profile folder ("Default",
+// "Profile 1"). Empty when the file is missing or not understood.
+inline std::map<std::string, std::string> ParseArcProfileNames(
+    const base::Value& local_state) {
+  std::map<std::string, std::string> names;
+  const base::DictValue* cache =
+      local_state.is_dict()
+          ? local_state.GetDict().FindDictByDottedPath("profile.info_cache")
+          : nullptr;
+  if (!cache) {
+    return names;
+  }
+  for (const auto [folder, entry] : *cache) {
+    const std::string* name =
+        entry.is_dict() ? entry.GetDict().FindString("name") : nullptr;
+    if (name && !base::TrimWhitespaceASCII(*name, base::TRIM_ALL).empty()) {
+      names[folder] = *name;
+    }
+  }
+  return names;
+}
+
+// One Arc profile reference -> the profile it means on this Mac. A custom
+// reference is {"custom":{"_0":{"directoryBasename":...,"machineID":...}}}.
+// Arc profiles live on one Mac (its folder); Spaces synced from another Mac
+// carry that Mac's machineID with the same folder name, and must land in the
+// same profile, so the folder alone is the identity (owner report: one Arc
+// profile became several Ramosus profiles). `names` gives the name Arc shows.
+inline ImportedProfile ArcProfile(
+    const base::DictValue* profile,
+    const std::map<std::string, std::string>& names = {}) {
   ImportedProfile out;
-  if (!profile || profile->Find("default")) {
+  const base::DictValue* custom =
+      profile ? profile->FindDictByDottedPath("custom._0") : nullptr;
+  const std::string* directory =
+      custom ? Str(*custom, "directoryBasename") : nullptr;
+  if (!profile || profile->Find("default") || !custom ||
+      (directory && *directory == "Default")) {
     out.id = "default";
-    out.name = "Default";
+    auto it = names.find("Default");
+    out.name = it != names.end() ? it->second : "Default";
     out.is_default = true;
     return out;
   }
-
-  // Custom profiles are serialized as
-  // {"custom":{"_0":{"directoryBasename":...,"machineID":...}}}.
-  // The complete value is the identity: a display name alone is not unique.
-  base::JSONWriter::Write(*profile, &out.id);
-  const base::DictValue* custom = profile->FindDictByDottedPath("custom._0");
-  const std::string* directory =
-      custom ? Str(*custom, "directoryBasename") : nullptr;
-  out.name = directory && !directory->empty() ? *directory : "Arc profile";
+  if (directory && !directory->empty()) {
+    out.id = "dir:" + *directory;
+    auto it = names.find(*directory);
+    out.name = it != names.end() ? it->second : *directory;
+  } else {
+    // No folder: keep the whole reference as its identity.
+    base::JSONWriter::Write(*profile, &out.id);
+    out.name = "Arc profile";
+  }
   return out;
 }
 
-inline Imported ParseArcSidebar(const base::Value& json) {
+// Arc's own Space icons that have a counterpart in Ramosus's Lucide set
+// (ramosus_lucide_icons.inc). Others are left out (the Space keeps Ramosus's
+// default icon).
+inline std::string ArcIconToLucide(std::string_view arc) {
+  static constexpr std::pair<std::string_view, std::string_view> kMap[] = {
+      {"planet", "globe"},      {"flash", "zap"},
+      {"bolt", "zap"},          {"star", "star"},
+      {"heart", "heart"},       {"book", "book-open"},
+      {"briefcase", "briefcase"}, {"house", "house"},
+      {"home", "house"},        {"music", "music"},
+      {"code", "code"},         {"globe", "globe"},
+      {"leaf", "leaf"},         {"flame", "flame"},
+      {"moon", "moon"},         {"sun", "sun"},
+      {"gamecontroller", "gamepad-2"},
+      {"camera", "camera"},
+      {"pencil", "pencil"},     {"graduationcap", "graduation-cap"},
+      {"airplane", "plane"},
+      {"coffee", "coffee"},     {"gift", "gift"},
+      {"lightbulb", "lightbulb"}, {"rocket", "rocket"},
+      {"film", "film"},
+  };
+  for (const auto& [from, to] : kMap) {
+    if (from == arc) {
+      return std::string(to);
+    }
+  }
+  return {};
+}
+
+inline std::string Utf8FromCodePoint(int64_t cp) {
+  std::string out;
+  if (cp <= 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+    return out;
+  }
+  if (cp < 0x80) {
+    out += static_cast<char>(cp);
+  } else if (cp < 0x800) {
+    out += static_cast<char>(0xC0 | (cp >> 6));
+    out += static_cast<char>(0x80 | (cp & 0x3F));
+  } else if (cp < 0x10000) {
+    out += static_cast<char>(0xE0 | (cp >> 12));
+    out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+    out += static_cast<char>(0x80 | (cp & 0x3F));
+  } else {
+    out += static_cast<char>(0xF0 | (cp >> 18));
+    out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+    out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+    out += static_cast<char>(0x80 | (cp & 0x3F));
+  }
+  return out;
+}
+
+// customInfo.iconType: emoji_v2 (a string), emoji (a code point), or icon
+// (one of Arc's names).
+inline std::string ArcSpaceIcon(const base::DictValue& space) {
+  const base::DictValue* type = space.FindDictByDottedPath("customInfo.iconType");
+  if (!type) {
+    return {};
+  }
+  if (const std::string* emoji = type->FindString("emoji_v2");
+      emoji && !emoji->empty() && emoji->size() <= 32) {
+    return *emoji;
+  }
+  if (std::optional<double> cp = type->FindDouble("emoji")) {
+    if (std::string emoji = Utf8FromCodePoint(static_cast<int64_t>(*cp));
+        !emoji.empty()) {
+      return emoji;
+    }
+  }
+  if (const std::string* icon = type->FindString("icon")) {
+    return ArcIconToLucide(*icon);
+  }
+  return {};
+}
+
+// {"red":0-1,"green":..,"blue":..} (extended sRGB, clamped) -> 0xRRGGBB.
+inline std::optional<uint32_t> ArcColor(const base::Value* value) {
+  const base::DictValue* color = value ? value->GetIfDict() : nullptr;
+  if (!color) {
+    return std::nullopt;
+  }
+  uint32_t rgb = 0;
+  for (std::string_view channel : {"red", "green", "blue"}) {
+    std::optional<double> v = color->FindDouble(channel);
+    if (!v) {
+      return std::nullopt;
+    }
+    const double clamped = std::clamp(*v, 0.0, 1.0);
+    rgb = (rgb << 8) | static_cast<uint32_t>(clamped * 255.0 + 0.5);
+  }
+  return rgb;
+}
+
+// customInfo.windowTheme: the solid background colour, else the first two
+// gradient stops, else the palette's mid tone.
+inline std::vector<uint32_t> ArcSpaceColors(const base::DictValue& space) {
+  std::vector<uint32_t> out;
+  const base::DictValue* theme =
+      space.FindDictByDottedPath("customInfo.windowTheme");
+  if (!theme) {
+    return out;
+  }
+  const base::DictValue* style =
+      theme->FindDictByDottedPath("background.single._0.style.color._0");
+  if (style) {
+    if (auto c = ArcColor(style->FindByDottedPath(
+            "blendedSingleColor._0.color"))) {
+      out.push_back(*c);
+      return out;
+    }
+    if (const base::ListValue* stops =
+            style->FindListByDottedPath("blendedGradient._0.baseColors")) {
+      for (const base::Value& stop : *stops) {
+        if (auto c = ArcColor(&stop); c && out.size() < 2) {
+          out.push_back(*c);
+        }
+      }
+      if (!out.empty()) {
+        return out;
+      }
+    }
+  }
+  if (auto c = ArcColor(theme->FindByDottedPath("primaryColorPalette.midTone"))) {
+    out.push_back(*c);
+  }
+  return out;
+}
+
+// The order Arc shows its Spaces in, when the file keeps one.
+inline std::vector<std::string> ArcOrderedSpaceIds(const base::Value& json) {
+  std::vector<std::string> out;
+  if (!json.is_dict()) {
+    return out;
+  }
+  const base::ListValue* list = json.GetDict().FindListByDottedPath(
+      "firebaseSyncState.syncData.orderedSpaceIDs.value");
+  if (!list) {
+    list = json.GetDict().FindListByDottedPath(
+        "sidebarSyncState.container.value.orderedSpaceIDs");
+  }
+  if (list) {
+    for (const base::Value& id : *list) {
+      if (id.is_string()) {
+        out.push_back(id.GetString());
+      }
+    }
+  }
+  return out;
+}
+
+// The main window's sidebar payload: the one after the {"global":{}} marker
+// in Arc's flattened [marker, payload, ...] list. Little Arc and standalone
+// windows have payloads with "items" of their own, so "the last one with
+// items" could be the wrong window. Older files without the marker: the first
+// payload with both items and spaces, else the last with items.
+inline const base::DictValue* ArcMainContainer(
+    const base::ListValue& containers) {
+  for (size_t i = 0; i + 1 < containers.size(); ++i) {
+    const base::DictValue* marker = containers[i].GetIfDict();
+    const base::DictValue* payload = containers[i + 1].GetIfDict();
+    if (marker && marker->FindDict("global") && payload &&
+        payload->FindList("items")) {
+      return payload;
+    }
+  }
+  const base::DictValue* last_with_items = nullptr;
+  for (const base::Value& item : containers) {
+    const base::DictValue* dict = item.GetIfDict();
+    if (!dict || !dict->FindList("items")) {
+      continue;
+    }
+    if (dict->FindList("spaces")) {
+      return dict;
+    }
+    last_with_items = dict;
+  }
+  return last_with_items;
+}
+
+inline Imported ParseArcSidebar(
+    const base::Value& json,
+    const std::map<std::string, std::string>& profile_names = {}) {
   const base::ListValue* containers =
       json.is_dict() ? json.GetDict().FindListByDottedPath("sidebar.containers")
                      : nullptr;
   if (!containers) {
     return {};
   }
-  const base::DictValue* container = nullptr;
-  for (const base::Value& item : *containers) {
-    if (item.is_dict() && item.GetDict().FindList("items")) {
-      container = &item.GetDict();
-    }
-  }
+  const base::DictValue* container = ArcMainContainer(*containers);
   if (!container) {
     return {};
   }
@@ -543,7 +828,7 @@ inline Imported ParseArcSidebar(const base::Value& json) {
     return out;
   };
   auto profile_index = [&](const base::DictValue* profile) {
-    ImportedProfile description = ArcProfile(profile);
+    ImportedProfile description = ArcProfile(profile, profile_names);
     auto it =
         std::ranges::find(out.profiles, description.id, &ImportedProfile::id);
     if (it == out.profiles.end()) {
@@ -602,17 +887,33 @@ inline Imported ParseArcSidebar(const base::Value& json) {
   };
 
   if (const base::ListValue* spaces = container->FindList("spaces")) {
+    // In the order Arc shows them (orderedSpaceIDs), else the file's order;
+    // Spaces the order does not list keep their place after the listed ones.
+    std::vector<const base::DictValue*> space_dicts;
     for (const base::Value& value : *spaces) {
-      const base::DictValue* space = value.GetIfDict();
-      if (!space) {
-        continue;
+      if (const base::DictValue* space = value.GetIfDict()) {
+        space_dicts.push_back(space);
       }
+    }
+    const std::vector<std::string> order = ArcOrderedSpaceIds(json);
+    auto rank = [&](const base::DictValue* space) {
+      const std::string* id = Str(*space, "id");
+      auto it = id ? std::ranges::find(order, *id) : order.end();
+      return static_cast<size_t>(it - order.begin());
+    };
+    std::stable_sort(space_dicts.begin(), space_dicts.end(),
+                     [&](const base::DictValue* a, const base::DictValue* b) {
+                       return rank(a) < rank(b);
+                     });
+    for (const base::DictValue* space : space_dicts) {
       const size_t profile = profile_index(space->FindDict("profile"));
       visited.clear();
       ImportedSpace imported;
       if (const std::string* title = Str(*space, "title")) {
         imported.name = *title;
       }
+      imported.icon = ArcSpaceIcon(*space);
+      imported.colors = ArcSpaceColors(*space);
       const std::vector<std::string> container_ids =
           ids(space->FindList("containerIDs"));
       auto after = [&](std::string_view label) -> std::optional<std::string> {
@@ -660,6 +961,9 @@ inline Imported ParseArcSidebar(const base::Value& json) {
       pending_profile = nullptr;
     }
   }
+  // Arc's main profile first, then the others as Arc lists them.
+  std::stable_partition(out.profiles.begin(), out.profiles.end(),
+                        [](const ImportedProfile& p) { return p.is_default; });
   return out;
 }
 

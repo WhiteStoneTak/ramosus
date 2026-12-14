@@ -610,8 +610,9 @@ IdentityBar IdentityBarFor(BrowserWindowInterface* browser) {
     const std::vector<SpaceInfo> list =
         is_current ? ListSpaces(browser) : ListSpaces(profile);
     for (const SpaceInfo& info : list) {
-      spaces.push_back(
-          {key, info.id, info.name, info.icon, is_current && info.active});
+      spaces.push_back({key, info.id, info.name, info.icon,
+                        is_current && info.active, info.light,
+                        info.tab_count});
     }
   };
   bar.current_key = IdentityKeyOf(own);
@@ -633,8 +634,19 @@ base::CallbackListSubscription AddIdentityBarCallback(
 
 void SetIdentityBarOrderFor(BrowserWindowInterface* browser,
                             std::vector<std::string> keys) {
-  SetIdentityBarOrder(browser->GetProfile(), std::move(keys));
-  IdentityDirectory::Get().Notify();
+  // One bar for every window: the order goes to every loaded Identity, so a
+  // handoff to another profile's window shows the chips where the user put
+  // them (each profile keeps a copy; the stored keys name Spaces of all of
+  // them and nothing else).
+  IdentityDirectory& directory = IdentityDirectory::Get();
+  Profile* own = browser->GetProfile();
+  for (Profile* profile : directory.profiles()) {
+    if (profile != own) {
+      SetIdentityBarOrder(profile, keys);
+    }
+  }
+  SetIdentityBarOrder(own, std::move(keys));
+  directory.Notify();
 }
 
 void SwitchToIdentitySpace(BrowserWindowInterface* from,

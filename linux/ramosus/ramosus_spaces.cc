@@ -952,24 +952,20 @@ class SpaceSwitcher : public views::View,
       }
     }
     const std::vector<SpaceInfo> all = ListSpaces(browser_);
-    // Up to kMaxChips buttons; with more Spaces the active one stays in view
-    // and "…" lists them all.
-    std::vector<const SpaceInfo*> shown;
-    for (const SpaceInfo& info : all) {
-      shown.push_back(&info);
+    // Up to kMaxChips buttons; with more Spaces, the fixed page holding the
+    // active one (identity::ChipPage: chips never trade places) and "…",
+    // which lists them all.
+    std::optional<size_t> active;
+    for (size_t i = 0; i < all.size(); ++i) {
+      if (all[i].active) {
+        active = i;
+      }
     }
-    const bool overflow = shown.size() > kMaxChips;
-    if (overflow) {
-      const SpaceInfo* active = nullptr;
-      for (const SpaceInfo* info : shown) {
-        if (info->active) {
-          active = info;
-        }
-      }
-      shown.resize(kMaxChips - 1);
-      if (active && std::ranges::find(shown, active) == shown.end()) {
-        shown.back() = active;
-      }
+    const auto [first, last] = identity::ChipPage(all.size(), active, kMaxChips);
+    const bool overflow = all.size() > kMaxChips;
+    std::vector<const SpaceInfo*> shown;
+    for (size_t i = first; i < last; ++i) {
+      shown.push_back(&all[i]);
     }
     for (const SpaceInfo* info : shown) {
       auto* chip = AddChildView(std::make_unique<SpaceChip>(
@@ -1001,22 +997,18 @@ class SpaceSwitcher : public views::View,
   void RebuildMerged(IdentityBar bar) {
     merged_ = std::move(bar.entries);
     identity_names_ = std::move(bar.names);
-    std::vector<size_t> shown;
+    std::optional<size_t> active;
     for (size_t i = 0; i < merged_.size(); ++i) {
-      shown.push_back(i);
+      if (merged_[i].space.active) {
+        active = i;
+      }
     }
-    const bool overflow = shown.size() > kMaxChips;
-    if (overflow) {
-      std::optional<size_t> active;
-      for (size_t i = 0; i < merged_.size(); ++i) {
-        if (merged_[i].space.active) {
-          active = i;
-        }
-      }
-      shown.resize(kMaxChips - 1);
-      if (active && std::ranges::find(shown, *active) == shown.end()) {
-        shown.back() = *active;
-      }
+    const auto [first, last] =
+        identity::ChipPage(merged_.size(), active, kMaxChips);
+    const bool overflow = merged_.size() > kMaxChips;
+    std::vector<size_t> shown;
+    for (size_t i = first; i < last; ++i) {
+      shown.push_back(i);
     }
     for (size_t index : shown) {
       const identity::BarEntry& entry = merged_[index];
@@ -1847,6 +1839,62 @@ void OrderSpacesFirst(BrowserWindowInterface* browser,
     moved |= before[i].id != store.spaces[i].id;
   }
   if (moved) {
+    spaces_store->Changed();
+  }
+}
+
+void RemoveStarterSpaces(BrowserWindowInterface* browser,
+                         const std::vector<std::string>& keep) {
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (!spaces_store->loaded()) {
+    return;
+  }
+  spaces::Store& store = spaces_store->store();
+  auto is_blank = [](const std::string& url) {
+    const GURL gurl(url);
+    return url.empty() || gurl.IsAboutBlank() ||
+           (gurl.SchemeIs("chrome") && gurl.host() == "newtab");
+  };
+  std::vector<std::string> ids;
+  for (const spaces::Space& space : store.spaces) {
+    if (!std::ranges::contains(keep, space.name)) {
+      ids.push_back(space.id);
+    }
+  }
+  bool changed = false;
+  for (const std::string& id : ids) {
+    if (store.spaces.size() <= 1) {
+      break;
+    }
+    const spaces::Space* space = spaces::Find(store, id);
+    if (!space) {
+      continue;
+    }
+    if (CurrentOf(browser, store) == id) {
+      // Shown here: its tabs are the window's. Only new-tab pages.
+      TabStripModel* model = browser->GetTabStripModel();
+      bool blank = true;
+      for (int i = model->IndexOfFirstNonPinnedTab(); i < model->count(); ++i) {
+        blank = blank && is_blank(model->GetWebContentsAt(i)->GetVisibleURL().spec());
+      }
+      if (!blank) {
+        continue;
+      }
+      const std::optional<std::string> next = spaces::NeighbourOf(store, id, 1);
+      if (!next) {
+        continue;
+      }
+      Show(browser, spaces_store, *next);
+    } else if (!std::ranges::all_of(space->tabs, [&](const spaces::SavedTab& t) {
+                 return is_blank(t.url);
+               })) {
+      continue;
+    }
+    if (spaces::Remove(store, id)) {
+      changed = true;
+    }
+  }
+  if (changed) {
     spaces_store->Changed();
   }
 }

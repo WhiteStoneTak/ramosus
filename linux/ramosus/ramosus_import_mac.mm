@@ -42,4 +42,10 @@ gfx::ImageSkia ImportSourceIcon(ImportSource source) {
               : gfx::ImageSkia();
 }
 
+gfx::ImageSkia RamosusAppIcon() {
+  NSImage* icon = [NSApp applicationIconImage];
+  return icon ? gfx::ImageSkiaFromResizedNSImage(icon, NSMakeSize(64, 64))
+              : gfx::ImageSkia();
+}
+
 }  // namespace mori

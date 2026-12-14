@@ -56,7 +56,8 @@ void BarDefaultOrder() {
   const auto identities = Identities();
   const auto spaces = Spaces();
   const auto bar = MergeBarOrder(identities, spaces);
-  // Current first in its own order, then Client before Work (by name).
+  // Groups by profile key (Default, Profile 1, Profile 2), each in its own
+  // order; display names and which Identity is current do not matter.
   CHECK(Keys(bar) == (Strings{"Default/h", "Default/r", "Profile 1/c1",
                               "Profile 1/c2", "Profile 2/w1", "Profile 2/w2"}));
   // The current Identity has no mark, the others do.
@@ -70,6 +71,23 @@ void BarDefaultOrder() {
   // Input order of the identities does not change the result.
   std::vector<IdentityInfo> reversed(identities.rbegin(), identities.rend());
   CHECK(Keys(MergeBarOrder(reversed, spaces)) == Keys(bar));
+  // A handoff makes another Identity current: the chips stay where they
+  // are, only the marks move (owner report: the bar reordered on every
+  // click of another profile's Space).
+  std::vector<IdentityInfo> handed = identities;
+  for (auto& identity : handed) {
+    identity.is_current = identity.profile_key == "Profile 2";
+  }
+  const auto after = MergeBarOrder(handed, spaces);
+  CHECK(Keys(after) == Keys(bar));
+  CHECK(after[0].mark.has_value());   // Default is now another Identity.
+  CHECK(!after[4].mark.has_value());  // Profile 2 is current.
+  // Profile keys sort by the number, not as text.
+  CHECK(ProfileKeyLess("Default", "Profile 1"));
+  CHECK(ProfileKeyLess("Profile 2", "Profile 10"));
+  CHECK(!ProfileKeyLess("Profile 10", "Profile 2"));
+  CHECK(ProfileKeyLess("Profile 10", "Guest Profile"));
+  CHECK(!ProfileKeyLess("Default", "Default"));
 }
 
 void BarEdgeCases() {
@@ -110,7 +128,7 @@ void BarEdgeCases() {
     identity.is_current = false;
   }
   const auto unmarked = MergeBarOrder(none, spaces);
-  CHECK(Keys(unmarked).front() == "Profile 1/c1");  // Client < Personal < Work
+  CHECK(Keys(unmarked).front() == "Default/h");  // Key order, not names.
   for (const auto& entry : unmarked) {
     CHECK(entry.mark.has_value());
   }
@@ -119,9 +137,9 @@ void BarEdgeCases() {
   std::vector<IdentityInfo> two = identities;
   two[0].is_current = true;  // Profile 2 (Work) listed first.
   const auto first_wins = MergeBarOrder(two, spaces);
-  CHECK(Keys(first_wins).front() == "Profile 2/w1");
-  CHECK(!first_wins.front().mark.has_value());
-  CHECK(first_wins.back().mark.has_value());
+  CHECK(Keys(first_wins).front() == "Default/h");
+  CHECK(first_wins.front().mark.has_value());
+  CHECK(!first_wins.back().mark.has_value());  // Profile 2/w2, current.
 
   // A repeated identity entry keeps the first.
   std::vector<IdentityInfo> repeated = identities;
@@ -520,18 +538,18 @@ void SpaceListAndCommands() {
   CHECK(RowAccessibleName(u"Work", u"Client") == u"Work, Client");
   CHECK(RowAccessibleName(u"Work", u"") == u"Work");
 
-  // The list without a query: every Space, current Identity first, others
-  // by name (Alt before Client), rows in bar order.
+  // The list without a query: every Space, groups in profile-key order (as
+  // the bar), rows in bar order.
   std::vector<ListGroup> groups = BuildSpaceList(u"  ", items, "Default");
   CHECK_EQ(groups.size(), 3u);
   CHECK_EQ(groups[0].profile_key, "Default");
   CHECK(groups[0].current);
   CHECK_EQ(groups[0].rows.size(), 2u);
   CHECK_EQ(groups[0].rows[0].space.space_id, "a");
-  CHECK_EQ(groups[1].profile_key, "Profile 2");
+  CHECK_EQ(groups[1].profile_key, "Profile 1");
   CHECK(!groups[1].current);
-  CHECK_EQ(groups[2].profile_key, "Profile 1");
-  CHECK(groups[2].identity_name == u"Client");
+  CHECK(groups[1].identity_name == u"Client");
+  CHECK_EQ(groups[2].profile_key, "Profile 2");
   // With a query: only matches; empty groups dropped; group order stays.
   groups = BuildSpaceList(u"wo", items, "Default");
   CHECK_EQ(groups.size(), 2u);
@@ -539,12 +557,13 @@ void SpaceListAndCommands() {
   CHECK_EQ(groups[0].rows[0].space.space_id, "b");
   CHECK_EQ(groups[1].profile_key, "Profile 1");
   CHECK(BuildSpaceList(u"zzz", items, "Default").empty());
-  // No current Identity in the list: every group sorts by name.
-  groups = BuildSpaceList(u"", items, "Profile 9");
+  // Another window's Identity: the same group order.
+  groups = BuildSpaceList(u"", items, "Profile 2");
   CHECK_EQ(groups.size(), 3u);
-  CHECK_EQ(groups[0].profile_key, "Profile 2");  // Alt
-  CHECK_EQ(groups[1].profile_key, "Profile 1");  // Client
-  CHECK_EQ(groups[2].profile_key, "Default");    // Personal
+  CHECK_EQ(groups[0].profile_key, "Default");
+  CHECK_EQ(groups[1].profile_key, "Profile 1");
+  CHECK_EQ(groups[2].profile_key, "Profile 2");
+  CHECK(groups[2].current);
 
   // Keyboard selection wraps; nothing selected starts at an end.
   CHECK_EQ(StepSelection(-1, 1, 3), 0);
@@ -558,10 +577,31 @@ void SpaceListAndCommands() {
 
 }  // namespace
 
+void ChipPages() {
+  using Range = std::pair<size_t, size_t>;
+  // Everything fits: all of it, whatever is active.
+  CHECK(ChipPage(5, 4, 5) == (Range{0, 5}));
+  CHECK(ChipPage(0, std::nullopt, 5) == (Range{0, 0}));
+  // Twelve Spaces, five slots: pages of four plus "…".
+  CHECK(ChipPage(12, std::nullopt, 5) == (Range{0, 4}));
+  CHECK(ChipPage(12, 0, 5) == (Range{0, 4}));
+  CHECK(ChipPage(12, 3, 5) == (Range{0, 4}));
+  CHECK(ChipPage(12, 4, 5) == (Range{4, 8}));
+  CHECK(ChipPage(12, 7, 5) == (Range{4, 8}));
+  CHECK(ChipPage(10, 9, 5) == (Range{8, 10}));  // A short last page.
+  // Choosing any chip of the page shown keeps the same page: nothing moves.
+  for (size_t active = 4; active < 8; ++active) {
+    CHECK(ChipPage(12, active, 5) == ChipPage(12, 4, 5));
+  }
+  CHECK(ChipPage(12, 99, 5) == (Range{0, 4}));  // Out of range: first page.
+  CHECK(ChipPage(3, 2, 1) == (Range{0, 1}));
+}
+
 int main() {
   BarDefaultOrder();
   BarEdgeCases();
   BarStoredOrder();
+  ChipPages();
   Marks();
   Handoff();
   Matching();

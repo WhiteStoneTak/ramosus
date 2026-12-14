@@ -188,6 +188,24 @@ class Settings {
     Save();
   }
 
+  // Arc import: Arc profile id -> the Ramosus profile folder (its base name)
+  // a previous import put that Arc profile into, so importing again adds to
+  // the same profile instead of making another. Local only.
+  std::optional<std::string> arc_import_target(const std::string& arc_id) const {
+    auto it = arc_import_targets_.find(arc_id);
+    return it == arc_import_targets_.end() ? std::nullopt
+                                           : std::optional(it->second);
+  }
+  void set_arc_import_target(const std::string& arc_id,
+                             const std::string& profile_dir) {
+    if (!loaded_ || arc_id.empty() || arc_id.size() > 1024 ||
+        profile_dir.empty() || profile_dir.size() > 255) {
+      return;
+    }
+    arc_import_targets_[arc_id] = profile_dir;
+    Save();
+  }
+
   base::CallbackListSubscription AddObserver(base::RepeatingClosure closure) {
     return observers_.Add(std::move(closure));
   }
@@ -245,6 +263,14 @@ class Settings {
         }
         identity_bar_order_ = identity::SanitizeBarKeys(keys);
       }
+      if (const base::DictValue* targets =
+              value->GetDict().FindDict("arc_import_targets")) {
+        for (const auto [arc_id, dir] : *targets) {
+          if (dir.is_string() && !dir.GetString().empty()) {
+            arc_import_targets_[arc_id] = dir.GetString();
+          }
+        }
+      }
       if (const base::DictValue* folders =
               value->GetDict().FindDict("studio_folders")) {
         for (const auto [origin, path] : *folders) {
@@ -275,6 +301,10 @@ class Settings {
     for (const std::string& key : identity_bar_order_) {
       bar_order.Append(key);
     }
+    base::DictValue arc_targets;
+    for (const auto& [arc_id, dir] : arc_import_targets_) {
+      arc_targets.Set(arc_id, dir);
+    }
     base::DictValue settings =
         base::DictValue()
             .Set("auto_rules", std::move(rules))
@@ -292,6 +322,9 @@ class Settings {
     // Only written once the user has reordered the bar across Identities.
     if (!identity_bar_order_.empty()) {
       settings.Set("identity_bar_order", std::move(bar_order));
+    }
+    if (!arc_import_targets_.empty()) {
+      settings.Set("arc_import_targets", std::move(arc_targets));
     }
     file_.Write(base::Value(std::move(settings)));
     observers_.Notify();
@@ -312,6 +345,8 @@ class Settings {
   // Identities (PROFILES_SPEC P2a): the merged Spaces bar order. Local only:
   // Mori Sync sends named settings (ramosus_sync_sources.cc), never this.
   std::vector<std::string> identity_bar_order_;
+  // Arc import: Arc profile id -> Ramosus profile folder. Local only.
+  std::map<std::string, std::string> arc_import_targets_;
   // D-06: learning from use on this Mac (Trails, suggestion counts, Keep
   // days). On by default; sites listed here are never learned from.
   bool learns_ = true;
@@ -714,6 +749,17 @@ std::vector<std::string> IdentityBarOrder(Profile* profile) {
 
 void SetIdentityBarOrder(Profile* profile, std::vector<std::string> keys) {
   Settings::For(profile)->set_identity_bar_order(std::move(keys));
+}
+
+std::optional<std::string> ArcImportTarget(Profile* profile,
+                                           const std::string& arc_id) {
+  return Settings::For(profile)->arc_import_target(arc_id);
+}
+
+void SetArcImportTarget(Profile* profile,
+                        const std::string& arc_id,
+                        const std::string& profile_dir) {
+  Settings::For(profile)->set_arc_import_target(arc_id, profile_dir);
 }
 
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure) {

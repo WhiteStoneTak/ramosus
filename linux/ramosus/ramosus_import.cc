@@ -18,6 +18,7 @@
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/path_service.h"
 #include "base/strings/string_number_conversions.h"
@@ -51,13 +52,19 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_folders.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_import_parser.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_import_sheet.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_little.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_themes.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_toast.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/sessions/core/serialized_navigation_entry.h"
 #include "components/sessions/core/serialized_user_agent_override.h"
 #include "components/user_data_importer/common/imported_bookmark_entry.h"
 #include "ui/base/base_window.h"
+#include "ui/gfx/animation/animation.h"
+#include "ui/gfx/color_utils.h"
 #include "url/gurl.h"
 
 namespace mori {
@@ -333,6 +340,25 @@ Imported ReadArc() {
       candidates.push_back(std::move(f));
     }
   }
+  // The names Arc shows for its profiles ("Work", not "Profile 1"), from
+  // its Chromium Local State. Only read, like the sidebar; optional.
+  std::map<std::string, std::string> profile_names;
+  {
+    base::FilePath local_state =
+        base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(
+            "ramosus-import-arc-local-state");
+    if (local_state.empty() && given.empty()) {
+      local_state = ArcFolder().AppendASCII("User Data").AppendASCII("Local State");
+    }
+    std::string text;
+    if (!local_state.empty() &&
+        ReadWithReason(local_state, &text) == ReadResult::kOk) {
+      if (std::optional<base::Value> json =
+              base::JSONReader::Read(text, base::JSON_PARSE_RFC)) {
+        profile_names = importer::ParseArcProfileNames(*json);
+      }
+    }
+  }
   importer::Problem problem = importer::Problem::kNotFound;
   for (const base::FilePath& path : candidates) {
     std::string text;
@@ -346,7 +372,8 @@ Imported ReadArc() {
     }
     std::optional<base::Value> json =
         base::JSONReader::Read(text, base::JSON_PARSE_RFC);
-    Imported imported = json ? importer::ParseArcSidebar(*json) : Imported();
+    Imported imported =
+        json ? importer::ParseArcSidebar(*json, profile_names) : Imported();
     if (imported.found) {
       return imported;
     }
@@ -481,6 +508,34 @@ void AddUnloadedTab(BrowserWindowInterface* browser,
   }
 }
 
+// The Ramosus light (kThemeGradients) nearest in hue to a source Space's
+// colours; -1 for none or a grey one (it keeps the window's theme).
+int NearestLight(const std::vector<uint32_t>& colors) {
+  if (colors.empty()) {
+    return -1;
+  }
+  const SkColor color = SkColorSetRGB((colors[0] >> 16) & 0xFF,
+                                      (colors[0] >> 8) & 0xFF, colors[0] & 0xFF);
+  color_utils::HSL hsl;
+  color_utils::SkColorToHSL(color, &hsl);
+  if (hsl.s < 0.15 || hsl.l < 0.08 || hsl.l > 0.94) {
+    return -1;
+  }
+  int best = -1;
+  double best_distance = 2;
+  for (size_t i = 0; i < kThemeGradients.size(); ++i) {
+    color_utils::HSL light;
+    color_utils::SkColorToHSL(kThemeGradients[i].first, &light);
+    double d = std::abs(light.h - hsl.h);
+    d = std::min(d, 1 - d);
+    if (d < best_distance) {
+      best_distance = d;
+      best = static_cast<int>(i);
+    }
+  }
+  return best;
+}
+
 // Adds the source's favorites and Spaces once the user has seen the preview.
 // Returns the number of new items, or -1 when the target is not ready. Multi-
 // profile import suppresses per-profile toasts and presents one final result.
@@ -508,7 +563,13 @@ int CommitToBrowser(BrowserWindowInterface* browser,
       ++added;
     }
   }
-  // Each workspace or window becomes a Space of its own.
+  // Each workspace or window becomes a Space of its own. A Space this import
+  // creates takes the source's icon and colour (Arc); one that was already
+  // here keeps the user's.
+  std::set<std::u16string> existed;
+  for (const SpaceInfo& info : ListSpaces(browser)) {
+    existed.insert(info.name);
+  }
   int unnamed = 0;
   std::vector<std::string> imported_names;  // In the source's order.
   for (const ImportedSpace& space : imported.spaces) {
@@ -547,6 +608,22 @@ int CommitToBrowser(BrowserWindowInterface* browser,
       return -1;
     }
     added += count;
+    if (!existed.contains(base::UTF8ToUTF16(space_name)) &&
+        (!space.icon.empty() || !space.colors.empty())) {
+      for (const SpaceInfo& info : ListSpaces(browser)) {
+        if (info.name != base::UTF8ToUTF16(space_name)) {
+          continue;
+        }
+        if (!space.icon.empty() &&
+            (IsLucideIcon(space.icon) || !base::IsStringASCII(space.icon))) {
+          SetSpaceIcon(browser, info.id, space.icon);
+        }
+        if (const int light = NearestLight(space.colors); light >= 0) {
+          SetSpaceLight(browser, info.id, light);
+        }
+        break;
+      }
+    }
   }
   // The bar shows them as the source did (a Space that already existed,
   // like Home, would otherwise keep its place, and new ones go last).
@@ -562,57 +639,124 @@ int CommitToBrowser(BrowserWindowInterface* browser,
   return added;
 }
 
-void Commit(base::WeakPtr<BrowserWindowInterface> weak_browser,
-            ImportSource source,
-            Imported imported) {
-  CommitToBrowser(weak_browser.get(), source, std::move(imported),
-                  /*show_result=*/true);
+const char16_t* SourceName(ImportSource source) {
+  return source == ImportSource::kZen       ? u"Zen"
+         : source == ImportSource::kFirefox ? u"Firefox"
+                                            : u"Arc";
 }
 
-std::set<std::string> ExistingRamosusProfileNames() {
-  std::set<std::string> names;
+// The Ramosus profiles an Arc import may reuse, and the one it runs in.
+std::vector<importer::ExistingProfile> ExistingProfiles() {
+  std::vector<importer::ExistingProfile> out;
   for (const ProfileAttributesEntry* entry :
        g_browser_process->profile_manager()
            ->GetProfileAttributesStorage()
            .GetAllProfilesAttributes()) {
-    names.insert(base::UTF16ToUTF8(entry->GetName()));
+    if (entry->IsOmitted()) {
+      continue;
+    }
+    out.push_back({entry->GetPath().BaseName().AsUTF8Unsafe(),
+                   base::UTF16ToUTF8(entry->GetName())});
   }
-  return names;
+  return out;
 }
 
-std::u16string ArcProfileSummary(const importer::ImportedProfile& profile) {
-  size_t tabs = 0;
+importer::ExistingProfile CurrentProfile(BrowserWindowInterface* browser) {
+  Profile* profile = browser ? browser->GetProfile() : nullptr;
+  if (!profile || !profile->IsRegularProfile()) {
+    return {};
+  }
+  const base::FilePath path = profile->GetOriginalProfile()->GetPath();
+  importer::ExistingProfile current{path.BaseName().AsUTF8Unsafe(), ""};
+  if (ProfileAttributesEntry* entry = g_browser_process->profile_manager()
+                                          ->GetProfileAttributesStorage()
+                                          .GetProfileAttributesWithPath(path)) {
+    current.name = base::UTF16ToUTF8(entry->GetName());
+  }
+  return current;
+}
+
+std::vector<importer::ArcProfileImport> PlanFor(
+    BrowserWindowInterface* origin,
+    importer::Imported imported,
+    const std::vector<size_t>& selected) {
+  std::map<std::string, std::string> remembered;
+  if (origin && origin->GetProfile()->IsRegularProfile()) {
+    for (const importer::ImportedProfile& profile : imported.profiles) {
+      if (std::optional<std::string> dir =
+              ArcImportTarget(origin->GetProfile(), profile.id)) {
+        remembered[profile.id] = *dir;
+      }
+    }
+  }
+  return importer::PlanArcProfileImports(std::move(imported), selected,
+                                         ExistingProfiles(),
+                                         CurrentProfile(origin), remembered);
+}
+
+ImportSheetCard CardFor(std::u16string title,
+                        const std::vector<ImportedSpace>& spaces,
+                        size_t favorites) {
+  ImportSheetCard card;
+  card.title = std::move(title);
+  card.favorites = favorites;
   std::set<std::string> folders;
-  for (const ImportedSpace& space : profile.spaces) {
-    tabs += space.tabs.size();
+  for (const ImportedSpace& space : spaces) {
+    card.tabs += space.tabs.size();
     for (const ImportedTab& tab : space.tabs) {
       if (tab.folder) {
         folders.insert(space.name + "/" + tab.folder->id);
       }
     }
+    card.spaces.push_back(
+        {base::UTF8ToUTF16(space.name.empty() ? std::string("Imported")
+                                              : space.name),
+         space.icon, space.colors});
   }
-  return base::NumberToString16(profile.spaces.size()) +
-         (profile.spaces.size() == 1 ? u" Space, " : u" Spaces, ") +
-         base::NumberToString16(tabs) + (tabs == 1 ? u" tab, " : u" tabs, ") +
-         base::NumberToString16(folders.size()) +
-         (folders.size() == 1 ? u" folder and " : u" folders and ") +
-         base::NumberToString16(profile.favorites.size()) +
-         (profile.favorites.size() == 1 ? u" top saved tab"
-                                        : u" top saved tabs");
+  card.folders = folders.size();
+  return card;
 }
 
-// Owns itself until every selected profile has either imported or failed.
-// Sequential creation avoids races for Chromium's next multi-profile directory
-// and keeps each window handoff understandable. Closing the original window
-// does not discard work already requested; completed target profiles persist.
+ImportSheetCard::Destination SheetDestination(importer::ArcDestination d) {
+  switch (d) {
+    case importer::ArcDestination::kCurrent:
+      return ImportSheetCard::Destination::kCurrent;
+    case importer::ArcDestination::kExisting:
+      return ImportSheetCard::Destination::kExisting;
+    case importer::ArcDestination::kNew:
+      return ImportSheetCard::Destination::kNew;
+  }
+  return ImportSheetCard::Destination::kNew;
+}
+
+std::u16string AddedText(int added, size_t spaces) {
+  if (added <= 0) {
+    return u"Already here — nothing new to add";
+  }
+  return base::NumberToString16(added) + (added == 1 ? u" item" : u" items") +
+         u" added across " + base::NumberToString16(spaces) +
+         (spaces == 1 ? u" Space" : u" Spaces");
+}
+
+// Imports each selected Arc profile in turn, reporting to the import sheet.
+// Arc's Default profile goes into the window's own profile; the others into
+// the Ramosus profile an earlier import made for them, or a new one. Owns
+// itself until done. Sequential creation avoids races for Chromium's next
+// profile directory. With Identities on, each other profile's window is
+// ordered out as soon as it opens, so the import never leaves a window per
+// profile on screen (its Spaces join this window's bar).
 class ArcMultiProfileImport {
  public:
   static void Start(base::WeakPtr<BrowserWindowInterface> origin,
-                    std::vector<importer::ArcProfileImport> plans) {
+                    std::vector<importer::ArcProfileImport> plans,
+                    std::vector<size_t> card_indices,
+                    base::WeakPtr<ImportSheetController> sheet) {
     if (plans.empty()) {
       return;
     }
-    (new ArcMultiProfileImport(std::move(origin), std::move(plans)))->RunNext();
+    (new ArcMultiProfileImport(std::move(origin), std::move(plans),
+                               std::move(card_indices), std::move(sheet)))
+        ->RunNext();
   }
 
   ArcMultiProfileImport(const ArcMultiProfileImport&) = delete;
@@ -620,13 +764,25 @@ class ArcMultiProfileImport {
 
  private:
   ArcMultiProfileImport(base::WeakPtr<BrowserWindowInterface> origin,
-                        std::vector<importer::ArcProfileImport> plans)
-      : origin_(std::move(origin)), plans_(std::move(plans)) {}
+                        std::vector<importer::ArcProfileImport> plans,
+                        std::vector<size_t> card_indices,
+                        base::WeakPtr<ImportSheetController> sheet)
+      : origin_(std::move(origin)),
+        origin_profile_(origin_ ? origin_->GetProfile() : nullptr),
+        plans_(std::move(plans)),
+        card_indices_(std::move(card_indices)),
+        sheet_(std::move(sheet)) {}
 
   ~ArcMultiProfileImport() = default;
 
-  BrowserWindowInterface* ProgressBrowser() {
-    return origin_ ? origin_.get() : last_imported_.get();
+  void Report(ImportCardState state, const std::u16string& detail) {
+    if (sheet_ && next_ < card_indices_.size()) {
+      sheet_->SetCardState(card_indices_[next_], state, detail);
+    }
+  }
+
+  const std::u16string Destination() const {
+    return base::UTF8ToUTF16(plans_[next_].destination_name);
   }
 
   void RunNext() {
@@ -635,26 +791,53 @@ class ArcMultiProfileImport {
       Finish();
       return;
     }
-    const std::u16string destination =
-        base::UTF8ToUTF16(plans_[next_].destination_name);
-    if (BrowserWindowInterface* browser = ProgressBrowser()) {
-      ShowToast(browser, u"Creating Ramosus profile " +
-                             base::NumberToString16(next_ + 1) + u" of " +
-                             base::NumberToString16(plans_.size()) + u": “" +
-                             destination + u"”…");
+    const importer::ArcProfileImport& plan = plans_[next_];
+    switch (plan.destination) {
+      case importer::ArcDestination::kCurrent:
+        if (!origin_) {
+          CompleteCurrent(false, u"The window was closed");
+          return;
+        }
+        Report(ImportCardState::kWorking,
+               u"Adding " + base::NumberToString16(plan.source.spaces.size()) +
+                   (plan.source.spaces.size() == 1 ? u" Space" : u" Spaces") +
+                   u" to this profile…");
+        // Let the sheet draw the state before the (synchronous) commit.
+        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE, base::BindOnce(&ArcMultiProfileImport::ImportCurrent,
+                                      weak_factory_.GetWeakPtr(), origin_));
+        return;
+      case importer::ArcDestination::kExisting: {
+        Report(ImportCardState::kWorking, u"Opening “" + Destination() + u"”…");
+        const base::FilePath path =
+            g_browser_process->profile_manager()->user_data_dir().AppendASCII(
+                plan.destination_dir);
+        if (!g_browser_process->profile_manager()->LoadProfileByPath(
+                path, /*incognito=*/false,
+                base::BindOnce(&ArcMultiProfileImport::OnProfileCreated,
+                               weak_factory_.GetWeakPtr()))) {
+          CompleteCurrent(false, u"Couldn’t open “" + Destination() + u"”");
+        }
+        return;
+      }
+      case importer::ArcDestination::kNew:
+        Report(ImportCardState::kWorking,
+               u"Creating the profile “" + Destination() + u"”…");
+        ProfileManager::CreateMultiProfileAsync(
+            Destination(), profiles::GetPlaceholderAvatarIndex(),
+            /*is_hidden=*/false,
+            base::BindOnce(&ArcMultiProfileImport::OnProfileCreated,
+                           weak_factory_.GetWeakPtr()));
+        return;
     }
-    ProfileManager::CreateMultiProfileAsync(
-        destination, profiles::GetPlaceholderAvatarIndex(),
-        /*is_hidden=*/false,
-        base::BindOnce(&ArcMultiProfileImport::OnProfileCreated,
-                       weak_factory_.GetWeakPtr()));
   }
 
   void OnProfileCreated(Profile* profile) {
     if (!profile) {
-      CompleteCurrent(/*imported=*/false);
+      CompleteCurrent(false, u"Couldn’t create the profile");
       return;
     }
+    target_dir_ = profile->GetPath().BaseName().AsUTF8Unsafe();
     profiles::OpenBrowserWindowForProfile(
         base::BindOnce(&ArcMultiProfileImport::OnBrowserOpened,
                        weak_factory_.GetWeakPtr()),
@@ -664,8 +847,13 @@ class ArcMultiProfileImport {
 
   void OnBrowserOpened(BrowserWindowInterface* browser) {
     if (!browser) {
-      CompleteCurrent(/*imported=*/false);
+      CompleteCurrent(false, u"Couldn’t open a window for it");
       return;
+    }
+    // Out of sight at once (Identities): its Spaces are filled in while the
+    // user stays in the window the import started from.
+    if (origin_ && TuckAwayIdentityWindow(browser, origin_.get())) {
+      tucked_away_ = true;
     }
     target_closed_subscription_ =
         browser->RegisterBrowserDidClose(base::BindRepeating(
@@ -676,13 +864,15 @@ class ArcMultiProfileImport {
               }
             },
             weak_factory_.GetWeakPtr()));
+    Report(ImportCardState::kWorking,
+           u"Adding " +
+               base::NumberToString16(plans_[next_].source.spaces.size()) +
+               (plans_[next_].source.spaces.size() == 1 ? u" Space" : u" Spaces") +
+               u" to “" + Destination() + u"”…");
     if (SpacesReady(browser->GetProfile())) {
       ImportCurrent(browser->GetWeakPtr());
       return;
     }
-    ShowToast(browser, u"Preparing “" +
-                           base::UTF8ToUTF16(plans_[next_].destination_name) +
-                           u"” for its Arc Spaces…");
     spaces_subscription_ = AddSpacesChangedCallback(
         browser->GetProfile(),
         base::BindRepeating(&ArcMultiProfileImport::OnSpacesChanged,
@@ -691,7 +881,7 @@ class ArcMultiProfileImport {
 
   void OnSpacesChanged(base::WeakPtr<BrowserWindowInterface> browser) {
     if (!browser) {
-      CompleteCurrent(/*imported=*/false);
+      CompleteCurrent(false, u"Its window was closed");
       return;
     }
     if (!SpacesReady(browser->GetProfile())) {
@@ -707,7 +897,6 @@ class ArcMultiProfileImport {
     }
     target_closed_ = true;
     spaces_subscription_ = {};
-    // Do not run the next profile creation from inside the close notification.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&ArcMultiProfileImport::CompleteClosedTarget,
                                   weak_factory_.GetWeakPtr(), index));
@@ -715,54 +904,72 @@ class ArcMultiProfileImport {
 
   void CompleteClosedTarget(size_t index) {
     if (index == next_ && target_closed_) {
-      CompleteCurrent(/*imported=*/false);
+      CompleteCurrent(false, u"Its window was closed");
     }
   }
 
   void ImportCurrent(base::WeakPtr<BrowserWindowInterface> browser) {
     if (!browser || target_closed_) {
-      CompleteCurrent(/*imported=*/false);
+      CompleteCurrent(false, u"Its window was closed");
       return;
     }
-    ShowToast(browser.get(),
-              u"Importing Arc profile " + base::NumberToString16(next_ + 1) +
-                  u" of " + base::NumberToString16(plans_.size()) + u" into “" +
-                  base::UTF8ToUTF16(plans_[next_].destination_name) + u"”…");
+    importer::ArcProfileImport& plan = plans_[next_];
+    const size_t space_count = plan.source.spaces.size();
+    std::vector<std::string> names;
+    for (const ImportedSpace& space : plan.source.spaces) {
+      names.push_back(space.name);
+    }
     Imported imported;
     imported.found = true;
-    imported.favorites = std::move(plans_[next_].source.favorites);
-    imported.spaces = std::move(plans_[next_].source.spaces);
-    const bool success =
+    imported.favorites = std::move(plan.source.favorites);
+    imported.spaces = std::move(plan.source.spaces);
+    const int added =
         CommitToBrowser(browser.get(), ImportSource::kArc, std::move(imported),
-                        /*show_result=*/false) >= 0;
-    if (success) {
-      last_imported_ = browser;
-      // Arc-style profiles (kRamosusIdentities): the imported profile's
-      // window is ordered out once its Spaces are in, so its Spaces join the
-      // bar of the window the import started from instead of leaving one
-      // window per profile on screen. It stays in the session and its
-      // profile stays loaded; a chip in the bar brings it back.
-      if (origin_ && TuckAwayIdentityWindow(browser.get(), origin_.get())) {
-        tucked_away_ = true;
-      }
+                        /*show_result=*/false);
+    if (added < 0) {
+      CompleteCurrent(false, u"Its Spaces were still loading");
+      return;
     }
-    CompleteCurrent(success);
+    // A profile made just now shows only what came over, not the empty Home
+    // every new profile starts with.
+    if (plan.destination == importer::ArcDestination::kNew && space_count > 0 &&
+        std::ranges::none_of(names, &std::string::empty)) {
+      RemoveStarterSpaces(browser.get(), names);
+    }
+    // Next time this Arc profile goes to the same place.
+    if (origin_profile_ && plan.destination != importer::ArcDestination::kCurrent &&
+        !target_dir_.empty()) {
+      SetArcImportTarget(origin_profile_, plan.source.id, target_dir_);
+    }
+    if (plan.destination != importer::ArcDestination::kCurrent && origin_ &&
+        !tucked_away_ && TuckAwayIdentityWindow(browser.get(), origin_.get())) {
+      tucked_away_ = true;
+    }
+    if (plan.destination != importer::ArcDestination::kCurrent) {
+      last_imported_ = browser;
+    }
+    CompleteCurrent(true, AddedText(added, space_count));
   }
 
-  void CompleteCurrent(bool imported) {
+  void CompleteCurrent(bool imported, const std::u16string& detail) {
     spaces_subscription_ = {};
     target_closed_subscription_ = {};
     target_closed_ = false;
+    target_dir_.clear();
+    Report(imported ? ImportCardState::kDone : ImportCardState::kFailed, detail);
     if (imported) {
       ++imported_count_;
     } else if (next_ < plans_.size()) {
-      failed_profiles_.push_back(
-          base::UTF8ToUTF16(plans_[next_].destination_name));
+      failed_profiles_.push_back(base::UTF8ToUTF16(plans_[next_].source.name));
     }
     ++next_;
-    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, base::BindOnce(&ArcMultiProfileImport::RunNext,
-                                  weak_factory_.GetWeakPtr()));
+    // A beat between profiles, so each card's change can be seen.
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+        FROM_HERE,
+        base::BindOnce(&ArcMultiProfileImport::RunNext,
+                       weak_factory_.GetWeakPtr()),
+        gfx::Animation::PrefersReducedMotion() ? base::TimeDelta()
+                                               : base::Milliseconds(220));
   }
 
   void Finish() {
@@ -770,58 +977,49 @@ class ArcMultiProfileImport {
       delete this;
       return;
     }
-    // With the imported windows tucked away the result belongs in the window
-    // the user stayed in, whose bar now shows the imported Spaces.
-    const bool in_origin = tucked_away_ && origin_;
+    const bool stay = origin_ && (tucked_away_ || !last_imported_);
     BrowserWindowInterface* browser =
-        in_origin ? origin_.get()
-                  : (last_imported_ ? last_imported_.get() : origin_.get());
+        stay ? origin_.get()
+             : (last_imported_ ? last_imported_.get() : origin_.get());
     if (browser && browser->GetWindow()) {
       browser->GetWindow()->Activate();
     }
-    if (browser) {
-      const bool partial = !failed_profiles_.empty();
-      const std::u16string title =
-          partial ? (imported_count_ == 0 ? u"Arc import couldn’t finish"
-                                          : u"Arc import finished with issues")
-                  : u"Arc profiles imported";
-      std::u16string message =
-          partial
-              ? (imported_count_ == 0
-                     ? std::u16string(u"No Arc profiles were imported. ")
-                     : u"Imported " + base::NumberToString16(imported_count_) +
-                           u" of " + base::NumberToString16(plans_.size()) +
-                           u" selected Arc profiles. ")
-              : u"Imported " + base::NumberToString16(imported_count_) +
-                    (imported_count_ == 1 ? u" Arc profile"
-                                          : u" Arc profiles") +
-                    u". ";
-      if (partial) {
-        message +=
-            u"Couldn’t import: " + base::JoinString(failed_profiles_, u", ") +
-            u". Completed profiles and their windows were kept; run the Arc "
-            u"import again to retry. ";
-      }
-      message +=
-          in_origin
-              ? u"Their Spaces are in this window’s bar, marked with the "
-                u"profile’s name; each profile keeps its own sign-ins, "
-                u"history, passwords and extensions. Arc itself was not "
-                u"changed."
-              : u"Each imported profile has independent Spaces, top saved "
-                u"tabs, bookmarks, settings and extensions. Arc itself was "
-                u"not changed.";
+    const bool partial = !failed_profiles_.empty();
+    const std::u16string title =
+        !partial ? u"Arc is here"
+                 : (imported_count_ == 0 ? u"Arc couldn’t come over"
+                                         : u"Arc came over, with gaps");
+    std::u16string message;
+    if (partial) {
+      message = u"Not imported: " + base::JoinString(failed_profiles_, u", ") +
+                u". Run the import again to retry; what came over stays. ";
+    }
+    message +=
+        stay ? u"Its Spaces are in this window’s bar, in Arc’s order, with "
+               u"their icons. Each profile keeps its own sign-ins, history and "
+               u"passwords. Arc wasn’t changed."
+             : u"Each profile has its own Spaces, sign-ins, history and "
+               u"passwords. Arc wasn’t changed.";
+    if (sheet_) {
+      sheet_->ShowFinished(title, message, imported_count_ > 0,
+                           stay && imported_count_ > 0 && origin_ &&
+                               SpaceSearchAvailable(origin_.get()));
+    } else if (browser) {
       ShowMessageDialog(browser, title, message, u"Done");
     }
     delete this;
   }
 
   base::WeakPtr<BrowserWindowInterface> origin_;
+  raw_ptr<Profile> origin_profile_ = nullptr;
   base::WeakPtr<BrowserWindowInterface> last_imported_;
   std::vector<importer::ArcProfileImport> plans_;
+  std::vector<size_t> card_indices_;
+  base::WeakPtr<ImportSheetController> sheet_;
   size_t next_ = 0;
   size_t imported_count_ = 0;
   std::vector<std::u16string> failed_profiles_;
+  std::string target_dir_;
   bool target_closed_ = false;
   bool tucked_away_ = false;
   base::CallbackListSubscription spaces_subscription_;
@@ -829,41 +1027,125 @@ class ArcMultiProfileImport {
   base::WeakPtrFactory<ArcMultiProfileImport> weak_factory_{this};
 };
 
-void PreviewArcProfileImports(base::WeakPtr<BrowserWindowInterface> browser,
-                              std::vector<importer::ArcProfileImport> plans) {
-  if (!browser || plans.empty()) {
+// The sheet for Arc's profiles: one card each, every one chosen.
+void ShowArcProfileSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
+                         Imported imported) {
+  BrowserWindowInterface* browser = weak_browser.get();
+  if (!browser) {
     return;
   }
-  std::u16string message;
-  for (const auto& plan : plans) {
-    if (!message.empty()) {
-      message += u"\n\n";
-    }
-    message += u"Arc: " + base::UTF8ToUTF16(plan.source.name) +
-               u" → Ramosus: " + base::UTF8ToUTF16(plan.destination_name) +
-               u"\n" + ArcProfileSummary(plan.source);
+  std::vector<size_t> all(imported.profiles.size());
+  for (size_t i = 0; i < all.size(); ++i) {
+    all[i] = i;
   }
-  message +=
-      IdentitiesEnabled()
-          ? u"\n\nAs in Arc, each selected Arc profile becomes a Ramosus "
-            u"profile (its own sign-ins, history, passwords and extensions), "
-            u"and its Spaces join this window’s bar. Arc itself is not "
-            u"changed."
-          : u"\n\nEach selected Arc profile becomes a separate Ramosus "
-            u"profile with its own window. Its Spaces and top saved tabs are "
-            u"imported only into that profile; Ramosus bookmarks, settings "
-            u"and extensions stay independent. Arc itself is not changed.";
-  ShowConfirmDialog(browser.get(), u"Import Arc profiles?", message,
-                    plans.size() == 1 ? u"Import profile" : u"Import profiles",
-                    base::BindOnce(
-                        [](base::WeakPtr<BrowserWindowInterface> origin,
-                           std::vector<importer::ArcProfileImport> selected) {
-                          if (origin) {
-                            ArcMultiProfileImport::Start(std::move(origin),
-                                                         std::move(selected));
-                          }
-                        },
-                        browser, std::move(plans)));
+  ImportSheetSpec spec;
+  spec.source_name = u"Arc";
+  spec.source_icon = ImportSourceIcon(ImportSource::kArc);
+  spec.title = u"Bring Arc over";
+  spec.subtitle =
+      imported.profiles.size() > 1
+          ? u"Every Arc profile comes with its Spaces, folders and pinned "
+            u"tabs, and keeps its own sign-ins and history. Arc is only read."
+          : u"Your Spaces come with their folders, pinned tabs, icons and "
+            u"colours. Spaces with the same name are added to, never doubled. "
+            u"Arc is only read.";
+  spec.start_label = u"Import";
+  for (const importer::ArcProfileImport& plan :
+       PlanFor(browser, imported, all)) {
+    ImportSheetCard card = CardFor(base::UTF8ToUTF16(plan.source.name),
+                                   plan.source.spaces,
+                                   plan.source.favorites.size());
+    card.destination = SheetDestination(plan.destination);
+    card.destination_name = base::UTF8ToUTF16(plan.destination_name);
+    spec.cards.push_back(std::move(card));
+  }
+  ShowImportSheet(
+      browser, std::move(spec),
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> origin, Imported value,
+             std::vector<size_t> selected,
+             base::WeakPtr<ImportSheetController> sheet) {
+            if (!origin) {
+              return;
+            }
+            std::vector<importer::ArcProfileImport> plans =
+                PlanFor(origin.get(), std::move(value), selected);
+            ArcMultiProfileImport::Start(origin, std::move(plans), selected,
+                                         std::move(sheet));
+          },
+          weak_browser, std::move(imported)));
+}
+
+// Zen, Firefox and an Arc export without profiles: one card, into this
+// window's profile.
+void ShowSingleImportSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
+                           ImportSource source,
+                           Imported imported) {
+  BrowserWindowInterface* browser = weak_browser.get();
+  if (!browser) {
+    return;
+  }
+  const std::u16string name = SourceName(source);
+  ImportSheetSpec spec;
+  spec.source_name = name;
+  spec.source_icon = ImportSourceIcon(source);
+  spec.title = u"Bring " + name + u" over";
+  spec.subtitle = u"Each " +
+                  std::u16string(source == ImportSource::kFirefox
+                                     ? u"window"
+                                     : (source == ImportSource::kZen
+                                            ? u"workspace"
+                                            : u"Space")) +
+                  u" becomes a Space with its folders and pinned tabs. Spaces "
+                  u"with the same name are added to, never doubled. " +
+                  name + u" is only read.";
+  spec.start_label = u"Import";
+  ImportSheetCard card =
+      CardFor(name, imported.spaces, imported.favorites.size());
+  card.destination = ImportSheetCard::Destination::kCurrent;
+  card.destination_name = base::UTF8ToUTF16(CurrentProfile(browser).name);
+  spec.cards.push_back(std::move(card));
+  ShowImportSheet(
+      browser, std::move(spec),
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> origin, ImportSource source,
+             Imported value, std::vector<size_t>,
+             base::WeakPtr<ImportSheetController> sheet) {
+            if (!origin) {
+              return;
+            }
+            const size_t spaces = value.spaces.size();
+            if (sheet) {
+              sheet->SetCardState(0, ImportCardState::kWorking,
+                                  u"Adding " + base::NumberToString16(spaces) +
+                                      (spaces == 1 ? u" Space…" : u" Spaces…"));
+            }
+            const int added =
+                CommitToBrowser(origin.get(), source, std::move(value),
+                                /*show_result=*/false);
+            if (!sheet) {
+              return;
+            }
+            const std::u16string name = SourceName(source);
+            if (added < 0) {
+              sheet->SetCardState(0, ImportCardState::kFailed,
+                                  u"Spaces were still loading");
+              sheet->ShowFinished(name + u" couldn’t come over",
+                                  u"Ramosus was still loading its Spaces. "
+                                  u"Try the import again in a moment.",
+                                  false, false);
+              return;
+            }
+            sheet->SetCardState(0, ImportCardState::kDone,
+                                AddedText(added, spaces));
+            sheet->ShowFinished(
+                name + u" is here",
+                u"Its Spaces are in the bar with their folders and pinned "
+                u"tabs. " +
+                    name + u" wasn’t changed.",
+                true, SpaceSearchAvailable(origin.get()));
+          },
+          weak_browser, source, std::move(imported)));
 }
 
 void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
@@ -907,81 +1189,34 @@ void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
 #endif
     return;
   }
-  // Arc's top saved tabs belong to a profile, just like its Spaces. A single
-  // or legacy unscoped export retains the current-profile import. With several
-  // Arc identities, each selection becomes its own Ramosus browser profile;
-  // flattening them would leak saved tabs and merge same-named Spaces.
+  // Arc's top saved tabs belong to a profile, just like its Spaces. Every
+  // Arc profile is one card of the import sheet: the Default one goes into
+  // this window's profile, the others into their own Ramosus profiles.
   if (source == ImportSource::kArc && !imported.profiles.empty()) {
-    if (imported.profiles.size() == 1) {
-      importer::ImportedProfile profile = std::move(imported.profiles[0]);
-      imported.favorites = std::move(profile.favorites);
-      imported.spaces = std::move(profile.spaces);
-      imported.profiles.clear();
-    } else {
-      std::vector<std::u16string> choices;
-      for (const auto& profile : imported.profiles) {
-        choices.push_back(base::UTF8ToUTF16(profile.name) + u" — " +
-                          ArcProfileSummary(profile));
+    size_t tabs = 0;
+    size_t favorites = 0;
+    for (const auto& profile : imported.profiles) {
+      favorites += profile.favorites.size();
+      for (const auto& space : profile.spaces) {
+        tabs += space.tabs.size();
       }
-      ShowMultiSelectionDialog(
-          browser, u"Choose Arc profiles",
-          IdentitiesEnabled()
-              ? u"Select one or more Arc profiles. Each becomes a Ramosus "
-                u"profile with its own sign-ins and history, and its Spaces "
-                u"join this window's bar."
-              : u"Select one or more Arc profiles. Every selected profile "
-                u"becomes a separate Ramosus profile, keeping its Spaces and "
-                u"top saved tabs isolated from every other profile.",
-          choices, u"Continue",
-          base::BindOnce(
-              [](base::WeakPtr<BrowserWindowInterface> weak_browser,
-                 Imported value, std::vector<size_t> selected) {
-                if (!weak_browser) {
-                  return;
-                }
-                PreviewArcProfileImports(weak_browser,
-                                         importer::PlanArcProfileImports(
-                                             std::move(value), selected,
-                                             ExistingRamosusProfileNames()));
-              },
-              weak_browser, std::move(imported)));
+    }
+    if (tabs == 0 && favorites == 0) {
+      ShowToast(browser, u"Nothing to import from Arc");
       return;
     }
+    ShowArcProfileSheet(weak_browser, std::move(imported));
+    return;
   }
-
-  // Preview: what is about to happen, before anything does. Nothing in the
-  // source is ever written; imported tabs only join Ramosus.
   size_t tab_count = 0;
-  std::set<std::string> folder_ids;
   for (const ImportedSpace& space : imported.spaces) {
     tab_count += space.tabs.size();
-    for (const ImportedTab& tab : space.tabs) {
-      if (tab.folder) {
-        folder_ids.insert(space.name + "/" + tab.folder->id);
-      }
-    }
   }
-  std::u16string message =
-      base::NumberToString16(imported.spaces.size()) +
-      (imported.spaces.size() == 1 ? u" Space, " : u" Spaces, ") +
-      base::NumberToString16(tab_count) +
-      (tab_count == 1 ? u" tab, " : u" tabs, ") +
-      base::NumberToString16(folder_ids.size()) +
-      (folder_ids.size() == 1 ? u" folder and " : u" folders and ") +
-      base::NumberToString16(imported.favorites.size()) +
-      (imported.favorites.size() == 1 ? u" favorite" : u" favorites") +
-      u" from " + name +
-      u". Each Space joins Ramosus as its own Space (one with the same name "
-      u"is added to, without duplicates). " +
-      std::u16string(name) + u" itself is not changed.";
   if (tab_count == 0 && imported.favorites.empty()) {
     ShowToast(browser, std::u16string(u"Nothing to import from ") + name);
     return;
   }
-  ShowConfirmDialog(
-      browser, u"Import from " + std::u16string(name) + u"?", message,
-      u"Import",
-      base::BindOnce(&Commit, weak_browser, source, std::move(imported)));
+  ShowSingleImportSheet(weak_browser, source, std::move(imported));
 }
 
 void CommitChrome(base::WeakPtr<BrowserWindowInterface> weak_browser,
@@ -1169,6 +1404,10 @@ base::FilePath ImportApplicationPath(ImportSource source) {
 }
 
 gfx::ImageSkia ImportSourceIcon(ImportSource source) {
+  return {};
+}
+
+gfx::ImageSkia RamosusAppIcon() {
   return {};
 }
 #endif

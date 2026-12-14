@@ -60,6 +60,10 @@ struct SpaceRef {
   std::u16string name;
   std::string icon;
   bool active = false;
+  // Index into kThemeGradients, or -1 for the window's theme (the Space
+  // list paints each Space in its light).
+  int light = -1;
+  size_t tab_count = 0;
 
   friend bool operator==(const SpaceRef&, const SpaceRef&) = default;
 };
@@ -165,16 +169,41 @@ inline IdentityMark MarkFor(const IdentityInfo& identity) {
           MarkHue(identity.profile_key)};
 }
 
+// Profile keys in the order the profiles were made: "Default" first, then
+// "Profile N" by N, then anything else by key. Display names are not used:
+// they change, and the bar must not move when one does.
+inline bool ProfileKeyLess(std::string_view a, std::string_view b) {
+  auto rank = [](std::string_view key) -> std::pair<int, uint64_t> {
+    if (key == "Default") {
+      return {0, 0};
+    }
+    constexpr std::string_view kPrefix = "Profile ";
+    if (key.starts_with(kPrefix) && key.size() > kPrefix.size() &&
+        key.size() - kPrefix.size() <= 18) {
+      uint64_t n = 0;
+      for (char c : key.substr(kPrefix.size())) {
+        if (c < '0' || c > '9') {
+          return {2, 0};
+        }
+        n = n * 10 + static_cast<uint64_t>(c - '0');
+      }
+      return {1, n};
+    }
+    return {2, 0};
+  };
+  return std::make_tuple(rank(a), a) < std::make_tuple(rank(b), b);
+}
+
 // The merged Spaces bar.
 //
 // `spaces` lists each Identity's Spaces in that Identity's own order (the
 // order of its Ramosus Spaces store); Identities may be interleaved, only the
 // relative order inside one Identity matters.
 //
-// Default order: the current Identity's Spaces first, in their own order;
-// then every other Identity as a group, groups sorted by display name and then
-// by profile key (so two Identities with the same name still sort the same
-// way on every launch), each group in its own order.
+// Default order: every Identity as a group in ProfileKeyLess order, each
+// group in its own order. It is the same in every window: which Identity is
+// current only decides which chips carry a mark, never where a chip goes, so
+// handing a window off to another Identity does not reorder the bar.
 //
 // When `stored_order` (keys from BarKey, saved after the user dragged chips
 // across Identities) is not empty it wins: its entries come first in its
@@ -219,16 +248,12 @@ inline std::vector<BarEntry> MergeBarOrder(
     return nullptr;
   };
 
-  // Group order: current first, then by (name, key).
+  // Group order: by profile key only, the same whichever window asks.
   std::vector<const IdentityInfo*> groups = unique;
-  std::stable_sort(
-      groups.begin(), groups.end(),
-      [&](const IdentityInfo* a, const IdentityInfo* b) {
-        const bool a_current = have_current && a->profile_key == current_key;
-        const bool b_current = have_current && b->profile_key == current_key;
-        return std::make_tuple(!a_current, a->name, a->profile_key) <
-               std::make_tuple(!b_current, b->name, b->profile_key);
-      });
+  std::stable_sort(groups.begin(), groups.end(),
+                   [](const IdentityInfo* a, const IdentityInfo* b) {
+                     return ProfileKeyLess(a->profile_key, b->profile_key);
+                   });
 
   auto make_entry = [&](const SpaceRef& space) {
     BarEntry entry{space, std::nullopt};
@@ -280,6 +305,27 @@ inline std::vector<BarEntry> MergeBarOrder(
     }
   }
   return result;
+}
+
+// Which chips a bar of `count` Spaces shows when only `max_chips` fit (one
+// of them then being "…"): fixed pages of max_chips - 1 in bar order, the
+// page holding the active Space. Every chip of that page stays where it is
+// when another one on it is chosen; the Spaces never trade places (owner
+// report: with more Spaces than fit, the chosen one used to replace the last
+// chip, so the bar reordered on every click). [first, last) indices.
+inline std::pair<size_t, size_t> ChipPage(size_t count,
+                                          std::optional<size_t> active,
+                                          size_t max_chips) {
+  if (count <= max_chips) {
+    return {0, count};
+  }
+  if (max_chips < 2) {
+    return {0, max_chips};  // No room for "…" and a chip: show what fits.
+  }
+  const size_t per_page = max_chips - 1;
+  const size_t page = active && *active < count ? *active / per_page : 0;
+  const size_t first = page * per_page;
+  return {first, std::min(count, first + per_page)};
 }
 
 // The keys to store after the user reorders the merged bar.
@@ -877,10 +923,10 @@ struct ListGroup {
 
 // The Space list for `query`. `items` come in bar order. With an empty query
 // every Space is listed in bar order; otherwise only matches, best first
-// (SearchSpaces). Either way rows are grouped by Identity: the current
-// Identity's group first, then the others sorted by display name and then
-// profile key (as MergeBarOrder's default), so groups never jump around while
-// the user types. Groups with no rows are left out.
+// (SearchSpaces). Either way rows are grouped by Identity, groups in
+// ProfileKeyLess order (as the bar), so groups never jump around while the
+// user types or move when the window changes Identity. Groups with no rows
+// are left out.
 inline std::vector<ListGroup> BuildSpaceList(
     std::u16string_view query,
     const std::vector<SearchItem>& items,
@@ -910,11 +956,7 @@ inline std::vector<ListGroup> BuildSpaceList(
   }
   std::stable_sort(groups.begin(), groups.end(),
                    [](const ListGroup& a, const ListGroup& b) {
-                     if (a.current != b.current) {
-                       return a.current;
-                     }
-                     return std::tie(a.identity_name, a.profile_key) <
-                            std::tie(b.identity_name, b.profile_key);
+                     return ProfileKeyLess(a.profile_key, b.profile_key);
                    });
   return groups;
 }

@@ -35,6 +35,9 @@ void ProbeImportSources(base::OnceCallback<void(SourceStatuses)> done);
 base::FilePath ImportApplicationPath(ImportSource source);
 gfx::ImageSkia ImportSourceIcon(ImportSource source);
 
+// Ramosus's own app icon (empty where there is none to read).
+gfx::ImageSkia RamosusAppIcon();
+
 // Reads the source in the background, previews it, then imports its tabs or
 // browser data into `browser`. Chrome bookmarks and native Safari settings
 // have their own paths; Arc, Zen and Firefox keep the session import above.

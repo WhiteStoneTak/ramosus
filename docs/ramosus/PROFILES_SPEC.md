@@ -59,7 +59,12 @@ Arc の問題①（Profile と Space の違いが分かりにくい）を避け�
 - **トレードオフ（正直に）**: 隠したウィンドウもセッションに残る（`session_service_base.cc` はウィンドウの表示状態を見ずに記録している、とソースから読んだ）。そのため終了して再び起動すると、セッションの復元で隠していたウィンドウも表示されるはず（同じ位置に重なる。最後に使ったものが前）。これは推測で、実機では確かめていない。新しく開くウィンドウは、Chromium の既定の位置に一瞬出てから今の枠へ移る。Identity の表示名の変更は、どれかの Spaces が変わるまでバーに反映されない。⌘K のコマンドバーからの切り替えは P2b（3.2）で全 Identity に広げた。
 
 - **起動時のプロフィール選択画面**（`mac/patches/after-linux/0016-ramosus-identities-no-startup-profile-picker.patch`。`linux/patches/0016`（Little のフック）とは別、`profile_picker.cc` の `ProfilePicker::GetStartupMode`）: フラグがオンなら、プロフィールが複数あっても選択画面を出さず、前回の Space で開く（ポリシーで選択画面を強制している場合と、無効にしている場合はポリシーが優先）。選ぶのはプロフィールではなく Space だから。
-- **Arc からの取り込み**（`ramosus_import.cc` の `ArcMultiProfileImport`）: フラグがオンなら、Arc のプロフィールごとに作った Ramosus プロフィールのウィンドウは、Space を入れ終えたところで隠す（`TuckAwayIdentityWindow`。handoff と同じく、残すウィンドウを前に出してから `orderOut`。シートが開いているときと、残すウィンドウが見えていないときは隠さない）。取り込んだ Space は取り込みを始めたウィンドウのバーに並び、結果のダイアログもそのウィンドウに出る。フラグがオフなら従来どおり、プロフィールごとにウィンドウが残る。
+- **Arc からの取り込み**（`ramosus_import.cc` の `ArcMultiProfileImport`、2026-12-15 改訂）:
+  - 取り込み先: Arc の Default プロフィールは、取り込みを始めたウィンドウのプロフィールへ入る。ほかの Arc プロフィールは、前回の取り込み先（`Ramosus Settings` の `arc_import_targets` に記録）、なければ同じ名前（旧版の「Arc — 名前」も含む）の Ramosus プロフィールへ入る。どれもなければ新しいプロフィールを作り、Arc での表示名を付ける。表示名は Arc の `User Data/Local State` の `profile.info_cache.<folder>.name` から読む。再取り込みでプロフィールは増えない（`PlanArcProfileImports`）。
+  - プロフィールの同一性: フォルダ名（`directoryBasename`）で判定し、`machineID` は見ない。別の Mac から同期された Space は同じプロフィールに入る。読むのはメインウィンドウのサイドバー（`{"global":{}}` の次）で、Little Arc は読まない。
+  - Space の取り込み: 並びは Arc の表示順（`orderedSpaceIDs`）に従う。アイコン（絵文字、または Lucide にある Arc のアイコン）と色（最も近い Ramosus の光）も持ってくる。ただし新しく作った Space にだけ付け、既存の Space はユーザーの設定を残す。新しく作ったプロフィールからは、空の「Home」を取り除く（`RemoveStarterSpaces`）。
+  - UI: 取り込み全体を 1 枚の取り込みシート（`ramosus_import_sheet.cc`）で行い、システムのダイアログやトーストは使わない。プロフィールのカードを選び、各カードで進み具合を見せ、最後にまとめを出す。
+  - ウィンドウ: フラグがオンなら、ほかのプロフィールのウィンドウは開いた直前に隠す（`TuckAwayIdentityWindow`）。
 - **Settings › Profiles**: フラグがオンなら説明を「プロフィールはアカウントのまとまり。各 Space が 1 つを使い、すべてのプロフィールの Space が 1 つのバーに並ぶ」に変え、「All Spaces…」（Space の一覧）を置く。「Manage Profiles…」（名前の変更と削除）は Chromium の画面のまま。
 
 ### 3.2 P2b で作ったもの: Space の一覧と検索（`kRamosusIdentities`、release 2 から既定でオン）

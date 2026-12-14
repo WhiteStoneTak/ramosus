@@ -93,6 +93,14 @@ void SetStudioProjectFolder(Profile* profile,
 std::vector<std::string> IdentityBarOrder(Profile* profile);
 void SetIdentityBarOrder(Profile* profile, std::vector<std::string> keys);
 
+// Arc import: which Ramosus profile (folder base name) an Arc profile went
+// into last time, kept in `profile` (the one the import ran from).
+std::optional<std::string> ArcImportTarget(Profile* profile,
+                                           const std::string& arc_id);
+void SetArcImportTarget(Profile* profile,
+                        const std::string& arc_id,
+                        const std::string& profile_dir);
+
 // Runs `closure` once these settings of `profile` are read.
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure);
 // Runs `changed` whenever one of them changes (for Mori Sync).

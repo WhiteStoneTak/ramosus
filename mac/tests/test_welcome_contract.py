@@ -101,28 +101,44 @@ class WelcomeContractTest(unittest.TestCase):
             (REPO / "linux/ramosus/ramosus_import_parser.h").read_text())
         spaces = without_comments(
             (REPO / "linux/ramosus/ramosus_spaces.cc").read_text())
-        self.assertIn("ShowMultiSelectionDialog", importer)
-        self.assertIn("class MultiSelectionDialog", spaces)
-        self.assertIn("std::make_unique<views::Checkbox>", spaces)
+        # The import sheet replaced the chain of system dialogs: profiles are
+        # chosen as cards, then each card shows its progress.
+        self.assertIn("ShowImportSheet(", importer)
+        self.assertNotIn("ShowMultiSelectionDialog", importer)
+        self.assertIn("sheet_->SetCardState(", importer)
+        self.assertIn("sheet_->ShowFinished(", importer)
         self.assertIn("PlanArcProfileImports", parser)
         self.assertIn("ProfileManager::CreateMultiProfileAsync", importer)
+        # Arc's Default profile goes into this window's profile; an Arc
+        # profile imported before goes back to the same Ramosus profile.
+        self.assertIn("case importer::ArcDestination::kCurrent:", importer)
+        self.assertIn("LoadProfileByPath(", importer)
+        self.assertIn("SetArcImportTarget(origin_profile_, plan.source.id", importer)
         self.assertIn("profiles::OpenBrowserWindowForProfile", importer)
         # Opening an ordinary window avoids restarting first-run onboarding for
         # every destination. Each target must be ready before its own commit.
         self.assertIn("/*is_new_profile=*/false", importer_source)
         self.assertIn("SpacesReady(browser->GetProfile())", importer)
         self.assertIn("AddSpacesChangedCallback", importer)
-        self.assertIn(
-            "imported.favorites = std::move(plans_[next_].source.favorites)",
-            importer)
-        self.assertIn(
-            "imported.spaces = std::move(plans_[next_].source.spaces)", importer)
+        self.assertIn("imported.favorites = std::move(plan.source.favorites)",
+                      importer)
+        self.assertIn("imported.spaces = std::move(plan.source.spaces)", importer)
         self.assertIn("CommitToBrowser(browser.get(), ImportSource::kArc", importer)
         self.assertIn("failed_profiles_", importer)
         # The result lands in the window left on screen: the last imported
         # one, or (Arc-style Identities) the origin, whose bar shows them all.
         self.assertIn("browser->GetWindow()->Activate()", importer)
         self.assertIn("TuckAwayIdentityWindow(browser.get(), origin_.get())", importer)
+
+    def test_arc_icons_map_only_to_icons_ramosus_has(self):
+        parser = (REPO / "linux/ramosus/ramosus_import_parser.h").read_text()
+        table = parser[parser.index("inline std::string ArcIconToLucide("):]
+        table = table[:table.index("};")]
+        targets = re.findall(r'\{"[\w-]+", "([\w-]+)"\}', table)
+        self.assertGreater(len(targets), 10)
+        lucide = (REPO / "linux/ramosus/ramosus_lucide_icons.inc").read_text()
+        for name in targets:
+            self.assertIn(f'"{name}"', lucide, name)
 
     def test_settings_import_lists_only_installed_browsers(self):
         settings = (REPO / "linux/ramosus/ramosus_settings.cc").read_text()

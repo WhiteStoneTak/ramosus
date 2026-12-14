@@ -87,6 +87,12 @@ void UndoDeleteSpace(BrowserWindowInterface* browser);
 void OrderSpacesFirst(BrowserWindowInterface* browser,
                       const std::vector<std::string>& names);
 
+// A profile made by an import: its starter Spaces (not named in `keep`) are
+// removed when they hold nothing but new-tab pages, so the profile shows only
+// what came over. Never removes the last Space; no undo, no toast.
+void RemoveStarterSpaces(BrowserWindowInterface* browser,
+                         const std::vector<std::string>& keep);
+
 int AddTabsToNamedSpace(BrowserWindowInterface* browser,
                         const std::string& name,
                         std::vector<spaces::SavedTab> tabs);
