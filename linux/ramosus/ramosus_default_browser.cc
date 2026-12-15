@@ -12,6 +12,7 @@
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/scoped_observation.h"
 #include "base/task/single_thread_task_runner.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/shell_integration.h"
@@ -43,6 +44,7 @@
 #include "ui/views/controls/focus_ring.h"
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/view.h"
+#include "ui/views/view_observer.h"
 
 namespace mori {
 namespace {
@@ -234,7 +236,7 @@ END_METADATA
 
 // One card on screen at a time. Owns itself until a choice is made or its
 // window goes away.
-class DefaultBrowserCard {
+class DefaultBrowserCard : public views::ViewObserver {
  public:
   static DefaultBrowserCard*& Current() {
     static DefaultBrowserCard* current = nullptr;
@@ -254,7 +256,7 @@ class DefaultBrowserCard {
     return true;
   }
 
-  ~DefaultBrowserCard() {
+  ~DefaultBrowserCard() override {
     if (Current() == this) {
       Current() = nullptr;
     }
@@ -268,17 +270,36 @@ class DefaultBrowserCard {
                             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&DefaultBrowserCard::Dismiss,
                             weak_factory_.GetWeakPtr()));
-    const int height = view->CardHeight();
+    height_ = view->CardHeight();
+    browser_view_ = browser_view;
     overlay_ = std::make_unique<Overlay>(browser_view, std::move(view),
                                          "RamosusDefaultBrowser");
-    views::View* area = browser_view->contents_container();
+    area_.Observe(browser_view->contents_container());
+    Place();
+  }
+
+  // Bottom right of the page: out of the way of the page's own top bar and
+  // of the toasts (top right). Follows the page when the window is resized.
+  void Place() {
+    views::View* area = browser_view_->contents_container();
     const gfx::Rect page = views::View::ConvertRectToTarget(
-        area, browser_view, area->GetLocalBounds());
-    // Bottom right of the page: out of the way of the page's own top bar and
-    // of the toasts (top right).
+        area, browser_view_.get(), area->GetLocalBounds());
     overlay_->Show(gfx::Rect(page.right() - kInset - kWidth - kShadow,
-                             page.bottom() - kInset - height - kShadow,
-                             kWidth + 2 * kShadow, height + 2 * kShadow));
+                             page.bottom() - kInset - height_ - kShadow,
+                             kWidth + 2 * kShadow, height_ + 2 * kShadow));
+  }
+
+  // views::ViewObserver:
+  void OnViewBoundsChanged(views::View* observed_view) override {
+    if (!closing_) {
+      Place();
+    }
+  }
+  void OnViewIsDeleting(views::View* observed_view) override {
+    area_.Reset();
+    if (!closing_) {
+      Close();
+    }
   }
 
   void Accept() {
@@ -315,6 +336,8 @@ class DefaultBrowserCard {
   }
 
   void Close() {
+    closing_ = true;
+    area_.Reset();
     overlay_->Hide();
     base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
                                                                   this);
@@ -322,7 +345,11 @@ class DefaultBrowserCard {
 
   base::WeakPtr<BrowserWindowInterface> browser_;
   raw_ptr<Profile> profile_;
+  raw_ptr<BrowserView> browser_view_;
+  int height_ = 0;
+  bool closing_ = false;
   std::unique_ptr<Overlay> overlay_;
+  base::ScopedObservation<views::View, views::ViewObserver> area_{this};
   base::WeakPtrFactory<DefaultBrowserCard> weak_factory_{this};
 };
 

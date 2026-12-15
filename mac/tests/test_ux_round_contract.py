@@ -101,6 +101,26 @@ class RamosusSurfacesTest(unittest.TestCase):
     """Owner, 2026-12-15: the default-browser prompt and the extensions page
     looked like official Chromium; the store should be one click away."""
 
+    def test_default_browser_card_follows_the_page(self):
+        card = read("ramosus_default_browser.cc")
+        self.assertIn("class DefaultBrowserCard : public views::ViewObserver", card)
+        self.assertIn("void OnViewBoundsChanged(views::View* observed_view) override {", card)
+
+    def test_no_session_restore_infobar(self):
+        # Chromium's "Continue where you left off" bar points at Chromium's
+        # settings; Ramosus restores Spaces itself.
+        patch = (AFTER / "0019-ramosus-no-session-restore-infobar.patch").read_text()
+        self.assertIn("+BASE_FEATURE(kSessionRestoreInfobar, base::FEATURE_DISABLED_BY_DEFAULT);", patch)
+
+    def test_settings_switches_are_named_switches(self):
+        settings = read("ramosus_settings.cc")
+        self.assertIn("SetRole(ax::mojom::Role::kSwitch)", settings)
+        self.assertIn("SetCheckedState(", settings)
+        # Field names its switch after the row; an extension's switch carries
+        # the extension's name.
+        self.assertIn("ax::mojom::Role::kSwitch) {\n      added->GetViewAccessibility().SetName(label);", settings)
+        self.assertIn("base::UTF8ToUTF16(extension.name())));", settings)
+
     def test_default_browser_card_replaces_the_info_bar(self):
         patch = (AFTER / "0017-ramosus-default-browser-card.patch").read_text()
         self.assertIn("+++ b/chrome/browser/ui/startup/default_browser_prompt/"

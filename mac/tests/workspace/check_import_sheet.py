@@ -14,9 +14,9 @@ never reads Arc's own folder.
   one_window        afterwards exactly one window is on screen
   no_new_profile    no profile folder was added: both Arc profiles' Spaces
                     (Work's two, one synced from another Mac) are in this one
-  no_starter_space  no empty starter "Home" is left (Arc has none: its Spaces
-                    are Today, Reading, Projects, Clients), all four are
-                    this window's own chips (no other-profile mark)
+  no_starter_space  Arc's Spaces (Today, Reading, Projects, Clients) are all
+                    this window's own chips (no other-profile mark); the
+                    Home already here keeps its open page and is not doubled
   reimport_same     importing again adds no profile folder and no chip
   switch_in_place   choosing each of the four Spaces keeps exactly one window,
                     the same one, and the chips keep their order
@@ -196,9 +196,10 @@ if __name__ == "__main__":
         R["no_new_profile"] = after == before
         first_chips = chips(app)
         print("chips:", first_chips, flush=True)
-        # Only Arc's Spaces, all of them this window's own.
-        R["no_starter_space"] = not any(c.split(" · ")[0] == "Home"
-                                        for c in first_chips) and \
+        # Arc's four Spaces come in as this window's own. The Home that was
+        # already here holds the open "alpha" page, so it stays (only blank
+        # starter Spaces are removed) and is not doubled.
+        R["no_starter_space"] = first_chips.count("Home") == 1 and \
             all(n in first_chips for n in ("Today", "Reading", "Projects",
                                            "Clients")) and \
             not any(" · " in c for c in first_chips)

@@ -107,6 +107,7 @@
 #include "ui/events/event_observer.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/canvas.h"
+#include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/color_utils.h"
@@ -736,6 +737,10 @@ class SettingsSheet : public views::View {
     holder->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kCenter);
     row->SetFlexForView(holder, 1);
     views::View* added = holder->AddChildView(std::move(control));
+    if (added->GetViewAccessibility().GetCachedRole() ==
+        ax::mojom::Role::kSwitch) {
+      added->GetViewAccessibility().SetName(label);
+    }
     if (views::IsViewClass<FlowView>(added)) {
       holder->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kStart);
       holder->SetFlexForView(added, 1);
@@ -822,9 +827,12 @@ class SettingsSheet : public views::View {
     }
   };
 
+  // A switch: VoiceOver reads its name (the row's label, set in Field, or
+  // `name`) and whether it is on.
   std::unique_ptr<views::View> Toggle(bool on,
-                                      base::RepeatingCallback<void(bool)> set) {
-    return std::make_unique<PaintedButton>(
+                                      base::RepeatingCallback<void(bool)> set,
+                                      const std::u16string& name = u"") {
+    auto button = std::make_unique<PaintedButton>(
         Then(base::BindRepeating(set, !on)), gfx::Size(34, 20),
         base::BindRepeating(
             [](bool on, views::Button* b, gfx::Canvas* canvas, bool hovered) {
@@ -843,7 +851,11 @@ class SettingsSheet : public views::View {
               canvas->DrawCircle(center, 8, knob);
             },
             on),
-        on ? u"On" : u"Off");
+        name.empty() ? (on ? u"On" : u"Off") : name);
+    button->GetViewAccessibility().SetRole(ax::mojom::Role::kSwitch);
+    button->GetViewAccessibility().SetCheckedState(
+        on ? ax::mojom::CheckedState::kTrue : ax::mojom::CheckedState::kFalse);
+    return button;
   }
 
   std::unique_ptr<views::View> TextButton(const std::u16string& label,
@@ -1923,8 +1935,10 @@ class SettingsSheet : public views::View {
           base::BindRepeating(&SettingsSheet::RemoveExtension,
                               base::Unretained(this), id)));
       row->AddChildView(Toggle(
-          enabled, base::BindRepeating(&SettingsSheet::SetExtensionEnabled,
-                                       base::Unretained(this), id)));
+          enabled,
+          base::BindRepeating(&SettingsSheet::SetExtensionEnabled,
+                              base::Unretained(this), id),
+          base::UTF8ToUTF16(extension.name())));
     }
   }
 
