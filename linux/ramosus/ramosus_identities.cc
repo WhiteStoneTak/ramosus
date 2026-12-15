@@ -38,6 +38,11 @@
 #include "chrome/browser/profiles/profile_observer.h"
 #include "chrome/browser/profiles/profile_window.h"
 #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/common/pref_names.h"
+#include "components/prefs/pref_service.h"
+#include "components/prefs/scoped_user_pref_update.h"
+#include "content/public/browser/web_contents.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -75,6 +80,33 @@ constexpr base::TimeDelta kOpeningTimeout = base::Seconds(5);
 bool Quitting() {
   return browser_shutdown::IsTryingToQuit() ||
          browser_shutdown::HasShutdownStarted();
+}
+
+// The copied frame is only used while its display is still attached (the
+// new-window path applies it a moment later, after a display may have gone).
+bool DisplayStillThere(std::optional<int64_t> id) {
+  const display::Screen* screen = display::Screen::Get();
+  if (!id || !screen || *id == display::kInvalidDisplayId) {
+    return false;
+  }
+  display::Display display;
+  return screen->GetDisplayWithDisplayId(*id, &display);
+}
+
+// A tab of `browser` could ask "Leave site?" when closed (a beforeunload
+// handler). Such a window must be on screen when it closes.
+bool HasLeavePrompt(BrowserWindowInterface* browser) {
+  TabStripModel* model = browser->GetTabStripModel();
+  if (!model) {
+    return false;
+  }
+  for (int i = 0; i < model->count(); ++i) {
+    content::WebContents* contents = model->GetWebContentsAt(i);
+    if (contents && contents->NeedToFireBeforeUnload()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The registry behind the merged bar. As in Arc, every Identity's Spaces are
@@ -170,23 +202,48 @@ class IdentityDirectory : public ProfileManagerObserver,
 
   // ---- Windows a handoff ordered out ----
 
-  void RememberHidden(BrowserWindowInterface* browser) {
+  // `browser` was ordered out and `stands_in` took its place on screen.
+  // Hidden windows form one group with the visible window that stands in for
+  // them: the windows `browser` stood in for now belong to `stands_in` too, so
+  // after A -> B -> C every hidden window points at C, the one on screen.
+  void RememberHidden(BrowserWindowInterface* browser,
+                      BrowserWindowInterface* stands_in) {
     ForgetHidden(browser);
-    hidden_.push_back(browser->GetWeakPtr());
+    const uintptr_t from = KeyOf(browser);
+    const uintptr_t to = KeyOf(stands_in);
+    for (Hidden& entry : hidden_) {
+      if (entry.stands_in == from) {
+        entry.stands_in = to;
+      }
+    }
+    hidden_.push_back({browser->GetWeakPtr(), to});
   }
 
   void ForgetHidden(BrowserWindowInterface* browser) {
-    std::erase_if(hidden_, [browser](const auto& weak) {
-      return !weak || weak.get() == browser;
+    std::erase_if(hidden_, [browser](const Hidden& entry) {
+      return !entry.window || entry.window.get() == browser;
     });
+  }
+
+  // A new window is about to be opened for the Identity `key` in a handoff:
+  // it is placed at `frame` as soon as it exists, before it is first shown
+  // (OnBrowserCreated), so it appears where the current window is instead of
+  // cascading from it and jumping into place.
+  void ExpectWindow(const std::string& key,
+                    gfx::Rect frame,
+                    std::optional<int64_t> display_id) {
+    expected_frames_[key] = {frame, display_id};
+  }
+  void ForgetExpectedWindow(const std::string& key) {
+    expected_frames_.erase(key);
   }
 
   // Hidden by a handoff and still ordered out: anything that showed it again
   // since (a link from another app, the Window menu) makes it an ordinary
   // window once more.
   bool IsHidden(BrowserWindowInterface* browser) const {
-    for (const auto& weak : hidden_) {
-      if (weak.get() == browser) {
+    for (const Hidden& entry : hidden_) {
+      if (entry.window.get() == browser) {
         const ui::BaseWindow* window = browser->GetWindow();
         return window && !window->IsVisible() && !window->IsMinimized();
       }
@@ -196,12 +253,13 @@ class IdentityDirectory : public ProfileManagerObserver,
 
   // The most recently hidden window that is still hidden, and how many are.
   BrowserWindowInterface* MostRecentHidden(int* count) {
-    std::erase_if(hidden_, [](const auto& weak) { return !weak; });
+    std::erase_if(hidden_, [](const Hidden& entry) { return !entry.window; });
     BrowserWindowInterface* recent = nullptr;
     *count = 0;
-    for (const auto& weak : hidden_) {
-      if (IsHandoffWindow(weak.get()) && IsHidden(weak.get())) {
-        recent = weak.get();
+    for (const Hidden& entry : hidden_) {
+      if (IsHandoffWindow(entry.window.get()) &&
+          IsHidden(entry.window.get())) {
+        recent = entry.window.get();
         ++*count;
       }
     }
@@ -237,6 +295,7 @@ class IdentityDirectory : public ProfileManagerObserver,
     const auto it = opening_.find(key);
     if (it != opening_.end() && it->second == token) {
       opening_.erase(it);
+      expected_frames_.erase(key);
     }
   }
 
@@ -310,6 +369,7 @@ class IdentityDirectory : public ProfileManagerObserver,
     keep_alives_.clear();  // Removal is skipped while shutting down.
     profiles_.clear();
     hidden_.clear();
+    expected_frames_.clear();
     recent_.clear();
     opening_.clear();
     closing_all_ = {};
@@ -317,26 +377,64 @@ class IdentityDirectory : public ProfileManagerObserver,
     manager_observation_.Reset();
   }
 
-  // Quitting or closing every window: the windows a handoff ordered out come
-  // back first, without taking the focus, so that a "Leave site?" prompt
-  // (beforeunload) or any other dialog the close raises in them is visible
-  // instead of holding the quit behind an invisible window. If the quit is
-  // cancelled they stay shown: an ordinary window is never a dead end.
+  // Quitting or closing every window. Two things, both so that the app comes
+  // back as the one window the user saw (owner: "every Space has its own
+  // window"):
+  //  - A hidden window whose page has a "Leave site?" prompt (beforeunload)
+  //    comes back first, without taking the focus, so the prompt is visible
+  //    instead of holding the quit behind an invisible window. The others stay
+  //    hidden; before, every hidden window was shown here, so the quit flashed
+  //    them all and the next launch restored them all side by side.
+  //  - The profiles to restore at the next launch (profile.last_active_profiles,
+  //    which ProfileManager saved a moment ago and leaves alone while the
+  //    windows close) become those with a window on screen. A profile that
+  //    only had hidden windows is not opened at launch; its window and tabs
+  //    are still in its own session, which Chromium restores when that
+  //    profile's first window opens (SessionService::RestoreIfNecessary), the
+  //    first time the user picks one of its Spaces.
+  // If the quit is cancelled, ProfileManager saves the full list again and
+  // the windows shown for a prompt stay shown: never a dead end.
   void OnClosingAllBrowsers(bool closing) {
     if (!closing) {
       return;
     }
-    std::vector<base::WeakPtr<BrowserWindowInterface>> hidden =
-        std::move(hidden_);
+    std::set<std::string> on_screen;
+    if (GlobalBrowserCollection* browsers =
+            GlobalBrowserCollection::GetInstance()) {
+      browsers->ForEach([&](BrowserWindowInterface* browser) {
+        Profile* profile = browser->GetProfile();
+        if (IsHandoffWindow(browser) && profile &&
+            profile->IsRegularProfile() && !IsHidden(browser)) {
+          on_screen.insert(profile->GetBaseName().AsUTF8Unsafe());
+        }
+        return true;
+      });
+    }
+    std::vector<Hidden> hidden = std::move(hidden_);
     hidden_.clear();
-    for (const auto& weak : hidden) {
-      BrowserWindowInterface* browser = weak.get();
+    for (const Hidden& entry : hidden) {
+      BrowserWindowInterface* browser = entry.window.get();
       if (browser && !browser->IsDeleteScheduled() && browser->GetWindow() &&
           !browser->GetWindow()->IsVisible() &&
           !browser->GetWindow()->IsMinimized()) {
-        browser->GetWindow()->ShowInactive();
+        if (HasLeavePrompt(browser)) {
+          browser->GetWindow()->ShowInactive();
+          on_screen.insert(browser->GetProfile()->GetBaseName().AsUTF8Unsafe());
+        } else {
+          hidden_.push_back(entry);  // Still hidden while the quit runs.
+        }
       }
     }
+    if (on_screen.empty() || !g_browser_process ||
+        !g_browser_process->local_state()) {
+      return;
+    }
+    ScopedListPrefUpdate update(g_browser_process->local_state(),
+                                prefs::kProfilesLastActive);
+    base::ListValue& list = update.Get();
+    list.EraseIf([&on_screen](const base::Value& value) {
+      return !value.is_string() || !on_screen.contains(value.GetString());
+    });
   }
 
   // ProfileObserver:
@@ -348,11 +446,59 @@ class IdentityDirectory : public ProfileManagerObserver,
   void OnBrowserCreated(BrowserWindowInterface* browser) override {
     // P3: a shared profile's window merges its Favorites once restored.
     NoteBrowserCreatedForFavorites(browser);
+    // A window a handoff is waiting for: in place before it is first shown
+    // (Browser::Create tells observers before its caller shows the window).
+    Profile* profile = browser->GetProfile();
+    if (IsHandoffWindow(browser) && profile && profile->IsRegularProfile() &&
+        browser->GetWindow()) {
+      const auto it = expected_frames_.find(IdentityKeyOf(profile));
+      if (it != expected_frames_.end()) {
+        const auto [frame, display_id] = it->second;
+        expected_frames_.erase(it);
+        if (DisplayStillThere(display_id)) {
+          browser->GetWindow()->SetBounds(frame);
+        }
+      }
+    }
   }
   void OnBrowserClosed(BrowserWindowInterface* browser) override {
     ForgetHidden(browser);
     if (Quitting()) {
       return;  // Session restore keeps the hidden windows; see the spec.
+    }
+    // The user closed the window on screen: the windows hidden behind it (its
+    // other Identities' Spaces) close with it, as one window would. Before,
+    // the most recently hidden one came back (MaybeReshowHidden), so closing
+    // "the" window showed another one. Each keeps its tabs in its profile's
+    // session (closing a profile's last window keeps it for the next one,
+    // SessionService::WindowClosing) and its Favorites (PinnedTabService), and
+    // its profile stays loaded, so its Spaces stay in the bar.
+    const uintptr_t closed = KeyOf(browser);
+    std::vector<base::WeakPtr<BrowserWindowInterface>> group;
+    std::erase_if(hidden_, [&](const Hidden& entry) {
+      if (entry.window && entry.stands_in == closed) {
+        group.push_back(entry.window);
+        return true;
+      }
+      return !entry.window;
+    });
+    for (const auto& weak : group) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE,
+          base::BindOnce(
+              [](base::WeakPtr<BrowserWindowInterface> weak) {
+                BrowserWindowInterface* window = weak.get();
+                if (!window || window->IsDeleteScheduled() || Quitting() ||
+                    !window->GetWindow()) {
+                  return;
+                }
+                // A "Leave site?" prompt must be seen to be answered.
+                if (HasLeavePrompt(window)) {
+                  window->GetWindow()->ShowInactive();
+                }
+                window->GetWindow()->Close();
+              },
+              weak));
     }
     // Not from inside the close: the collection is still being updated.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -402,7 +548,18 @@ class IdentityDirectory : public ProfileManagerObserver,
   std::set<Profile*> profiles_;
   std::map<Profile*, base::CallbackListSubscription> spaces_;
   std::map<Profile*, std::unique_ptr<ScopedProfileKeepAlive>> keep_alives_;
-  std::vector<base::WeakPtr<BrowserWindowInterface>> hidden_;
+  struct Hidden {
+    base::WeakPtr<BrowserWindowInterface> window;
+    // The window on screen in its place (KeyOf; only compared, never used).
+    uintptr_t stands_in = 0;
+  };
+  static uintptr_t KeyOf(BrowserWindowInterface* browser) {
+    return reinterpret_cast<uintptr_t>(browser);
+  }
+  std::vector<Hidden> hidden_;
+  // profile_key -> where its next window goes (ExpectWindow).
+  std::map<std::string, std::pair<gfx::Rect, std::optional<int64_t>>>
+      expected_frames_;
   // profile_key -> the token of the opening in progress.
   std::map<std::string, int> opening_;
   int next_opening_token_ = 0;
@@ -447,17 +604,6 @@ int64_t DisplayOf(const gfx::Rect& rect) {
   const display::Screen* screen = display::Screen::Get();
   return screen ? screen->GetDisplayMatching(rect).id()
                 : display::kInvalidDisplayId;
-}
-
-// The copied frame is only used while its display is still attached (the
-// new-window path applies it a moment later, after a display may have gone).
-bool DisplayStillThere(std::optional<int64_t> id) {
-  const display::Screen* screen = display::Screen::Get();
-  if (!id || !screen || *id == display::kInvalidDisplayId) {
-    return false;
-  }
-  display::Display display;
-  return screen->GetDisplayWithDisplayId(*id, &display);
 }
 
 // A window with a sheet (a window- or tab-modal dialog) is never ordered
@@ -533,10 +679,11 @@ void FinishHandoff(base::WeakPtr<BrowserWindowInterface> weak_from,
   // loaded, so its Identity stays in the bar. Closing it instead would let
   // Chromium unload the profile with its last window, and the Identity would
   // drop out of the bar; minimising would animate into the Dock and break the
-  // "same window" illusion. Trade-off: on relaunch, session restore shows
-  // every window again, hidden ones included (PROFILES_SPEC 5).
+  // "same window" illusion. Closing the window on screen closes it too
+  // (OnBrowserClosed), and a quit restores only the profiles that were on
+  // screen (OnClosingAllBrowsers).
   from->GetWindow()->Hide();
-  IdentityDirectory::Get().RememberHidden(from);
+  IdentityDirectory::Get().RememberHidden(from, target);
 }
 
 }  // namespace
@@ -561,7 +708,7 @@ bool TuckAwayIdentityWindow(BrowserWindowInterface* browser,
   keep_visible->GetWindow()->Show();
   keep_visible->GetWindow()->Activate();
   browser->GetWindow()->Hide();
-  IdentityDirectory::Get().RememberHidden(browser);
+  IdentityDirectory::Get().RememberHidden(browser, keep_visible);
   return true;
 }
 
@@ -735,6 +882,9 @@ void SwitchToIdentitySpace(BrowserWindowInterface* from,
   if (!token) {
     return;
   }
+  if (plan.frame && DisplayStillThere(plan.display_id)) {
+    directory.ExpectWindow(profile_key, RectOf(*plan.frame), plan.display_id);
+  }
   profiles::OpenBrowserWindowForProfile(
       base::BindOnce(
           [](base::WeakPtr<BrowserWindowInterface> from,
@@ -743,6 +893,7 @@ void SwitchToIdentitySpace(BrowserWindowInterface* from,
              BrowserWindowInterface* opened) {
             IdentityDirectory& directory = IdentityDirectory::Get();
             directory.EndOpening(key, token);
+            directory.ForgetExpectedWindow(key);
             // The callback gets the first window of any type made for the
             // profile (BrowserAddedForProfileObserver, profile_window.cc): a
             // restored popup, app or Little window, or an off-the-record one

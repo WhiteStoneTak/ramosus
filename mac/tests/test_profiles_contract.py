@@ -205,7 +205,7 @@ class IdentityRuntimeContractTest(unittest.TestCase):
         # The window that stays is shown before the other is ordered out.
         self.assertLess(body.index("keep_visible->GetWindow()->Activate()"),
                         body.index("browser->GetWindow()->Hide()"))
-        self.assertIn("RememberHidden(browser)", body)
+        self.assertIn("RememberHidden(browser, keep_visible)", body)
         importer = (RAMOSUS / "ramosus_import.cc").read_text()
         # Another profile's window is ordered out as soon as it opens, before
         # its Spaces are filled in (no window per profile flashes up and
@@ -246,15 +246,24 @@ class IdentityRuntimeContractTest(unittest.TestCase):
                           body.index("from->GetWindow()->Hide();")]
         self.assertIn("HasModalSheet(from)", hide_guard)
         self.assertIn("DisplayStillThere(plan.display_id)", body)
-        self.assertIn("RememberHidden(from)", body)
+        self.assertIn("RememberHidden(from, target)", body)
         self.assertIn("identity::PlanHandoff(", runtime)
         self.assertIn("profiles::OpenBrowserWindowForProfile(", runtime)
 
     def test_hidden_windows_stay_reachable(self):
         runtime = self.RUNTIME.read_text()
-        closed = self._function(runtime, "void OnBrowserClosed(", 600)
+        closed = self._function(runtime, "void OnBrowserClosed(", 3500)
         self.assertLess(closed.index("if (Quitting())"),
                         closed.index("PostTask("))
+        # Closing the window on screen closes the windows hidden behind it
+        # (owner: closing one window showed another Space's window).
+        self.assertIn("entry.stands_in == closed", closed)
+        self.assertIn("window->GetWindow()->Close();", closed)
+        self.assertLess(closed.index("HasLeavePrompt(window)"),
+                        closed.index("window->GetWindow()->Close();"))
+        remember = self._function(runtime, "  void RememberHidden(", 900)
+        # A -> B -> C: every hidden window follows the one on screen.
+        self.assertIn("entry.stands_in = to;", remember)
         reshow = self._function(runtime, "void MaybeReshowHidden() {", 1200)
         self.assertIn("identity::ShouldReshowHidden(", reshow)
         self.assertIn("window->IsMinimized()", reshow)
@@ -707,6 +716,15 @@ class ReviewFixesContractTest(unittest.TestCase):
         self.assertIn("!IsHandoffWindow(target)", finish)
         self.assertIn("IsRegularProfile()", finish)
 
+    def test_new_window_opens_in_place(self):
+        runtime = self.RUNTIME.read_text()
+        switch = self._function(runtime, "void SwitchToIdentitySpace(", 6000)
+        self.assertLess(switch.index("directory.ExpectWindow("),
+                        switch.index("profiles::OpenBrowserWindowForProfile("))
+        created = self._function(runtime, "  void OnBrowserCreated(", 1200)
+        self.assertIn("expected_frames_.find(IdentityKeyOf(profile))", created)
+        self.assertIn("SetBounds(frame)", created)
+
     def test_opening_wait_ends_by_itself(self):
         runtime = self.RUNTIME.read_text()
         self.assertIn("constexpr base::TimeDelta kOpeningTimeout", runtime)
@@ -719,8 +737,14 @@ class ReviewFixesContractTest(unittest.TestCase):
     def test_hidden_windows_come_back_on_quit(self):
         runtime = self.RUNTIME.read_text()
         self.assertIn("chrome::AddClosingAllBrowsersCallback(", runtime)
-        closing = self._function(runtime, "  void OnClosingAllBrowsers(bool closing) {", 800)
+        closing = self._function(runtime, "  void OnClosingAllBrowsers(bool closing) {", 2500)
+        # Only a window with a "Leave site?" prompt comes back on quit, and
+        # the next launch opens only the profiles that were on screen.
         self.assertIn("ShowInactive()", closing)
+        self.assertLess(closing.index("HasLeavePrompt(browser)"),
+                        closing.index("ShowInactive()"))
+        self.assertIn("prefs::kProfilesLastActive", closing)
+        self.assertIn("!IsHidden(browser)", closing)
         reshow = self._function(runtime, "  void MaybeReshowHidden() {", 1500)
         self.assertIn("IsAppHidden()", reshow)
         self.assertIn("if (IsAppActive()) {", reshow)

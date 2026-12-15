@@ -83,6 +83,20 @@ class EmptyWindowFieldTest(unittest.TestCase):
         self.assertEqual(bar.count("VisibilityCallbacks().Notify();"), 2)
 
 
+class CommandBarHoverTest(unittest.TestCase):
+    def test_rows_answer_the_pointer(self):
+        # Owner: hovering the ⌘T suggestions showed nothing until clicked.
+        bar = read("ramosus_command_bar.cc")
+        row = bar[bar.index("class ResultRow : public views::Button {"):]
+        row = row[:row.index("BEGIN_METADATA(ResultRow)")]
+        self.assertIn("void StateChanged(ButtonState old_state) override", row)
+        self.assertIn("GetState() == STATE_HOVERED", row)
+        paint = row[row.index("void OnPaintBackground("):]
+        self.assertIn("if (Hovered()) {", paint[:900])
+        self.assertIn("SetTooltipText(address);", row)
+        self.assertIn("match.destination_url.spec()", bar)
+
+
 class LastTabTest(unittest.TestCase):
     def test_closing_the_last_tab_keeps_the_window(self):
         patch = added("0011-ramosus-last-tab-keeps-window.patch")

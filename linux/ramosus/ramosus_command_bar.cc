@@ -245,7 +245,9 @@ class ResultRow : public views::Button {
                   const std::u16string& source,
                   bool tab,
                   const std::u16string& shortcut,
-                  bool accent_icon = false) {
+                  bool accent_icon = false,
+                  const std::u16string& address = std::u16string()) {
+    SetTooltipText(address);
     icon_model_ = icon;
     accent_icon_ = accent_icon;
     shortcut_->SetText(shortcut);
@@ -273,17 +275,30 @@ class ResultRow : public views::Button {
     ApplyColors();
   }
 
+  // Under the pointer: a quiet fill, lighter than the chosen row's lens, so a
+  // row shows it can be clicked before it is (owner: hovering the ⌘T
+  // suggestions showed nothing). The keyboard choice keeps the lens.
+  void StateChanged(ButtonState old_state) override {
+    views::Button::StateChanged(old_state);
+    ApplyColors();
+    SchedulePaint();
+  }
+
   void OnPaintBackground(gfx::Canvas* canvas) override {
-    if (!highlighted_) {
-      return;
-    }
     const BarColors c = ColorsFor(this);
     const gfx::RectF bounds(GetLocalBounds());
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    flags.setColor(c.highlight);
-    canvas->DrawRoundRect(bounds, 10, flags);
-    PaintGlassRect(canvas, bounds, 10, Glass::kLens, c.dark);
+    if (highlighted_) {
+      flags.setColor(c.highlight);
+      canvas->DrawRoundRect(bounds, 10, flags);
+      PaintGlassRect(canvas, bounds, 10, Glass::kLens, c.dark);
+      return;
+    }
+    if (Hovered()) {
+      flags.setColor(HoverColor(c));
+      canvas->DrawRoundRect(bounds, 10, flags);
+    }
   }
 
  private:
@@ -292,7 +307,8 @@ class ResultRow : public views::Button {
       return;
     }
     const BarColors c = ColorsFor(this);
-    const SkColor background = highlighted_ ? c.highlight : c.panel;
+    const SkColor background =
+        highlighted_ ? c.highlight : (Hovered() ? HoverColor(c) : c.panel);
     const SkColor title = highlighted_ ? c.highlight_text : c.text;
     const SkColor secondary =
         highlighted_ ? color_utils::AlphaBlend(c.highlight_text, c.highlight, 0.9f)
@@ -324,6 +340,13 @@ class ResultRow : public views::Button {
     } else {
       icon_->SetImage(icon_model_);
     }
+  }
+
+  bool Hovered() const {
+    return GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+  }
+  static SkColor HoverColor(const BarColors& c) {
+    return color_utils::AlphaBlend(c.text, c.panel, c.dark ? 0.10f : 0.06f);
   }
 
   bool highlighted_ = false;
@@ -823,7 +846,13 @@ class CommandBar : public views::View,
           source = host;
         }
       }
-      row->SetContent(icon, title, source, IsTabMatch(match), u"");
+      // Hovering a page shows where it goes before it is opened.
+      std::u16string address;
+      if (!search && match.destination_url.is_valid()) {
+        address = base::UTF8ToUTF16(match.destination_url.spec());
+      }
+      row->SetContent(icon, title, source, IsTabMatch(match), u"",
+                      /*accent_icon=*/false, address);
     }
     const bool has_rows = count > 0;
     hairline_->SetVisible(has_rows);
