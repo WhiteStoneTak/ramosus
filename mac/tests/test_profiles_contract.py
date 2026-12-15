@@ -172,7 +172,7 @@ class IdentityRuntimeContractTest(unittest.TestCase):
         self.assertIn("manager->GetLoadedProfiles()", runtime)
         self.assertIn("profile->IsRegularProfile()", runtime)
         load = self._function(runtime, "  void LoadEveryIdentity(", 1200)
-        self.assertIn("if (!IdentitiesEnabled()) {", load)
+        self.assertIn("if (!IdentitiesEnabled() || !OtherProfilesInBar()) {", load)
         for skip in ("entry->IsOmitted()", "entry->IsSigninRequired()",
                      "entry->IsEphemeral()", "manager->GetProfileByPath("):
             self.assertIn(skip, load)
@@ -715,6 +715,29 @@ class ReviewFixesContractTest(unittest.TestCase):
         finish = self._function(runtime, "void FinishHandoff(", 700)
         self.assertIn("!IsHandoffWindow(target)", finish)
         self.assertIn("IsRegularProfile()", finish)
+
+    def test_one_window_by_default(self):
+        # Owner (2026-12-15): the window swap makes the screen jump; one
+        # profile. Other profiles' Spaces stay out of the bar unless the flag
+        # is on, and an Arc import goes into the current profile.
+        runtime = self.RUNTIME.read_text()
+        bar = self._function(runtime, "IdentityBar IdentityBarFor(", 3000)
+        self.assertLess(bar.index("if (OtherProfilesInBar()) {"),
+                        bar.index("add(profile, /*is_current=*/false);"))
+        importer = (RAMOSUS / "ramosus_import.cc").read_text()
+        plan = self._function(importer, "std::vector<importer::ArcProfileImport> PlanFor(", 1500)
+        self.assertLess(plan.index("kRamosusSpacesFromOtherProfiles"),
+                        plan.index("PlanArcImportIntoOneProfile("))
+        spaces = self.SPACES.read_text()
+        copier = self._function(spaces, "class SpaceCopier {", 6000)
+        # Only existing files are read (no starter file written into another
+        # profile's folder), and what was copied is remembered.
+        self.assertIn("base::PathExists(file)", copier)
+        self.assertIn("MarkSpaceCopied(", copier)
+        self.assertIn("spaces::CopySpacesFrom(", copier)
+        self.assertNotIn("Remove(", copier)
+        commands = (RAMOSUS / "ramosus_commands.cc").read_text()
+        self.assertIn('u"Copy Spaces from Other Profiles"', commands)
 
     def test_new_window_opens_in_place(self):
         runtime = self.RUNTIME.read_text()

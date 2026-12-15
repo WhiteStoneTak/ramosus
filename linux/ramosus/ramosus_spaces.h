@@ -105,6 +105,17 @@ void PromptDeleteSpaceIn(BrowserWindowInterface* host,
                          Profile* profile,
                          const std::string& id);
 
+// One window (PROFILES_SPEC, 2026-12-15): copies the Spaces of this Mac's
+// other Ramosus profiles into `browser`'s profile, after its own, so that all
+// of them switch inside one window. The other profiles are not changed (no
+// Space, tab or profile is removed; their sign-ins stay theirs). A Space shown
+// in an open window of that profile takes that window's tabs. A Space copied
+// before is not copied again. Ends with a toast saying how many came over.
+void CopySpacesFromOtherProfiles(BrowserWindowInterface* browser);
+// Whether this Mac has another profile CopySpacesFromOtherProfiles could
+// read (listed in the profile picker, not locked, not ephemeral).
+bool HasOtherProfiles(BrowserWindowInterface* browser);
+
 int AddTabsToNamedSpace(BrowserWindowInterface* browser,
                         const std::string& name,
                         std::vector<spaces::SavedTab> tabs);

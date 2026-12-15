@@ -762,6 +762,29 @@ void SetArcImportTarget(Profile* profile,
   Settings::For(profile)->set_arc_import_target(arc_id, profile_dir);
 }
 
+// Kept in the same local map as the Arc targets, under keys no Arc profile
+// id has ("copied-space:<folder>/<space id>"): the planner only looks keys
+// up by Arc id, so the two never meet.
+std::string CopiedSpaceKey(const std::string& profile_dir,
+                           const std::string& space_id) {
+  return "copied-space:" + profile_dir + "/" + space_id;
+}
+
+bool WasSpaceCopied(Profile* profile,
+                    const std::string& profile_dir,
+                    const std::string& space_id) {
+  return Settings::For(profile)
+      ->arc_import_target(CopiedSpaceKey(profile_dir, space_id))
+      .has_value();
+}
+
+void MarkSpaceCopied(Profile* profile,
+                     const std::string& profile_dir,
+                     const std::string& space_id) {
+  Settings::For(profile)->set_arc_import_target(
+      CopiedSpaceKey(profile_dir, space_id), profile_dir);
+}
+
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure) {
   Settings::For(profile)->WhenLoaded(std::move(closure));
 }

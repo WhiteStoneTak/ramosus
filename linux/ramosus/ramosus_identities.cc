@@ -77,6 +77,10 @@ bool IsHandoffWindow(BrowserWindowInterface* browser) {
 // so the wait must end on its own.
 constexpr base::TimeDelta kOpeningTimeout = base::Seconds(5);
 
+bool OtherProfilesInBar() {
+  return base::FeatureList::IsEnabled(kRamosusSpacesFromOtherProfiles);
+}
+
 bool Quitting() {
   return browser_shutdown::IsTryingToQuit() ||
          browser_shutdown::HasShutdownStarted();
@@ -186,7 +190,9 @@ class IdentityDirectory : public ProfileManagerObserver,
   // first (IsSigninRequired: loading it would bypass the lock) and an
   // ephemeral one. Each arrives through OnProfileAdded.
   void LoadEveryIdentity(ProfileManager* manager) {
-    if (!IdentitiesEnabled()) {
+    // Only for the merged bar: in one window nothing lists their Spaces, so
+    // they would only take memory.
+    if (!IdentitiesEnabled() || !OtherProfilesInBar()) {
       return;
     }
     for (ProfileAttributesEntry* entry :
@@ -764,9 +770,14 @@ IdentityBar IdentityBarFor(BrowserWindowInterface* browser) {
   };
   bar.current_key = IdentityKeyOf(own);
   add(own, /*is_current=*/true);
-  for (Profile* profile : directory.profiles()) {
-    if (profile != own) {
-      add(profile, /*is_current=*/false);
+  // One window (kRamosusSpacesFromOtherProfiles off, the default): only this
+  // profile's Spaces, so no choice in the bar, the Space list or ⌘K ever
+  // hands the window off to another profile's window.
+  if (OtherProfilesInBar()) {
+    for (Profile* profile : directory.profiles()) {
+      if (profile != own) {
+        add(profile, /*is_current=*/false);
+      }
     }
   }
   bar.entries =

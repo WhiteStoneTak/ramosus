@@ -37,6 +37,8 @@ BASE_FEATURE(kRamosusWorkspaceSync, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusReflex, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusStudio, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kRamosusIdentities, base::FEATURE_ENABLED_BY_DEFAULT);
+BASE_FEATURE(kRamosusSpacesFromOtherProfiles,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 namespace {
 

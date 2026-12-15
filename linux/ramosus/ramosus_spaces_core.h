@@ -271,6 +271,61 @@ inline bool Restore(Store& store, Space space, size_t index) {
   return true;
 }
 
+// One window (owner, 2026-12-15): another profile's Spaces copied into this
+// store, after its own. Each copy keeps its name, icon, light, tabs and
+// selected tab, and gets a new id from `new_ids` (one per Space in `from`, in
+// order). A Space whose id is in `copied_before` was copied by an earlier run
+// and is skipped (the caller remembers ids; each copied id is added to
+// `copied`), so running it again adds nothing. A name this store already uses
+// becomes "<name> (<profile>)"; when that is taken too, it is skipped.
+// Developer Mode is not carried (it is a choice about that profile's Space).
+// Stops at kMaxSpaces. Returns how many were added.
+inline size_t CopySpacesFrom(Store& store,
+                             const std::vector<Space>& from,
+                             std::string_view profile_name,
+                             const std::vector<std::string>& new_ids,
+                             const std::set<std::string>& copied_before = {},
+                             std::vector<std::string>* copied = nullptr) {
+  auto taken = [&store](std::string_view name) {
+    return std::ranges::any_of(
+        store.spaces, [&](const Space& space) { return space.name == name; });
+  };
+  size_t added = 0;
+  for (size_t i = 0; i < from.size() && i < new_ids.size(); ++i) {
+    if (store.spaces.size() >= kMaxSpaces) {
+      break;
+    }
+    const Space& source = from[i];
+    if (new_ids[i].empty() || Find(store, new_ids[i]) ||
+        copied_before.contains(source.id)) {
+      continue;
+    }
+    std::string name = CleanName(source.name);
+    if (name.empty()) {
+      continue;
+    }
+    if (taken(name)) {
+      name = CleanName(name + " (" + std::string(profile_name) + ")");
+      if (taken(name)) {
+        continue;
+      }
+    }
+    Space copy = source;
+    copy.id = new_ids[i];
+    copy.name = std::move(name);
+    copy.developer = false;
+    if (copy.selected >= static_cast<int>(copy.tabs.size())) {
+      copy.selected = copy.tabs.empty() ? -1 : 0;
+    }
+    store.spaces.push_back(std::move(copy));
+    if (copied) {
+      copied->push_back(source.id);
+    }
+    ++added;
+  }
+  return added;
+}
+
 // Moves Space `id` so it sits just before `before_id` (to the end when
 // `before_id` is empty or unknown). False if `id` is unknown or nothing moves.
 inline bool Move(Store& store, std::string_view id, std::string_view before_id) {

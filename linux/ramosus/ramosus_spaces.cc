@@ -11,6 +11,9 @@
 #include <vector>
 
 #include "base/files/file_path.h"
+#include "base/files/file_util.h"
+#include "base/memory/ref_counted.h"
+#include "base/task/thread_pool.h"
 #include "base/functional/bind.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/i18n/case_conversion.h"
@@ -26,6 +29,8 @@
 #include "cc/paint/paint_shader.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_attributes_entry.h"
+#include "chrome/browser/profiles/profile_attributes_storage.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_tabrestore.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -40,6 +45,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_identity_core.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_json_file.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_little.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_page_binding.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces_core.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_tab_names.h"
@@ -106,10 +112,15 @@ constexpr int kNewSpaceMenuCommand = 9000;
 class SpaceStore {
  public:
   static SpaceStore* For(Profile* profile) {
+    return ForPath(profile->GetOriginalProfile()->GetPath());
+  }
+
+  // The store of the profile in folder `path`, loaded or not (Copy Spaces
+  // from Other Profiles reads one without loading that profile).
+  static SpaceStore* ForPath(const base::FilePath& path) {
     static base::NoDestructor<
         std::map<base::FilePath, std::unique_ptr<SpaceStore>>>
         all;
-    const base::FilePath path = profile->GetOriginalProfile()->GetPath();
     auto& store = (*all)[path];
     if (!store) {
       store =
@@ -1650,6 +1661,213 @@ std::optional<std::pair<SkColor, SkColor>> ShownSpaceLight(Profile* profile) {
     return std::nullopt;
   }
   return kThemeGradients[space->light];
+}
+
+namespace {
+
+// The profiles CopySpacesFromOtherProfiles reads: listed in the picker, not
+// locked (IsSigninRequired: reading would bypass the lock), not ephemeral,
+// not `own`.
+std::vector<ProfileAttributesEntry*> OtherProfiles(Profile* own) {
+  std::vector<ProfileAttributesEntry*> out;
+  ProfileManager* manager =
+      g_browser_process ? g_browser_process->profile_manager() : nullptr;
+  if (!manager || !own) {
+    return out;
+  }
+  const base::FilePath own_path = own->GetOriginalProfile()->GetPath();
+  for (ProfileAttributesEntry* entry :
+       manager->GetProfileAttributesStorage().GetAllProfilesAttributes()) {
+    if (entry && entry->GetPath() != own_path && !entry->IsOmitted() &&
+        !entry->IsSigninRequired() && !entry->IsEphemeral()) {
+      out.push_back(entry);
+    }
+  }
+  return out;
+}
+
+// One run of CopySpacesFromOtherProfiles. Owns itself; ends when every
+// other profile's Spaces file is read (or found missing).
+class SpaceCopier {
+ public:
+  struct Source {
+    base::FilePath path;
+    std::string dir;
+    std::string name;
+  };
+
+  static void Start(BrowserWindowInterface* browser,
+                    std::vector<Source> sources) {
+    auto* copier = new SpaceCopier(browser, std::move(sources));
+    copier->CheckFiles();
+  }
+
+ private:
+  SpaceCopier(BrowserWindowInterface* browser, std::vector<Source> sources)
+      : browser_(browser->GetWeakPtr()),
+        profile_path_(browser->GetProfile()->GetOriginalProfile()->GetPath()),
+        sources_(std::move(sources)) {}
+
+  // Only files that exist: reading a missing one would make SpaceStore write
+  // a starter file into that profile's folder.
+  void CheckFiles() {
+    std::vector<base::FilePath> files;
+    for (const Source& source : sources_) {
+      files.push_back(source.path.AppendASCII("Ramosus Spaces.json"));
+    }
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+        base::BindOnce(
+            [](std::vector<base::FilePath> files) {
+              std::vector<bool> exists;
+              for (const base::FilePath& file : files) {
+                exists.push_back(base::PathExists(file));
+              }
+              return exists;
+            },
+            std::move(files)),
+        base::BindOnce(&SpaceCopier::OnFilesChecked, base::Unretained(this)));
+  }
+
+  void OnFilesChecked(std::vector<bool> exists) {
+    for (size_t i = 0; i < sources_.size(); ++i) {
+      if (i < exists.size() && exists[i]) {
+        pending_.push_back(sources_[i]);
+      }
+    }
+    BrowserWindowInterface* browser = browser_.get();
+    if (!browser) {
+      delete this;
+      return;
+    }
+    WhenMoriSettingsLoaded(
+        browser->GetProfile(),
+        base::BindOnce(&SpaceCopier::Next, base::Unretained(this)));
+  }
+
+  void Next() {
+    subscription_ = {};
+    BrowserWindowInterface* browser = browser_.get();
+    if (!browser) {
+      delete this;
+      return;
+    }
+    if (pending_.empty()) {
+      Finish(browser);
+      return;
+    }
+    SpaceStore* source = SpaceStore::ForPath(pending_.front().path);
+    if (!source->loaded()) {
+      subscription_ = source->AddObserver(base::BindRepeating(
+          &SpaceCopier::OnSourceChanged, base::Unretained(this)));
+      return;
+    }
+    CopyOne(browser, pending_.front(), *source);
+    pending_.erase(pending_.begin());
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&SpaceCopier::Next, base::Unretained(this)));
+  }
+
+  void OnSourceChanged() {
+    if (!pending_.empty() &&
+        SpaceStore::ForPath(pending_.front().path)->loaded()) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE,
+          base::BindOnce(&SpaceCopier::Next, base::Unretained(this)));
+    }
+  }
+
+  void CopyOne(BrowserWindowInterface* browser,
+               const Source& source,
+               SpaceStore& source_store) {
+    SpaceStore* own = SpaceStore::For(browser->GetProfile());
+    if (!own->loaded()) {
+      return;
+    }
+    std::vector<spaces::Space> from = source_store.store().spaces;
+    // A Space on screen in a window of that profile: the window has its
+    // newest tabs (the file has them from when it was last left).
+    if (GlobalBrowserCollection* browsers =
+            GlobalBrowserCollection::GetInstance()) {
+      browsers->ForEach([&](BrowserWindowInterface* window) {
+        Profile* profile = window->GetProfile();
+        if (window->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+            profile && profile->IsRegularProfile() &&
+            profile->GetOriginalProfile()->GetPath() == source.path) {
+          const std::string shown = ShownSpaceIdFor(window);
+          for (spaces::Space& space : from) {
+            if (space.id == shown) {
+              int selected = -1;
+              space.tabs = Snapshot(window->GetTabStripModel(), &selected);
+              space.selected = selected;
+            }
+          }
+        }
+        return true;
+      });
+    }
+    std::set<std::string> before;
+    std::vector<std::string> ids;
+    for (const spaces::Space& space : from) {
+      if (WasSpaceCopied(browser->GetProfile(), source.dir, space.id)) {
+        before.insert(space.id);
+      }
+      ids.push_back(NewId());
+    }
+    std::vector<std::string> copied;
+    added_ += spaces::CopySpacesFrom(own->store(), from, source.name, ids,
+                                     before, &copied);
+    for (const std::string& id : copied) {
+      MarkSpaceCopied(browser->GetProfile(), source.dir, id);
+    }
+    if (!copied.empty()) {
+      own->Changed();
+    }
+  }
+
+  void Finish(BrowserWindowInterface* browser) {
+    if (added_ > 0) {
+      ShowToast(browser,
+                added_ == 1
+                    ? u"1 Space came over from your other profiles"
+                    : base::NumberToString16(added_) +
+                          u" Spaces came over from your other profiles");
+    } else {
+      ShowToast(browser, u"No new Spaces in your other profiles");
+    }
+    delete this;
+  }
+
+  base::WeakPtr<BrowserWindowInterface> browser_;
+  base::FilePath profile_path_;
+  std::vector<Source> sources_;
+  std::vector<Source> pending_;
+  base::CallbackListSubscription subscription_;
+  size_t added_ = 0;
+};
+
+}  // namespace
+
+bool HasOtherProfiles(BrowserWindowInterface* browser) {
+  Profile* profile = browser ? browser->GetProfile() : nullptr;
+  return profile && profile->IsRegularProfile() &&
+         !OtherProfiles(profile).empty();
+}
+
+void CopySpacesFromOtherProfiles(BrowserWindowInterface* browser) {
+  if (!HasOtherProfiles(browser)) {
+    if (browser) {
+      ShowToast(browser, u"This is your only profile");
+    }
+    return;
+  }
+  std::vector<SpaceCopier::Source> sources;
+  for (ProfileAttributesEntry* entry : OtherProfiles(browser->GetProfile())) {
+    sources.push_back({entry->GetPath(),
+                       entry->GetPath().BaseName().AsUTF8Unsafe(),
+                       base::UTF16ToUTF8(entry->GetName())});
+  }
+  SpaceCopier::Start(browser, std::move(sources));
 }
 
 bool SpacesReady(Profile* profile) {

@@ -11,6 +11,7 @@
 #include "base/base_paths.h"
 #include "base/command_line.h"
 #include "base/containers/span.h"
+#include "base/feature_list.h"
 #include "base/files/file.h"
 #include "base/files/file_enumerator.h"
 #include "base/files/file_path.h"
@@ -54,6 +55,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_import_parser.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_import_sheet.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_workspace.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_little.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_themes.h"
@@ -689,6 +691,12 @@ std::vector<importer::ArcProfileImport> PlanFor(
       }
     }
   }
+  // One window: everything into this profile (kRamosusSpacesFromOtherProfiles
+  // off, the default). With it on, a Ramosus profile per Arc profile.
+  if (!base::FeatureList::IsEnabled(kRamosusSpacesFromOtherProfiles)) {
+    return importer::PlanArcImportIntoOneProfile(std::move(imported), selected,
+                                                 CurrentProfile(origin));
+  }
   return importer::PlanArcProfileImports(std::move(imported), selected,
                                          ExistingProfiles(),
                                          CurrentProfile(origin), remembered);
@@ -1055,9 +1063,14 @@ void ShowArcProfileSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
   spec.source_icon = ImportSourceIcon(ImportSource::kArc);
   spec.title = u"Import from Arc";
   spec.subtitle =
-      imported.profiles.size() > 1
+      imported.profiles.size() > 1 &&
+              base::FeatureList::IsEnabled(kRamosusSpacesFromOtherProfiles)
           ? u"Each Arc profile comes over with its Spaces, folders and pinned "
             u"tabs, into a Ramosus profile of its own. Arc is only read."
+      : imported.profiles.size() > 1
+          ? u"Every Arc profile's Spaces come into this window, with their "
+            u"folders, pinned tabs, icons and colours. Sign-ins stay in Arc. "
+            u"Arc is only read."
           : u"Spaces come over with their folders, pinned tabs, icons and "
             u"colours; one with the same name is added to. Arc is only read.";
   spec.start_label = u"Import";

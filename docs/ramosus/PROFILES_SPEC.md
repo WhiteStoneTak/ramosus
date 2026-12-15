@@ -43,6 +43,14 @@ Arc の問題①（Profile と Space の違いが分かりにくい）を避け�
 | P4 タブ単位の Identity | 1 つの Space の中で、管理者・一般・未ログインのタブを並べる | **見送り**（3.4）。Studio の Responsive Canvas（ST4）で扱う |
 | P4 作業状態の復元 | Space に「どこまでやったか」「次にやること」「使っていたローカルサーバ」を持たせる | **見送り**（3.4）。Activity と Rewind との統合が先 |
 
+### 3.0 1 つのウィンドウ（2026-12-15、オーナーの決定）
+
+- **決定**: オーナーの実機試用で「Space を変えると画面ががたつく（ウィンドウの入れ替えのため）」。Chromium ではウィンドウ 1 つにプロフィール 1 つで、別のプロフィールのタブを同じウィンドウに入れると、ログインと履歴の分離（セキュリティの境界）が崩れる。オーナーは「1 つのプロフィール」を選んだ（ログインを分けたい Space だけ別にする案、入れ替えを滑らかにする案は選ばれなかった）。
+- **既定（`kRamosusSpacesFromOtherProfiles` オフ）**: Spaces バー、Space の一覧、⌘K には、そのウィンドウのプロフィールの Space だけが並ぶ（`IdentityBarFor`）。Space の切り替えはいつも同じウィンドウの中で、ウィンドウは入れ替わらない。他のプロフィールを起動時に読み込むこともしない。下の P2a の引き継ぎは、フラグをオンにしたときだけ動く。
+- **Arc の取り込み**: 選んだ Arc プロフィールの Space をすべて今のプロフィールへ入れる（`PlanArcImportIntoOneProfile`）。新しいプロフィールは作らない。選んだ別の Arc プロフィールでも使われている名前の Space は「名前 (Arc のプロフィール名)」になる（Arc の Default は元の名前のまま）。Cookie とログインは取り込まない。
+- **すでにあるプロフィールから**: ⌘K の「Copy Spaces from Other Profiles」で、他のプロフィールの Space を今のプロフィールの後ろへ写す（`CopySpacesFromOtherProfiles`、純粋な部分は `spaces::CopySpacesFrom`）。名前、アイコン、光、タブ、選んでいたタブを写す。Developer Mode は写さない。そのプロフィールのウィンドウに出ている Space は、そのウィンドウの今のタブを写す。写したものは記録し、もう一度実行しても増えない。元のプロフィールは何も変えない（Space もプロフィールも消さない）。Spaces のファイルがないプロフィールは読まない（読むと、そのフォルダへ初期ファイルを書いてしまうため）。ピン留めのタブ（Favorites）は写さない。
+- **確かめたこと**: 単体テスト（`CopyFromAnotherProfile`、`ArcImportIntoOneProfile`）と契約テスト、ビルド。実機は未確認（`mac/tests/workspace/check_import_sheet.py` の `switch_in_place` などで確かめる）。
+
 ### 3.1 P2a で作ったもの（`kRamosusIdentities`、release 2 から既定でオン）
 
 フラグがオフのときは何も変わらない（Spaces バーは新しいコードを通らず、監視も登録しない）。

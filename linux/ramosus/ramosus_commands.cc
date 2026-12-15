@@ -209,6 +209,13 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
     action(title, u"import migrate switch tabs workspaces essentials",
            "download", base::BindRepeating(&ImportTabs, browser, source));
   }
+  // One window (PROFILES_SPEC, 2026-12-15): other profiles' Spaces into
+  // this one.
+  if (HasOtherProfiles(browser)) {
+    action(u"Copy Spaces from Other Profiles",
+           u"merge profiles spaces one window bring move combine", "layers",
+           base::BindRepeating(&CopySpacesFromOtherProfiles, browser));
+  }
   action(u"Welcome and Import", u"onboarding welcome bring your stuff migrate arc",
          "sparkles", base::BindRepeating(&ShowOnboarding, browser));
   command(u"Import Bookmarks and History", u"import migrate passwords",

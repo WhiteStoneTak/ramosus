@@ -95,6 +95,8 @@ class FlagsTest(unittest.TestCase):
              ("kRamosusIdentities", "FEATURE_ENABLED_BY_DEFAULT"),
              ("kRamosusMoveToFront", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusReflex", "FEATURE_DISABLED_BY_DEFAULT"),
+             # One window (2026-12-15): the merged bar is off by default.
+             ("kRamosusSpacesFromOtherProfiles", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusStudio", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusTrails", "FEATURE_DISABLED_BY_DEFAULT"),
              ("kRamosusWorkspace", "FEATURE_DISABLED_BY_DEFAULT"),

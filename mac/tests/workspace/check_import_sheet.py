@@ -1,5 +1,6 @@
-"""Real-app check: the Arc import sheet, importing again without new
-profiles, a stable Spaces bar, and the Space gallery. Mouse-free.
+"""Real-app check: the Arc import sheet, everything in one window (one
+profile, PROFILES_SPEC 2026-12-15), importing again without doubles, Space
+switches that never change windows, and the Space gallery. Mouse-free.
 
   python3 mac/tests/workspace/check_import_sheet.py /tmp/ramosus-import-sheet
 
@@ -11,18 +12,18 @@ never reads Arc's own folder.
                     Arc profile ("Personal", "Work")
   sheet_done        Return imports; the sheet ends ("Arc imported", Done)
   one_window        afterwards exactly one window is on screen
-  one_new_profile   exactly one profile folder was added (Arc's Default went
-                    into this profile; Work's two Spaces, one synced from
-                    another Mac, share one profile)
-  no_starter_space  no empty starter "Home" is left in either profile (Arc
-                    has none: its Spaces are Today, Reading, Projects, Clients)
+  no_new_profile    no profile folder was added: both Arc profiles' Spaces
+                    (Work's two, one synced from another Mac) are in this one
+  no_starter_space  no empty starter "Home" is left (Arc has none: its Spaces
+                    are Today, Reading, Projects, Clients), all four are
+                    this window's own chips (no other-profile mark)
   reimport_same     importing again adds no profile folder and no chip
-  bar_stable        choosing another profile's Space hands the window off
-                    and the chips keep their order
+  switch_in_place   choosing each of the four Spaces keeps exactly one window,
+                    the same one, and the chips keep their order
   gallery           the Space list opens as the gallery, with a "…" (Space
                     options) on each tile
-  delete_other      another profile's Space can be deleted from the bar's
-                    menu (Delete Space… → Delete Space), and is gone
+  delete_space      a Space can be deleted from its chip's menu
+                    (Delete Space… → Delete Space), and is gone
   clean_quit        (informational: quitting is slow on 8103.78 builds too)
 Screenshots (window only): choose.png, done.png, bar.png, gallery.png.
 Keep the test window's Space in front until RESULTS.
@@ -192,13 +193,15 @@ if __name__ == "__main__":
         time.sleep(1.5)
         after = profile_dirs(app)
         print("profiles after:", after, flush=True)
-        R["one_new_profile"] = len(after) == len(before) + 1
+        R["no_new_profile"] = after == before
         first_chips = chips(app)
         print("chips:", first_chips, flush=True)
-        # Only Arc's Spaces: no starter "Home" in this profile or in Work.
+        # Only Arc's Spaces, all of them this window's own.
         R["no_starter_space"] = not any(c.split(" · ")[0] == "Home"
                                         for c in first_chips) and \
-            "Today" in first_chips and "Projects · Work" in first_chips
+            all(n in first_chips for n in ("Today", "Reading", "Projects",
+                                           "Clients")) and \
+            not any(" · " in c for c in first_chips)
         shot(app, ROOT / "bar.png")
 
         # Again: the same profiles and Spaces, nothing doubled.
@@ -211,22 +214,25 @@ if __name__ == "__main__":
             chips(app) == first_chips
         print("after re-import:", profile_dirs(app), chips(app), flush=True)
 
-        # Another profile's Space: the window hands off; the order stays.
-        other = next((c for c in first_chips if " · " in c), None)
-        print("pressing:", other, flush=True)
-        if other:
-            for role in ("AXButton", "AXRadioButton"):
+        # Every Space switches inside this one window: same window, same
+        # chips in the same order.
+        start_windows = window_names(app)
+        in_place = True
+        for name in ("Projects", "Clients", "Reading", "Today"):
+            pressed = False
+            for role in ("AXRadioButton", "AXButton"):
                 try:
-                    act(app, role, other, tries=4)
+                    act(app, role, name, tries=4)
+                    pressed = True
                     break
                 except driver.DriverError:
                     pass
-            time.sleep(2.5)
-            handed = chips(app)
-            print("chips after handoff:", handed, flush=True)
-            base = lambda cs: [c.split(" · ")[0] for c in cs]  # noqa: E731
-            R["bar_stable"] = len(handed) == len(first_chips) and \
-                base(handed) == base(first_chips)
+            time.sleep(1.5)
+            now = window_names(app)
+            print("switched to", name, "windows:", now, flush=True)
+            in_place = in_place and pressed and len(now) == 1 and \
+                len(start_windows) == 1 and chips(app) == first_chips
+        R["switch_in_place"] = in_place
 
         # The gallery.
         app.command("all spaces")
@@ -237,9 +243,8 @@ if __name__ == "__main__":
         app.key("escape")
         time.sleep(1)
 
-        # Another profile's Space, deleted from the bar's menu. After the
-        # handoff this window is Work's: Personal's chips are the others.
-        target = next((c for c in chips(app) if c.startswith("Reading · ")), None)
+        # A Space deleted from its chip's menu.
+        target = next((c for c in chips(app) if c == "Reading"), None)
         print("deleting:", target, flush=True)
         deleted = False
         if target:
@@ -260,7 +265,7 @@ if __name__ == "__main__":
             except driver.DriverError as e:
                 print("delete:", e, flush=True)
         print("chips after delete:", chips(app), flush=True)
-        R["delete_other"] = deleted
+        R["delete_space"] = deleted
     except (driver.DriverError, AssertionError) as e:
         print("error:", e, flush=True)
     finally:

@@ -4,6 +4,7 @@
 #include <iterator>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "base/check.h"
 #include "base/json/json_reader.h"
@@ -288,6 +289,53 @@ void DeveloperMode() {
   CHECK(!IsDeveloper(store, "new"));
 }
 
+void CopyFromAnotherProfile() {
+  Store here = DefaultStore("home");  // "Home"
+  CHECK(Create(here, "read", "Reading"));
+  Store there = DefaultStore("t-home");
+  CHECK(Create(there, "t-work", "Work"));
+  Find(there, "t-work")->tabs = {{"https://a.test/", "A", "", ""},
+                                 {"https://b.test/", "B", "", ""}};
+  Find(there, "t-work")->selected = 1;
+  Find(there, "t-work")->light = 3;
+  CHECK(SetDeveloper(there, "t-work", true));
+  std::vector<std::string> copied;
+  CHECK_EQ(CopySpacesFrom(here, there.spaces, "Work profile", {"n1", "n2"}, {},
+                          &copied),
+           2u);
+  CHECK((copied == std::vector<std::string>{"t-home", "t-work"}));
+  // "Home" was taken: the copy is named after its profile.
+  CHECK(Find(here, "n1"));
+  CHECK_EQ(Find(here, "n1")->name, "Home (Work profile)");
+  const Space* work = Find(here, "n2");
+  CHECK(work);
+  CHECK_EQ(work->name, "Work");
+  CHECK_EQ(work->tabs.size(), 2u);
+  CHECK_EQ(work->selected, 1);
+  CHECK_EQ(work->light, 3);
+  CHECK(!work->developer);  // Not carried.
+  CHECK_EQ(here.spaces.back().id, "n2");  // After this store's own Spaces.
+  CHECK_EQ(here.active, "home");          // What is shown does not change.
+  // Again, with what was copied remembered: nothing is added.
+  const std::set<std::string> before(copied.begin(), copied.end());
+  CHECK_EQ(CopySpacesFrom(here, there.spaces, "Work profile", {"m1", "m2"},
+                          before),
+           0u);
+  // Without the record, a name taken twice is skipped too.
+  Store again = here;
+  CHECK_EQ(CopySpacesFrom(again, {*Find(there, "t-home")}, "Work profile",
+                          {"k1"}),
+           0u);
+  CHECK_EQ(here.spaces.size(), 4u);
+  // Missing ids and the limit.
+  CHECK_EQ(CopySpacesFrom(here, there.spaces, "X", {}), 0u);
+  Store full = DefaultStore("f");
+  for (size_t i = 1; i < kMaxSpaces; ++i) {
+    CHECK(Create(full, "f" + std::to_string(i), "S" + std::to_string(i)));
+  }
+  CHECK_EQ(CopySpacesFrom(full, there.spaces, "X", {"z1", "z2"}), 0u);
+}
+
 int main() {
   NamesAreCleaned();
   MoveAndOrder();
@@ -300,5 +348,6 @@ int main() {
   IconsAndLights();
   OneSpacePerWindow();
   DeveloperMode();
+  CopyFromAnotherProfile();
   std::cout << "Spaces regressions passed\n";
 }

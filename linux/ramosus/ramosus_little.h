@@ -101,6 +101,16 @@ void SetArcImportTarget(Profile* profile,
                         const std::string& arc_id,
                         const std::string& profile_dir);
 
+// Copy Spaces from Other Profiles: whether the Space `space_id` of the
+// profile folder `profile_dir` was copied into `profile` before (kept in
+// `profile`'s file, local only), and recording that it was.
+bool WasSpaceCopied(Profile* profile,
+                    const std::string& profile_dir,
+                    const std::string& space_id);
+void MarkSpaceCopied(Profile* profile,
+                     const std::string& profile_dir,
+                     const std::string& space_id);
+
 // Runs `closure` once these settings of `profile` are read.
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure);
 // Runs `changed` whenever one of them changes (for Mori Sync).

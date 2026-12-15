@@ -65,6 +65,13 @@ BASE_DECLARE_FEATURE(kRamosusStudio);
 // profiles, the window handoff, Space search and link routing. Every new
 // behaviour checks this; see ramosus_identity_core.h.
 BASE_DECLARE_FEATURE(kRamosusIdentities);
+// The Spaces bar, the Space list and ⌘K also list other profiles' Spaces, and
+// choosing one hands the window off to that profile's window (PROFILES_SPEC
+// P2a). Off by default since 2026-12-15 (owner: the window swap makes the
+// screen jump; "one profile"): each window lists its own profile's Spaces
+// and a Space switch never changes windows. An Arc import goes into the
+// current profile.
+BASE_DECLARE_FEATURE(kRamosusSpacesFromOtherProfiles);
 
 // A saved navigation list (4.3): entries without page state or POST data,
 // and the selected one.

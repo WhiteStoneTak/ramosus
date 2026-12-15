@@ -281,6 +281,50 @@ void ArcProfileWithoutSpacesIsSkipped() {
   CHECK(imported.profiles[0].is_default);
 }
 
+void ArcImportIntoOneProfile() {
+  using mori::importer::ArcDestination;
+  mori::importer::Imported imported;
+  imported.found = true;
+  auto add = [&](std::string id, std::string name, bool is_default,
+                 std::vector<std::string> spaces) {
+    mori::importer::ImportedProfile profile;
+    profile.id = std::move(id);
+    profile.name = std::move(name);
+    profile.is_default = is_default;
+    for (const std::string& space : spaces) {
+      profile.spaces.push_back({space, {}});
+    }
+    imported.profiles.push_back(std::move(profile));
+  };
+  add("default", "Personal", true, {"Home", "Reading"});
+  add("dir:Profile 1", "Work", false, {"Home", "Projects"});
+  add("dir:Profile 2", "", false, {"Reading", "Clients"});
+  const mori::importer::ExistingProfile current = {"Default", "Your Ramosus"};
+  // Every profile into this window's profile, in the order chosen; a name
+  // another chosen profile also uses gets its Arc profile's name, Arc's
+  // Default keeps the plain one; a duplicate or unknown index is dropped.
+  const std::vector<mori::importer::ArcProfileImport> plan =
+      mori::importer::PlanArcImportIntoOneProfile(imported, {2, 0, 1, 1, 9},
+                                                  current);
+  CHECK_EQ(plan.size(), 3u);
+  for (const auto& entry : plan) {
+    CHECK(entry.destination == ArcDestination::kCurrent);
+    CHECK_EQ(entry.destination_dir, "Default");
+  }
+  CHECK_EQ(plan[0].source.id, "dir:Profile 2");
+  CHECK_EQ(plan[0].source.spaces[0].name, "Reading (Arc)");
+  CHECK_EQ(plan[0].source.spaces[1].name, "Clients");
+  CHECK_EQ(plan[1].source.spaces[0].name, "Home");
+  CHECK_EQ(plan[1].source.spaces[1].name, "Reading");
+  CHECK_EQ(plan[2].source.spaces[0].name, "Home (Work)");
+  CHECK_EQ(plan[2].source.spaces[1].name, "Projects");
+  // Names depend on what is chosen, not on the order: Work alone keeps "Home".
+  const auto alone =
+      mori::importer::PlanArcImportIntoOneProfile(imported, {1}, current);
+  CHECK_EQ(alone.size(), 1u);
+  CHECK_EQ(alone[0].source.spaces[0].name, "Home");
+}
+
 void ArcMultiProfileImportPlan() {
   using mori::importer::ArcDestination;
   auto profiles = [] {
@@ -484,6 +528,7 @@ int main() {
   ArcNamesOrderIconsAndContainers();
   ArcProfileWithoutSpacesIsSkipped();
   ArcMultiProfileImportPlan();
+  ArcImportIntoOneProfile();
   EmptyFolders();
   NestedTreeLayout();
   ParentWithoutDirectTabs();

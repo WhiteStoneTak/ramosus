@@ -169,6 +169,57 @@ inline std::vector<ArcProfileImport> PlanArcProfileImports(
   return out;
 }
 
+// One window (owner, 2026-12-15, "one profile"): every selected Arc profile
+// goes into the current Ramosus profile, so switching between their Spaces
+// never changes windows. One plan per selected profile, in the order chosen
+// (the sheet reports each). A Space whose name another selected profile also
+// uses is named "<name> (<Arc profile>)" (Arc's Default profile keeps the
+// plain name), so the two stay two Spaces instead of being added together;
+// the names do not depend on the order, so importing again adds to the same
+// Spaces. Cookies and logins are not imported at all, so nothing of one Arc
+// profile's sign-ins reaches another's Spaces through this.
+inline std::vector<ArcProfileImport> PlanArcImportIntoOneProfile(
+    Imported imported,
+    const std::vector<size_t>& selected,
+    const ExistingProfile& current) {
+  std::vector<size_t> chosen;
+  std::set<size_t> seen;
+  for (size_t index : selected) {
+    if (index < imported.profiles.size() && seen.insert(index).second) {
+      chosen.push_back(index);
+    }
+  }
+  std::map<std::string, size_t> owners;  // Space name -> profiles using it.
+  for (size_t index : chosen) {
+    std::set<std::string> names;
+    for (const ImportedSpace& space : imported.profiles[index].spaces) {
+      names.insert(space.name);
+    }
+    for (const std::string& name : names) {
+      ++owners[name];
+    }
+  }
+  std::vector<ArcProfileImport> out;
+  for (size_t index : chosen) {
+    ArcProfileImport plan;
+    plan.source = std::move(imported.profiles[index]);
+    const std::string profile_name =
+        plan.source.name.empty() ? std::string("Arc") : plan.source.name;
+    if (!plan.source.is_default) {
+      for (ImportedSpace& space : plan.source.spaces) {
+        if (owners[space.name] > 1) {
+          space.name += " (" + profile_name + ")";
+        }
+      }
+    }
+    plan.destination = ArcDestination::kCurrent;
+    plan.destination_dir = current.dir;
+    plan.destination_name = current.name;
+    out.push_back(std::move(plan));
+  }
+  return out;
+}
+
 // Chromium does not ship a Chrome-to-Chromium importer. Its stable Bookmarks
 // JSON is nevertheless suitable for a read-only native import, with the same
 // path representation used by ProfileWriter::AddBookmarks after conversion.
