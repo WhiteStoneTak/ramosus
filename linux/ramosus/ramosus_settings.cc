@@ -61,6 +61,24 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_overlay.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_sync.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_tab_list.h"
+#include "base/i18n/case_conversion.h"
+#include "base/scoped_observation.h"
+#include "chrome/browser/extensions/extension_tab_util.h"
+#include "extensions/browser/disable_reason.h"
+#include "extensions/browser/extension_registrar.h"
+#include "extensions/browser/extension_registry.h"
+#include "extensions/browser/extension_registry_observer.h"
+#include "extensions/browser/extension_system.h"
+#include "extensions/browser/image_loader.h"
+#include "extensions/browser/management_policy.h"
+#include "extensions/browser/ui_util.h"
+#include "extensions/browser/uninstall_reason.h"
+#include "extensions/common/extension.h"
+#include "extensions/common/manifest_handlers/description_info.h"
+#include "extensions/common/manifest_handlers/options_page_info.h"
+#include "ui/compositor/layer.h"
+#include "ui/gfx/image/image.h"
+#include "ui/views/controls/image_view.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_trails.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_trails_core.h"
@@ -156,6 +174,7 @@ enum class Category {
   kSites,
   kPrivacy,
   kPasswords,
+  kExtensions,
   kImport,
   kAbout,
 };
@@ -177,6 +196,7 @@ constexpr CategoryInfo kCategories[] = {
     {Category::kSites, u"Sites", "globe"},
     {Category::kPrivacy, u"Privacy", "shield"},
     {Category::kPasswords, u"Passwords", "key-round"},
+    {Category::kExtensions, u"Extensions", "puzzle"},
     {Category::kImport, u"Import", "import"},
     {Category::kAbout, u"About Ramosus", "info", u"About"},
 };
@@ -474,6 +494,7 @@ class SettingsSheet : public views::View {
   }
 
   void Close() {
+    extensions_watcher_.Stop();
     default_browser_timer_.Stop();
     sync_status_ = {};
     sync_key_shown_ = false;
@@ -484,6 +505,8 @@ class SettingsSheet : public views::View {
 
   // Opens on the Appearance category (the theme).
   void ShowAppearance() { Pick(Category::kAppearance); }
+  // Opens on Extensions ("Manage extensions" in the toolbar's menu).
+  void ShowExtensions() { Pick(Category::kExtensions); }
 
   void Layout(PassKey) override {
     const gfx::Rect panel = PanelBounds();
@@ -604,6 +627,9 @@ class SettingsSheet : public views::View {
         break;
       case Category::kPasswords:
         BuildPasswords(column);
+        break;
+      case Category::kExtensions:
+        BuildExtensions(column);
         break;
       case Category::kImport:
         BuildImport(column);
@@ -1739,6 +1765,219 @@ class SettingsSheet : public views::View {
     }()));
   }
 
+  // ---- Extensions (owner, 2026-12-15: in Ramosus's style, not Chromium's
+  // page; the store one click away).
+
+  // Rebuilds the page when an extension comes, goes or is switched.
+  class ExtensionsWatcher : public extensions::ExtensionRegistryObserver {
+   public:
+    explicit ExtensionsWatcher(base::RepeatingClosure changed)
+        : changed_(std::move(changed)) {}
+    void Watch(Profile* profile) {
+      observation_.Reset();
+      observation_.Observe(extensions::ExtensionRegistry::Get(profile));
+    }
+    void Stop() { observation_.Reset(); }
+    void OnExtensionLoaded(content::BrowserContext*,
+                           const extensions::Extension*) override {
+      changed_.Run();
+    }
+    void OnExtensionUnloaded(content::BrowserContext*,
+                             const extensions::Extension*,
+                             extensions::UnloadedExtensionReason) override {
+      changed_.Run();
+    }
+    void OnExtensionUninstalled(content::BrowserContext*,
+                                const extensions::Extension*,
+                                extensions::UninstallReason) override {
+      changed_.Run();
+    }
+
+   private:
+    base::RepeatingClosure changed_;
+    base::ScopedObservation<extensions::ExtensionRegistry,
+                            extensions::ExtensionRegistryObserver>
+        observation_{this};
+  };
+
+  void OnExtensionsChanged() {
+    if (category_ == Category::kExtensions) {
+      PostRebuild();
+    }
+  }
+
+  void OnExtensionIcon(const std::string& id, const gfx::Image& image) {
+    extension_icons_[id] = image.IsEmpty() ? gfx::ImageSkia()
+                                           : *image.ToImageSkia();
+    if (category_ == Category::kExtensions) {
+      PostRebuild();
+    }
+  }
+
+  void BuildExtensions(views::View* column) {
+    extensions_watcher_.Watch(profile());
+    extensions::ExtensionRegistry* registry =
+        extensions::ExtensionRegistry::Get(profile());
+    std::vector<scoped_refptr<const extensions::Extension>> list;
+    for (const auto& extension : registry->GenerateInstalledExtensionsSet(
+             extensions::ExtensionRegistry::ENABLED |
+             extensions::ExtensionRegistry::DISABLED |
+             extensions::ExtensionRegistry::TERMINATED)) {
+      if (extensions::ui_util::ShouldDisplayInExtensionSettings(*extension)) {
+        list.push_back(extension);
+      }
+    }
+    std::ranges::sort(list, [](const auto& a, const auto& b) {
+      return base::i18n::ToLower(base::UTF8ToUTF16(a->name())) <
+             base::i18n::ToLower(base::UTF8ToUTF16(b->name()));
+    });
+
+    Card* card = Section(column, u"Your extensions");
+    if (list.empty()) {
+      Hint(card, u"No extensions yet. Ramosus adds them from the Chrome Web "
+                 u"Store, as Chrome does.");
+    }
+    for (const auto& extension : list) {
+      const std::string id = extension->id();
+      if (!extension_icons_.contains(id)) {
+        extension_icons_[id] = gfx::ImageSkia();  // Asked once.
+        extensions::ImageLoader::Get(profile())
+            ->LoadImageAtEveryScaleFactorAsync(
+                extension.get(), gfx::Size(20, 20),
+                base::BindOnce(&SettingsSheet::OnExtensionIcon,
+                               weak_factory_.GetWeakPtr(), id));
+      }
+      ExtensionRow(card, *extension, registry->enabled_extensions().Contains(id));
+    }
+    card->AddChildView(Buttons([&] {
+      std::vector<std::unique_ptr<views::View>> buttons;
+      buttons.push_back(TextButton(
+          u"Get Extensions", true,
+          Open("https://chromewebstore.google.com/category/extensions")));
+      buttons.push_back(TextButton(u"Advanced", false, Open("chrome://extensions")));
+      return buttons;
+    }()));
+    Card* about = Section(column, u"");
+    Hint(about, u"Extensions come from the Chrome Web Store: open it, choose "
+                u"one and press Add. Each one sees only what it asks for when "
+                u"you add it. Advanced has developer mode and site access.");
+  }
+
+  // One extension: its icon, name and what it does, on/off, Options, Remove.
+  void ExtensionRow(views::View* card,
+                    const extensions::Extension& extension,
+                    bool enabled) {
+    const std::string id = extension.id();
+    auto* row = card->AddChildView(std::make_unique<views::BoxLayoutView>());
+    row->SetBetweenChildSpacing(10);
+    row->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kCenter);
+    row->SetMinimumCrossAxisSize(kSpaceRowMinHeight + 8);
+    row->SetInsideBorderInsets(gfx::Insets::VH(kSpaceRowInset, 0));
+
+    auto* icon = row->AddChildView(std::make_unique<views::ImageView>());
+    icon->SetImageSize(gfx::Size(20, 20));
+    const gfx::ImageSkia& image = extension_icons_[id];
+    if (!image.isNull()) {
+      icon->SetImage(ui::ImageModel::FromImageSkia(image));
+    } else {
+      icon->SetImage(ui::ImageModel::FromVectorIcon(LucideIcon("puzzle"),
+                                                    Muted(this), 18));
+    }
+    if (!enabled) {
+      icon->SetPaintToLayer();
+      icon->layer()->SetFillsBoundsOpaquely(false);
+      icon->layer()->SetOpacity(0.45f);
+    }
+
+    auto* text = row->AddChildView(std::make_unique<views::BoxLayoutView>());
+    text->SetOrientation(views::BoxLayout::Orientation::kVertical);
+    text->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kStretch);
+    row->SetFlexForView(text, 1);
+    auto* name = text->AddChildView(std::make_unique<ThemedLabel>(
+        base::UTF8ToUTF16(extension.name()), !enabled,
+        gfx::Font::Weight::MEDIUM));
+    name->SetElideBehavior(gfx::ELIDE_TAIL);
+    const std::u16string description =
+        base::UTF8ToUTF16(
+            extensions::DescriptionInfo::GetDescription(extension));
+    if (!description.empty()) {
+      auto* what = text->AddChildView(
+          std::make_unique<ThemedLabel>(description, true));
+      what->SetFontList(UiCaptionFont());
+      what->SetElideBehavior(gfx::ELIDE_TAIL);
+      what->SetTooltipText(description);
+    }
+
+    const bool can_change = !extensions::ExtensionSystem::Get(profile())
+                                 ->management_policy()
+                                 ->MustRemainEnabled(&extension, nullptr);
+    if (extensions::OptionsPageInfo::HasOptionsPage(&extension) && enabled) {
+      row->AddChildView(TextButton(
+          u"Options", false,
+          base::BindRepeating(&SettingsSheet::OpenExtensionOptions,
+                              base::Unretained(this), id)));
+    }
+    if (can_change) {
+      row->AddChildView(TextButton(
+          u"Remove", false,
+          base::BindRepeating(&SettingsSheet::RemoveExtension,
+                              base::Unretained(this), id)));
+      row->AddChildView(Toggle(
+          enabled, base::BindRepeating(&SettingsSheet::SetExtensionEnabled,
+                                       base::Unretained(this), id)));
+    }
+  }
+
+  void SetExtensionEnabled(const std::string& id, bool on) {
+    extensions::ExtensionRegistrar* registrar =
+        extensions::ExtensionRegistrar::Get(profile());
+    if (on) {
+      registrar->EnableExtension(id);
+    } else {
+      registrar->DisableExtension(
+          id, {extensions::disable_reason::DISABLE_USER_ACTION});
+    }
+    PostRebuild();
+  }
+
+  void OpenExtensionOptions(const std::string& id) {
+    const extensions::Extension* extension =
+        extensions::ExtensionRegistry::Get(profile())
+            ->enabled_extensions()
+            .GetByID(id);
+    if (!extension) {
+      return;
+    }
+    BrowserWindowInterface* b = browser();
+    close_.Run();
+    extensions::ExtensionTabUtil::OpenOptionsPage(extension, b);
+  }
+
+  void RemoveExtension(const std::string& id) {
+    const extensions::Extension* extension =
+        extensions::ExtensionRegistry::Get(profile())->GetInstalledExtension(id);
+    if (!extension) {
+      return;
+    }
+    ShowConfirmDialog(
+        browser(), u"Remove “" + base::UTF8ToUTF16(extension->name()) + u"”?",
+        u"It goes away with everything it kept in Ramosus. You can add it "
+        u"again from the Chrome Web Store.",
+        u"Remove",
+        base::BindOnce(
+            [](base::WeakPtr<SettingsSheet> sheet, std::string id) {
+              if (!sheet) {
+                return;
+              }
+              std::u16string error;
+              extensions::ExtensionRegistrar::Get(sheet->profile())
+                  ->UninstallExtension(
+                      id, extensions::UNINSTALL_REASON_USER_INITIATED, &error);
+              sheet->PostRebuild();
+            },
+            weak_factory_.GetWeakPtr(), id));
+  }
+
   void BuildPasswords(views::View* column) {
     Card* passwords = Section(column, u"Passwords");
     Field(passwords, u"Offer to save",
@@ -2147,6 +2386,10 @@ class SettingsSheet : public views::View {
   std::string rule_space_;
   bool rule_little_ = false;
   std::u16string rule_error_;
+  ExtensionsWatcher extensions_watcher_{base::BindRepeating(
+      &SettingsSheet::OnExtensionsChanged, base::Unretained(this))};
+  // Extension id -> its icon (empty while loading or without one).
+  std::map<std::string, gfx::ImageSkia> extension_icons_;
   base::WeakPtrFactory<SettingsSheet> weak_factory_{this};
 };
 
@@ -2165,7 +2408,8 @@ class Settings : public ui::EventObserver, public views::ViewObserver {
         "MoriSettings", Overlay::Layer::kPageSheet);
   }
 
-  void Show(bool appearance) {
+  // Which category to open on (kGeneral: wherever it was).
+  void Show(Category open_on) {
     // One layer at a time: Settings replaces the command bar.
     HideCommandBar(browser_view_->browser());
     if (!open_) {
@@ -2178,8 +2422,10 @@ class Settings : public ui::EventObserver, public views::ViewObserver {
       }
       observation_.AddObservation(browser_view_.get());
     }
-    if (appearance) {
+    if (open_on == Category::kAppearance) {
       static_cast<SettingsSheet*>(overlay_->contents())->ShowAppearance();
+    } else if (open_on == Category::kExtensions) {
+      static_cast<SettingsSheet*>(overlay_->contents())->ShowExtensions();
     }
     Place();
   }
@@ -2255,7 +2501,7 @@ DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(Settings, kSettingsKey)
 
 namespace {
 
-bool ShowSettingsSheet(BrowserWindowInterface* browser, bool appearance) {
+bool ShowSettingsSheet(BrowserWindowInterface* browser, Category open_on) {
   if (browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
     return false;
   }
@@ -2269,18 +2515,22 @@ bool ShowSettingsSheet(BrowserWindowInterface* browser, bool appearance) {
     settings = browser_view->SetProperty(
         kSettingsKey, std::make_unique<Settings>(browser_view));
   }
-  settings->Show(appearance);
+  settings->Show(open_on);
   return true;
 }
 
 }  // namespace
 
 bool ShowSettings(BrowserWindowInterface* browser) {
-  return ShowSettingsSheet(browser, /*appearance=*/false);
+  return ShowSettingsSheet(browser, Category::kGeneral);
 }
 
 void ShowThemeSettings(BrowserWindowInterface* browser) {
-  ShowSettingsSheet(browser, /*appearance=*/true);
+  ShowSettingsSheet(browser, Category::kAppearance);
+}
+
+bool ShowExtensionsSettings(BrowserWindowInterface* browser) {
+  return browser && ShowSettingsSheet(browser, Category::kExtensions);
 }
 
 void CloseSettings(BrowserWindowInterface* browser) {

@@ -1,0 +1,23 @@
+--- a/chrome/browser/ui/startup/default_browser_prompt/default_browser_prompt_manager.cc
++++ b/chrome/browser/ui/startup/default_browser_prompt/default_browser_prompt_manager.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/startup/default_browser_prompt/default_browser_prompt_manager.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_default_browser.h"
+ 
+ #include <memory>
+ 
+@@ -150,6 +151,12 @@
+     return false;
+   }
+ 
++  // Ramosus: its own card, in the app's style, instead of Chromium's info bar
++  // or bubble. Chromium still decides when to ask (above).
++  if (mori::ShowDefaultBrowserCard()) {
++    return true;
++  }
++
+ #if BUILDFLAG(IS_WIN)
+   // If the experiment to separate the default browser prompt and the pin to
+   // taskbar prompt is enabled, do not offer to pin to taskbar.

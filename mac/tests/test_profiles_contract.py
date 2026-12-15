@@ -222,7 +222,7 @@ class IdentityRuntimeContractTest(unittest.TestCase):
         self.assertIn("plan.destination != importer::ArcDestination::kCurrent && origin_",
                       commit)
         # The whole import runs in the import sheet.
-        sheet = importer[importer.index("void ShowArcProfileSheet("):]
+        sheet = importer[importer.index("void ShowProfilesSheet("):]
         self.assertIn("ShowImportSheet(", sheet)
 
     def test_no_startup_profile_picker_with_flag(self):

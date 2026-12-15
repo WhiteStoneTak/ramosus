@@ -232,16 +232,137 @@ std::optional<base::FilePath> FindMozillaProfile(ImportSource source) {
 #endif
 }
 
-Imported ReadMozilla(ImportSource source) {
-  std::optional<base::FilePath> profile = FindMozillaProfile(source);
-  if (!profile) {
-    return {};
+// Every profile a profiles.ini lists (its Name, its folder, and whether it
+// is the one in use), for importing several at once.
+struct MozillaProfileRef {
+  std::string name;
+  base::FilePath path;
+};
+std::vector<MozillaProfileRef> ProfilesFromIni(const base::FilePath& root) {
+  std::vector<MozillaProfileRef> out;
+  std::string ini;
+  if (!base::ReadFileToString(root.AppendASCII("profiles.ini"), &ini)) {
+    return out;
   }
+  std::map<std::string, std::map<std::string, std::string>> sections;
+  std::string section;
+  for (std::string_view line : base::SplitStringPiece(
+           ini, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
+    if (line.starts_with('[') && line.ends_with(']')) {
+      section = std::string(line.substr(1, line.size() - 2));
+    } else if (size_t eq = line.find('='); eq != std::string_view::npos) {
+      sections[section][std::string(line.substr(0, eq))] =
+          std::string(line.substr(eq + 1));
+    }
+  }
+  for (const auto& [name, values] : sections) {
+    if (!name.starts_with("Profile")) {
+      continue;
+    }
+    auto path = values.find("Path");
+    if (path == values.end() || path->second.empty()) {
+      continue;
+    }
+    auto relative = values.find("IsRelative");
+    MozillaProfileRef ref;
+    ref.path = relative != values.end() && relative->second == "0"
+                   ? base::FilePath::FromUTF8Unsafe(path->second)
+                   : root.Append(base::FilePath::FromUTF8Unsafe(path->second));
+    auto label = values.find("Name");
+    ref.name = label != values.end() && !label->second.empty()
+                   ? label->second
+                   : ref.path.BaseName().AsUTF8Unsafe();
+    out.push_back(std::move(ref));
+  }
+  return out;
+}
+
+// The profiles.ini folders a source can have (the same list FindMozillaProfile
+// walks).
+std::vector<base::FilePath> MozillaRoots(ImportSource source) {
+  std::vector<base::FilePath> out;
+#if BUILDFLAG(IS_WIN)
+  base::FilePath roaming;
+  base::PathService::Get(base::DIR_ROAMING_APP_DATA, &roaming);
+  out.push_back(source == ImportSource::kZen
+                    ? roaming.AppendASCII("zen")
+                    : roaming.AppendASCII("Mozilla").AppendASCII("Firefox"));
+#else
+  base::FilePath home;
+  base::PathService::Get(base::DIR_HOME, &home);
+#if BUILDFLAG(IS_MAC)
+  const std::vector<const char*> roots =
+      source == ImportSource::kZen
+          ? std::vector<const char*>{"Library/Application Support/zen"}
+          : std::vector<const char*>{"Library/Application Support/Firefox"};
+#else
+  const std::vector<const char*> roots =
+      source == ImportSource::kZen
+          ? std::vector<const char*>{".config/zen", ".zen",
+                                     ".var/app/app.zen_browser.zen/.zen"}
+          : std::vector<const char*>{
+                ".config/mozilla/firefox", ".mozilla/firefox",
+                ".var/app/org.mozilla.firefox/.mozilla/firefox",
+                "snap/firefox/common/.mozilla/firefox"};
+#endif
+  for (const char* root : roots) {
+    out.push_back(home.AppendASCII(root));
+  }
+#endif
+  return out;
+}
+
+Imported ReadMozillaProfile(const base::FilePath& profile);
+
+// Zen and Firefox (one window, 2026-12-15): when more than one profile has
+// something to bring over, each becomes a profile of the import sheet (all
+// into this Ramosus profile); otherwise the profile in use, as before.
+Imported ReadMozilla(ImportSource source) {
+  std::optional<base::FilePath> in_use = FindMozillaProfile(source);
+  std::vector<importer::ImportedProfile> profiles;
+  std::set<base::FilePath> seen;
+  for (const base::FilePath& root : MozillaRoots(source)) {
+    for (MozillaProfileRef& ref : ProfilesFromIni(root)) {
+      if (!seen.insert(ref.path).second) {
+        continue;
+      }
+      Imported one = ReadMozillaProfile(ref.path);
+      size_t tabs = one.favorites.size();
+      for (const ImportedSpace& space : one.spaces) {
+        tabs += space.tabs.size();
+      }
+      if (!one.found || tabs == 0) {
+        continue;
+      }
+      importer::ImportedProfile profile;
+      profile.id = ref.path.BaseName().AsUTF8Unsafe();
+      profile.name = std::move(ref.name);
+      profile.is_default = in_use && *in_use == ref.path;
+      profile.favorites = std::move(one.favorites);
+      profile.spaces = std::move(one.spaces);
+      profiles.push_back(std::move(profile));
+    }
+  }
+  if (profiles.size() > 1) {
+    // The profile in use first, as Arc's Default.
+    std::ranges::stable_partition(
+        profiles, [](const importer::ImportedProfile& profile) {
+          return profile.is_default;
+        });
+    Imported out;
+    out.found = true;
+    out.profiles = std::move(profiles);
+    return out;
+  }
+  return in_use ? ReadMozillaProfile(*in_use) : Imported();
+}
+
+Imported ReadMozillaProfile(const base::FilePath& profile) {
   for (const char* name :
        {"zen-sessions.jsonlz4", "sessionstore-backups/recovery.jsonlz4",
         "sessionstore.jsonlz4", "sessionstore-backups/previous.jsonlz4"}) {
     std::string bytes;
-    if (!base::ReadFileToString(profile->AppendASCII(name), &bytes)) {
+    if (!base::ReadFileToString(profile.AppendASCII(name), &bytes)) {
       continue;
     }
     std::optional<std::string> json = DecompressMozLz4(bytes);
@@ -452,14 +573,10 @@ base::FilePath ChromeBookmarksFile(std::string* profile_name) {
   return root.AppendASCII(profile).AppendASCII("Bookmarks");
 }
 
-importer::ImportedBookmarks ReadChrome() {
+// Reads one Chrome Bookmarks file.
+importer::ImportedBookmarks ReadChromeBookmarks(const base::FilePath& path,
+                                                std::string profile_name) {
   importer::ImportedBookmarks out;
-  std::string profile_name;
-  const base::FilePath path = ChromeBookmarksFile(&profile_name);
-  if (path.empty()) {
-    out.problem = importer::Problem::kNotFound;
-    return out;
-  }
   std::string text;
   const ReadResult read = ReadWithReason(path, &text);
   if (read != ReadResult::kOk) {
@@ -479,6 +596,68 @@ importer::ImportedBookmarks ReadChrome() {
   }
   out.profile_name = std::move(profile_name);
   return out;
+}
+
+// One window (2026-12-15): every Chrome profile with bookmarks, the one used
+// last first, then the others in Local State's order. With none, one entry
+// that says why (blocked before unrecognised before not found).
+std::vector<importer::ImportedBookmarks> ReadChromeProfiles() {
+  const base::FilePath explicit_file =
+      base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(
+          "ramosus-import-chrome-file");
+  if (!explicit_file.empty()) {
+    return {ReadChromeBookmarks(explicit_file, "Chrome")};
+  }
+  const base::FilePath root = ChromeRoot();
+  std::vector<std::pair<std::string, std::string>> profiles;  // dir, name
+  std::string local_state_text;
+  if (!root.empty() && base::ReadFileToString(root.AppendASCII("Local State"),
+                                              &local_state_text)) {
+    if (auto local_state =
+            base::JSONReader::Read(local_state_text, base::JSON_PARSE_RFC)) {
+      std::string last_used;
+      if (const std::string* last = local_state->GetDict().FindStringByDottedPath(
+              "profile.last_used")) {
+        last_used = *last;
+      }
+      if (const base::DictValue* cache =
+              local_state->GetDict().FindDictByDottedPath(
+                  "profile.info_cache")) {
+        for (const auto [dir, info] : *cache) {
+          const std::string* name =
+              info.is_dict() ? info.GetDict().FindString("name") : nullptr;
+          profiles.emplace_back(dir, name && !name->empty() ? *name : dir);
+        }
+      }
+      std::ranges::stable_partition(profiles, [&](const auto& profile) {
+        return profile.first == last_used;
+      });
+    }
+  }
+  if (profiles.empty() && !root.empty()) {
+    profiles.emplace_back("Default", "Chrome");
+  }
+  std::vector<importer::ImportedBookmarks> found;
+  importer::ImportedBookmarks why;
+  why.problem = importer::Problem::kNotFound;
+  auto rank = [](importer::Problem problem) {
+    return problem == importer::Problem::kBlocked        ? 2
+           : problem == importer::Problem::kUnrecognized ? 1
+                                                         : 0;
+  };
+  for (const auto& [dir, name] : profiles) {
+    importer::ImportedBookmarks one = ReadChromeBookmarks(
+        root.AppendASCII(dir).AppendASCII("Bookmarks"), name);
+    if (one.found && !one.entries.empty()) {
+      found.push_back(std::move(one));
+    } else if (!one.found && rank(one.problem) > rank(why.problem)) {
+      why.problem = one.problem;
+    }
+  }
+  if (found.empty()) {
+    return {why};
+  }
+  return found;
 }
 
 // ---- Into the window ----------------------------------------------------
@@ -644,6 +823,8 @@ int CommitToBrowser(BrowserWindowInterface* browser,
 const char16_t* SourceName(ImportSource source) {
   return source == ImportSource::kZen       ? u"Zen"
          : source == ImportSource::kFirefox ? u"Firefox"
+         : source == ImportSource::kChrome  ? u"Chrome"
+         : source == ImportSource::kSafari  ? u"Safari"
                                             : u"Arc";
 }
 
@@ -770,12 +951,14 @@ class ArcMultiProfileImport {
   static void Start(base::WeakPtr<BrowserWindowInterface> origin,
                     std::vector<importer::ArcProfileImport> plans,
                     std::vector<size_t> card_indices,
-                    base::WeakPtr<ImportSheetController> sheet) {
+                    base::WeakPtr<ImportSheetController> sheet,
+                    ImportSource source = ImportSource::kArc) {
     if (plans.empty()) {
       return;
     }
     (new ArcMultiProfileImport(std::move(origin), std::move(plans),
-                               std::move(card_indices), std::move(sheet)))
+                               std::move(card_indices), std::move(sheet),
+                               source))
         ->RunNext();
   }
 
@@ -786,8 +969,10 @@ class ArcMultiProfileImport {
   ArcMultiProfileImport(base::WeakPtr<BrowserWindowInterface> origin,
                         std::vector<importer::ArcProfileImport> plans,
                         std::vector<size_t> card_indices,
-                        base::WeakPtr<ImportSheetController> sheet)
-      : origin_(std::move(origin)),
+                        base::WeakPtr<ImportSheetController> sheet,
+                        ImportSource source)
+      : source_(source),
+        origin_(std::move(origin)),
         origin_profile_(origin_ ? origin_->GetProfile() : nullptr),
         plans_(std::move(plans)),
         card_indices_(std::move(card_indices)),
@@ -942,7 +1127,7 @@ class ArcMultiProfileImport {
     imported.favorites = std::move(plan.source.favorites);
     imported.spaces = std::move(plan.source.spaces);
     const int added =
-        CommitToBrowser(browser.get(), ImportSource::kArc, std::move(imported),
+        CommitToBrowser(browser.get(), source_, std::move(imported),
                         /*show_result=*/false);
     if (added < 0) {
       CompleteCurrent(false, u"Its Spaces were still loading");
@@ -957,7 +1142,8 @@ class ArcMultiProfileImport {
       RemoveStarterSpaces(browser.get(), before, names);
     }
     // Next time this Arc profile goes to the same place.
-    if (origin_profile_ && plan.destination != importer::ArcDestination::kCurrent &&
+    if (source_ == ImportSource::kArc && origin_profile_ &&
+        plan.destination != importer::ArcDestination::kCurrent &&
         !target_dir_.empty()) {
       SetArcImportTarget(origin_profile_, plan.source.id, target_dir_);
     }
@@ -1005,21 +1191,34 @@ class ArcMultiProfileImport {
       browser->GetWindow()->Activate();
     }
     const bool partial = !failed_profiles_.empty();
+    const std::u16string name = SourceName(source_);
     const std::u16string title =
-        !partial ? u"Arc imported"
-                 : (imported_count_ == 0 ? u"Arc couldn’t be imported"
-                                         : u"Arc imported, with problems");
+        !partial ? name + u" imported"
+                 : (imported_count_ == 0 ? name + u" couldn’t be imported"
+                                         : name + u" imported, with problems");
     std::u16string message;
     if (partial) {
       message = u"Not imported: " + base::JoinString(failed_profiles_, u", ") +
                 u". Run the import again to retry; what came over stays. ";
     }
-    message +=
-        stay ? u"Its Spaces are in this window’s bar, in Arc’s order. Each "
-               u"profile keeps its own sign-ins, history and passwords. Arc "
-               u"wasn’t changed."
-             : u"Each profile has its own Spaces, sign-ins, history and "
-               u"passwords. Arc wasn’t changed.";
+    const bool one_window = std::ranges::all_of(
+        plans_, [](const importer::ArcProfileImport& plan) {
+          return plan.destination == importer::ArcDestination::kCurrent;
+        });
+    if (one_window) {
+      // Everything went into this profile (one window, the default).
+      message += u"Every Space is in this window’s bar, in " + name +
+                 u"’s order. Sign-ins stay in " + name +
+                 u": sign in again where you need to. " + name +
+                 u" wasn’t changed.";
+    } else {
+      message +=
+          stay ? u"Its Spaces are in this window’s bar, in " + name +
+                     u"’s order. Each profile keeps its own sign-ins, history "
+                     u"and passwords. " + name + u" wasn’t changed."
+               : u"Each profile has its own Spaces, sign-ins, history and "
+                 u"passwords. " + name + u" wasn’t changed.";
+    }
     if (sheet_) {
       sheet_->ShowFinished(title, message, imported_count_ > 0,
                            stay && imported_count_ > 0 && origin_ &&
@@ -1030,6 +1229,7 @@ class ArcMultiProfileImport {
     delete this;
   }
 
+  const ImportSource source_;
   base::WeakPtr<BrowserWindowInterface> origin_;
   raw_ptr<Profile> origin_profile_ = nullptr;
   base::WeakPtr<BrowserWindowInterface> last_imported_;
@@ -1047,9 +1247,11 @@ class ArcMultiProfileImport {
   base::WeakPtrFactory<ArcMultiProfileImport> weak_factory_{this};
 };
 
-// The sheet for Arc's profiles: one card each, every one chosen.
-void ShowArcProfileSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
-                         Imported imported) {
+// The sheet for a source's profiles (Arc's, or several Firefox or Zen
+// profiles): one card each, every one chosen.
+void ShowProfilesSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
+                       ImportSource source,
+                       Imported imported) {
   BrowserWindowInterface* browser = weak_browser.get();
   if (!browser) {
     return;
@@ -1058,24 +1260,35 @@ void ShowArcProfileSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
   for (size_t i = 0; i < all.size(); ++i) {
     all[i] = i;
   }
+  const std::u16string name = SourceName(source);
   ImportSheetSpec spec;
-  spec.source_name = u"Arc";
-  spec.source_icon = ImportSourceIcon(ImportSource::kArc);
-  spec.title = u"Import from Arc";
+  spec.source_name = name;
+  spec.source_icon = ImportSourceIcon(source);
+  spec.title = u"Import from " + name;
+  const bool many = imported.profiles.size() > 1;
+  const bool own_profiles =
+      source == ImportSource::kArc &&
+      base::FeatureList::IsEnabled(kRamosusSpacesFromOtherProfiles);
   spec.subtitle =
-      imported.profiles.size() > 1 &&
-              base::FeatureList::IsEnabled(kRamosusSpacesFromOtherProfiles)
+      many && own_profiles
           ? u"Each Arc profile comes over with its Spaces, folders and pinned "
             u"tabs, into a Ramosus profile of its own. Arc is only read."
-      : imported.profiles.size() > 1
-          ? u"Every Arc profile's Spaces come into this window, with their "
-            u"folders, pinned tabs, icons and colours. Sign-ins stay in Arc. "
-            u"Arc is only read."
+      : many
+          ? u"Every " + name + u" profile’s " +
+                (source == ImportSource::kFirefox ? u"windows" : u"Spaces") +
+                u" come into this window as Spaces, with their folders and "
+                u"pinned tabs. A name two profiles share gets the profile’s "
+                u"name. Sign-ins stay in " + name + u". " + name +
+                u" is only read."
           : u"Spaces come over with their folders, pinned tabs, icons and "
-            u"colours; one with the same name is added to. Arc is only read.";
+            u"colours; one with the same name is added to. " + name +
+                u" is only read.";
   spec.start_label = u"Import";
   for (const importer::ArcProfileImport& plan :
-       PlanFor(browser, imported, all)) {
+       source == ImportSource::kArc
+           ? PlanFor(browser, imported, all)
+           : importer::PlanArcImportIntoOneProfile(imported, all,
+                                                   CurrentProfile(browser))) {
     ImportSheetCard card = CardFor(base::UTF8ToUTF16(plan.source.name),
                                    plan.source.spaces,
                                    plan.source.favorites.size());
@@ -1086,18 +1299,22 @@ void ShowArcProfileSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
   ShowImportSheet(
       browser, std::move(spec),
       base::BindOnce(
-          [](base::WeakPtr<BrowserWindowInterface> origin, Imported value,
-             std::vector<size_t> selected,
+          [](base::WeakPtr<BrowserWindowInterface> origin, ImportSource source,
+             Imported value, std::vector<size_t> selected,
              base::WeakPtr<ImportSheetController> sheet) {
             if (!origin) {
               return;
             }
             std::vector<importer::ArcProfileImport> plans =
-                PlanFor(origin.get(), std::move(value), selected);
+                source == ImportSource::kArc
+                    ? PlanFor(origin.get(), std::move(value), selected)
+                    : importer::PlanArcImportIntoOneProfile(
+                          std::move(value), selected,
+                          CurrentProfile(origin.get()));
             ArcMultiProfileImport::Start(origin, std::move(plans), selected,
-                                         std::move(sheet));
+                                         std::move(sheet), source);
           },
-          weak_browser, std::move(imported)));
+          weak_browser, source, std::move(imported)));
 }
 
 // Zen, Firefox and an Arc export without profiles: one card, into this
@@ -1221,7 +1438,9 @@ void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
   // Arc's top saved tabs belong to a profile, just like its Spaces. Every
   // Arc profile is one card of the import sheet: the Default one goes into
   // this window's profile, the others into their own Ramosus profiles.
-  if (source == ImportSource::kArc && !imported.profiles.empty()) {
+  // Several Firefox or Zen profiles: a card each, like Arc's (into this
+  // profile, one window).
+  if (!imported.profiles.empty()) {
     size_t tabs = 0;
     size_t favorites = 0;
     for (const auto& profile : imported.profiles) {
@@ -1231,10 +1450,10 @@ void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
       }
     }
     if (tabs == 0 && favorites == 0) {
-      ShowToast(browser, u"Nothing to import from Arc");
+      ShowToast(browser, std::u16string(u"Nothing to import from ") + name);
       return;
     }
-    ShowArcProfileSheet(weak_browser, std::move(imported));
+    ShowProfilesSheet(weak_browser, source, std::move(imported));
     return;
   }
   size_t tab_count = 0;
@@ -1248,8 +1467,12 @@ void Apply(base::WeakPtr<BrowserWindowInterface> weak_browser,
   ShowSingleImportSheet(weak_browser, source, std::move(imported));
 }
 
+// Adds Chrome's bookmarks (duplicate addresses skipped). With
+// `new_bookmarks`, reports how many new addresses came over instead of
+// showing a toast (-1: the bookmarks were still loading).
 void CommitChrome(base::WeakPtr<BrowserWindowInterface> weak_browser,
-                  importer::ImportedBookmarks imported) {
+                  importer::ImportedBookmarks imported,
+                  int* new_bookmarks = nullptr) {
   BrowserWindowInterface* browser = weak_browser.get();
   if (!browser) {
     return;
@@ -1257,6 +1480,10 @@ void CommitChrome(base::WeakPtr<BrowserWindowInterface> weak_browser,
   bookmarks::BookmarkModel* model =
       BookmarkModelFactory::GetForBrowserContext(browser->GetProfile());
   if (!model || !model->loaded()) {
+    if (new_bookmarks) {
+      *new_bookmarks = -1;
+      return;
+    }
     ShowToast(browser, u"Bookmarks are still loading; try the import again");
     return;
   }
@@ -1287,11 +1514,19 @@ void CommitChrome(base::WeakPtr<BrowserWindowInterface> weak_browser,
     entries.push_back(std::move(entry));
   }
   if (entries.empty()) {
+    if (new_bookmarks) {
+      *new_bookmarks = 0;
+      return;
+    }
     ShowToast(browser, u"Everything from Chrome was already here");
     return;
   }
   auto writer = base::MakeRefCounted<ProfileWriter>(browser->GetProfile());
   writer->AddBookmarks(entries, u"Imported from Chrome");
+  if (new_bookmarks) {
+    *new_bookmarks = new_urls;
+    return;
+  }
   ShowToast(browser, new_urls == 0
                          ? std::u16string(u"Imported folders from Chrome")
                          : u"Imported " + base::NumberToString16(new_urls) +
@@ -1348,7 +1583,101 @@ void ApplyChrome(base::WeakPtr<BrowserWindowInterface> weak_browser,
           u"” profile. Existing bookmarks are kept and duplicate addresses "
           u"are skipped. Chrome itself is not changed.",
       u"Import",
-      base::BindOnce(&CommitChrome, weak_browser, std::move(imported)));
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> weak,
+             importer::ImportedBookmarks value) {
+            CommitChrome(std::move(weak), std::move(value));
+          },
+          weak_browser, std::move(imported)));
+}
+
+// Chrome (one window, 2026-12-15): the import sheet, a card per Chrome
+// profile with bookmarks, all into this profile (MergeChromeProfiles).
+void ApplyChromeProfiles(base::WeakPtr<BrowserWindowInterface> weak_browser,
+                         std::vector<importer::ImportedBookmarks> profiles) {
+  BrowserWindowInterface* browser = weak_browser.get();
+  if (!browser) {
+    return;
+  }
+  if (profiles.empty() || !profiles.front().found) {
+    ApplyChrome(weak_browser, profiles.empty() ? importer::ImportedBookmarks()
+                                               : std::move(profiles.front()));
+    return;
+  }
+  ImportSheetSpec spec;
+  spec.source_name = u"Chrome";
+  spec.source_icon = ImportSourceIcon(ImportSource::kChrome);
+  spec.title = u"Import from Chrome";
+  spec.subtitle =
+      profiles.size() > 1
+          ? u"Bookmarks from every Chrome profile come into this window. The "
+            u"first keeps its bookmarks bar; each other one gets a folder "
+            u"with its name. Addresses already here are skipped. Chrome is "
+            u"only read."
+          : u"Bookmarks and their folders come over; addresses already here "
+            u"are skipped. Chrome is only read.";
+  spec.start_label = u"Import";
+  const std::u16string here = base::UTF8ToUTF16(CurrentProfile(browser).name);
+  for (const importer::ImportedBookmarks& profile : profiles) {
+    ImportSheetCard card;
+    card.title = base::UTF8ToUTF16(profile.profile_name.empty()
+                                       ? std::string("Chrome")
+                                       : profile.profile_name);
+    for (const auto& entry : profile.entries) {
+      entry.is_folder ? ++card.folders : ++card.bookmarks;
+    }
+    card.destination = ImportSheetCard::Destination::kCurrent;
+    card.destination_name = here;
+    spec.cards.push_back(std::move(card));
+  }
+  ShowImportSheet(
+      browser, std::move(spec),
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> origin,
+             std::vector<importer::ImportedBookmarks> profiles,
+             std::vector<size_t> selected,
+             base::WeakPtr<ImportSheetController> sheet) {
+            if (!origin) {
+              return;
+            }
+            for (size_t index : selected) {
+              if (sheet) {
+                sheet->SetCardState(index, ImportCardState::kWorking,
+                                    u"Adding bookmarks…");
+              }
+            }
+            int added = 0;
+            CommitChrome(origin,
+                         importer::MergeChromeProfiles(profiles, selected),
+                         &added);
+            if (!sheet) {
+              return;
+            }
+            for (size_t index : selected) {
+              sheet->SetCardState(
+                  index,
+                  added < 0 ? ImportCardState::kFailed : ImportCardState::kDone,
+                  added < 0 ? u"Bookmarks were still loading" : u"Added");
+            }
+            if (added < 0) {
+              sheet->ShowFinished(u"Chrome couldn’t be imported",
+                                  u"Bookmarks were still loading. Try the "
+                                  u"import again in a moment.",
+                                  false, false);
+              return;
+            }
+            sheet->ShowFinished(
+                u"Chrome imported",
+                added == 0
+                    ? u"Everything from Chrome was already here. Chrome "
+                      u"wasn’t changed."
+                    : base::NumberToString16(added) +
+                          (added == 1 ? u" new bookmark" : u" new bookmarks") +
+                          u" are in your bookmarks. Sign-ins stay in Chrome. "
+                          u"Chrome wasn’t changed.",
+                true, false);
+          },
+          weak_browser, std::move(profiles)));
 }
 
 #if BUILDFLAG(IS_MAC)
@@ -1516,8 +1845,8 @@ void ImportTabs(BrowserWindowInterface* browser, ImportSource source) {
   if (source == ImportSource::kChrome) {
     base::ThreadPool::PostTaskAndReplyWithResult(
         FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-        base::BindOnce(&ReadChrome),
-        base::BindOnce(&ApplyChrome, browser->GetWeakPtr()));
+        base::BindOnce(&ReadChromeProfiles),
+        base::BindOnce(&ApplyChromeProfiles, browser->GetWeakPtr()));
     return;
   }
   if (source == ImportSource::kSafari) {

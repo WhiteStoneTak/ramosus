@@ -18,6 +18,10 @@ bool ShowSettings(BrowserWindowInterface* browser);
 // The settings on their Appearance category, where the theme is.
 void ShowThemeSettings(BrowserWindowInterface* browser);
 
+// The settings on their Extensions category ("Manage extensions", patch
+// 0018). False when `browser` isn't a Mori window (Chromium's page opens).
+bool ShowExtensionsSettings(BrowserWindowInterface* browser);
+
 // Closes Settings in `browser`'s window, if open (the command bar opening:
 // one layer at a time).
 void CloseSettings(BrowserWindowInterface* browser);

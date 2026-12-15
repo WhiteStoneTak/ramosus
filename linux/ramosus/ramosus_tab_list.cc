@@ -1,4 +1,5 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_tab_list.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_native_hosts.h"
 
 #include <algorithm>
 #include <map>
@@ -1119,6 +1120,8 @@ std::unique_ptr<views::View> CreateSidebarBar(BrowserWindowInterface* browser) {
   AttachWorkspaceWindow(browser);
   // In-app updates (once per launch; off unless the app names a feed).
   StartUpdater();
+  // Hosts other apps install only for Chrome (iCloud Passwords; once).
+  EnsureNativeMessagingHosts();
   // Ramosus's search engines; Google the default on a new profile.
   SetUpSearchEngines(browser->GetProfile());
   return std::make_unique<SidebarBar>(browser);

@@ -239,6 +239,44 @@ struct ImportedBookmarks {
   std::vector<ImportedBookmark> entries;
 };
 
+// One window (2026-12-15): several Chrome profiles' bookmarks into one
+// Ramosus profile. With one chosen, its bookmarks come over as they are.
+// With more, the first chosen (the profile in use, listed first) keeps its
+// bookmarks bar; every other one goes into a folder named after it, so two
+// profiles' bars and folders never mix. Unknown or repeated indices are
+// dropped.
+inline ImportedBookmarks MergeChromeProfiles(
+    const std::vector<ImportedBookmarks>& profiles,
+    const std::vector<size_t>& selected) {
+  ImportedBookmarks out;
+  std::vector<size_t> chosen;
+  std::set<size_t> seen;
+  for (size_t index : selected) {
+    if (index < profiles.size() && profiles[index].found &&
+        seen.insert(index).second) {
+      chosen.push_back(index);
+    }
+  }
+  for (size_t i = 0; i < chosen.size(); ++i) {
+    const ImportedBookmarks& profile = profiles[chosen[i]];
+    out.found = true;
+    if (out.profile_name.empty()) {
+      out.profile_name = profile.profile_name;
+    }
+    for (ImportedBookmark entry : profile.entries) {
+      if (i > 0) {
+        const std::string folder =
+            profile.profile_name.empty() ? std::string("Chrome")
+                                         : profile.profile_name;
+        entry.path.insert(entry.path.begin(), folder);
+        entry.in_toolbar = false;
+      }
+      out.entries.push_back(std::move(entry));
+    }
+  }
+  return out;
+}
+
 // Pages worth bringing over (not about:, chrome:, file: pages...).
 inline bool Importable(const std::string& url) {
   const GURL gurl(url);

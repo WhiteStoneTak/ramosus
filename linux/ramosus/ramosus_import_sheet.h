@@ -49,6 +49,9 @@ struct ImportSheetCard {
   size_t tabs = 0;
   size_t folders = 0;
   size_t favorites = 0;
+  // Bookmarks (Chrome): shown instead of Spaces and tabs when there are no
+  // Spaces.
+  size_t bookmarks = 0;
   std::vector<ImportSheetSpace> spaces;
 };
 

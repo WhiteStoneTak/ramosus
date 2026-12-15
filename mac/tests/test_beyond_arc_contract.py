@@ -150,7 +150,8 @@ class SettingsTest(unittest.TestCase):
         block = settings[settings.index("constexpr CategoryInfo kCategories[] = {"):]
         block = block[:block.index("};")]
         self.assertNotIn("Assistant", block)
-        self.assertEqual(len(re.findall(r"\{Category::k\w+,", block)), 10)
+        # Extensions joined on 2026-12-15 (in Ramosus's style).
+        self.assertEqual(len(re.findall(r"\{Category::k\w+,", block)), 11)
 
     def test_tabs_fit_their_names(self):
         settings = read("ramosus_settings.cc")

@@ -97,6 +97,45 @@ class CommandBarHoverTest(unittest.TestCase):
         self.assertIn("match.destination_url.spec()", bar)
 
 
+class RamosusSurfacesTest(unittest.TestCase):
+    """Owner, 2026-12-15: the default-browser prompt and the extensions page
+    looked like official Chromium; the store should be one click away."""
+
+    def test_default_browser_card_replaces_the_info_bar(self):
+        patch = (AFTER / "0017-ramosus-default-browser-card.patch").read_text()
+        self.assertIn("+++ b/chrome/browser/ui/startup/default_browser_prompt/"
+                      "default_browser_prompt_manager.cc", patch)
+        # After Chromium's own "should we ask" check, before its surfaces.
+        self.assertIn("     return false;\n   }\n \n+  // Ramosus", patch)
+        self.assertIn("+  if (mori::ShowDefaultBrowserCard()) {", patch)
+        card = read("ramosus_default_browser.cc")
+        self.assertIn("UpdatePrefsForDismissedPrompt(profile_)", card)
+        self.assertIn("StartSetAsDefault(", card)
+        self.assertIn("CloseReason::kDismiss", card)
+        self.assertIn("film::PaintSpectralRim(", card)
+
+    def test_extensions_page_in_settings(self):
+        patch = (AFTER / "0018-ramosus-extensions-in-settings.patch").read_text()
+        self.assertIn("+++ b/chrome/browser/ui/chrome_pages.cc", patch)
+        self.assertIn("+  if (mori::ShowExtensionsSettings(browser)) {", patch)
+        settings = read("ramosus_settings.cc")
+        build = settings[settings.index("  void BuildExtensions("):]
+        build = build[:build.index("  void BuildPasswords(")]
+        self.assertIn("ShouldDisplayInExtensionSettings(", build)
+        self.assertIn('"https://chromewebstore.google.com/category/extensions"', build)
+        self.assertIn('Open("chrome://extensions")', build)
+        # Removing asks first; policy-installed ones can't be switched off.
+        self.assertLess(build.index("ShowConfirmDialog("),
+                        build.index("UninstallExtension("))
+        self.assertIn("MustRemainEnabled(", build)
+
+    def test_icloud_passwords_host_never_overwritten(self):
+        hosts = read("ramosus_native_hosts.cc")
+        self.assertIn('"com.apple.passwordmanager"', hosts)
+        self.assertIn("chrome::DIR_USER_NATIVE_MESSAGING", hosts)
+        self.assertIn("|| base::PathExists(manifest)", hosts)
+
+
 class LastTabTest(unittest.TestCase):
     def test_closing_the_last_tab_keeps_the_window(self):
         patch = added("0011-ramosus-last-tab-keeps-window.patch")
@@ -139,7 +178,7 @@ class SecondRoundTest(unittest.TestCase):
 
     def test_settings_and_command_bar_are_one_layer(self):
         settings = read("ramosus_settings.cc")
-        show = settings[settings.index("  void Show(bool appearance) {"):]
+        show = settings[settings.index("  void Show(Category open_on) {"):]
         self.assertIn("HideCommandBar(browser_view_->browser());", show[:300])
         bar = read("ramosus_command_bar.cc")
         show_bar = bar[bar.index("bool ShowCommandBar(BrowserWindowInterface* browser"):]

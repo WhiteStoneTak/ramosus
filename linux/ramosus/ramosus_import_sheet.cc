@@ -245,8 +245,11 @@ std::u16string Count(size_t n, const char16_t* one, const char16_t* many) {
 }
 
 std::u16string Summary(const ImportSheetCard& card) {
-  std::u16string out = Count(card.spaces.size(), u"Space", u"Spaces") +
-                       u" · " + Count(card.tabs, u"tab", u"tabs");
+  std::u16string out =
+      card.spaces.empty() && card.bookmarks
+          ? Count(card.bookmarks, u"bookmark", u"bookmarks")
+          : Count(card.spaces.size(), u"Space", u"Spaces") + u" · " +
+                Count(card.tabs, u"tab", u"tabs");
   if (card.folders) {
     out += u" · " + Count(card.folders, u"folder", u"folders");
   }

@@ -9,3 +9,11 @@ them, open items are tracked here.
 - **What:** STUDIO_SPEC.md §5.2 — after the rule-based diagnoses (overflow, z-index, centering, unclickable, CSS not applying), problems the rules cannot decide would be explained with a language model.
 - **Open questions for approval:** local model (Ollama) or a hosted API; what page data may leave the device (DOM snippets, computed styles, screenshots — none of it by default); how the user turns it on per Space or per tab; how answers are marked as guesses.
 - **Until then:** the Why Inspector shows only rule-based results, and says "no rule matched" when none does.
+
+## ICLOUD-1 — iCloud Passwords can't reach its helper (needs Apple)
+
+- **Status:** open — needs Apple; owner action to request it.
+- **Symptom (owner, 2026-12-15):** the iCloud Passwords extension says "iCloud Passwords couldn't connect to a helper application on your Mac… using a supported web browser."
+- **Cause (public sources, see AGENT_STATE checkpoint 54):** the extension talks to the native messaging host `com.apple.passwordmanager`, a helper inside macOS. Since macOS 15.5 that helper only answers browsers listed in `apple/password-manager-resources` → `quirks/web-browser-extension-distribution-information.json` (bundle id, code signing id, team id), enforced by launch constraints shipped with macOS. Ramosus (`com.wovol.ramosus`, team `RLGU65PCTU`) is not listed.
+- **Done in Ramosus:** `ramosus_native_hosts.cc` writes the host manifest into Ramosus's own `NativeMessagingHosts` folder once per launch (only if the helper exists and no manifest is there; never overwrites), so the extension finds the helper as soon as Apple allows Ramosus.
+- **Owner action:** open a pull request (or issue) on github.com/apple/password-manager-resources adding Ramosus's entry, then wait for a macOS update. Never work around it by impersonating another browser's signature.

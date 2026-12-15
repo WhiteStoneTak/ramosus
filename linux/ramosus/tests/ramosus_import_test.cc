@@ -281,6 +281,37 @@ void ArcProfileWithoutSpacesIsSkipped() {
   CHECK(imported.profiles[0].is_default);
 }
 
+void ChromeProfilesIntoOne() {
+  using mori::importer::ImportedBookmarks;
+  auto profile = [](std::string name, std::string url) {
+    ImportedBookmarks out;
+    out.found = true;
+    out.profile_name = std::move(name);
+    out.entries.push_back({false, true, "Bar", url, {}, 0});
+    out.entries.push_back({false, false, "Deep", url + "deep", {"Folder"}, 0});
+    return out;
+  };
+  const std::vector<ImportedBookmarks> profiles = {
+      profile("Personal", "https://p.test/"), profile("Work", "https://w.test/")};
+  // One: as it is.
+  const ImportedBookmarks one = mori::importer::MergeChromeProfiles(profiles, {1});
+  CHECK(one.found);
+  CHECK_EQ(one.entries.size(), 2u);
+  CHECK(one.entries[0].in_toolbar);
+  CHECK(one.entries[1].path == std::vector<std::string>{"Folder"});
+  // Two: the first keeps its bar, the second goes into a folder of its name.
+  const ImportedBookmarks both =
+      mori::importer::MergeChromeProfiles(profiles, {0, 1, 1, 7});
+  CHECK_EQ(both.entries.size(), 4u);
+  CHECK(both.entries[0].in_toolbar);
+  CHECK(both.entries[0].path.empty());
+  CHECK(!both.entries[2].in_toolbar);
+  CHECK(both.entries[2].path == std::vector<std::string>{"Work"});
+  CHECK((both.entries[3].path == std::vector<std::string>{"Work", "Folder"}));
+  // Nothing chosen: nothing found.
+  CHECK(!mori::importer::MergeChromeProfiles(profiles, {}).found);
+}
+
 void ArcImportIntoOneProfile() {
   using mori::importer::ArcDestination;
   mori::importer::Imported imported;
@@ -529,6 +560,7 @@ int main() {
   ArcProfileWithoutSpacesIsSkipped();
   ArcMultiProfileImportPlan();
   ArcImportIntoOneProfile();
+  ChromeProfilesIntoOne();
   EmptyFolders();
   NestedTreeLayout();
   ParentWithoutDirectTabs();

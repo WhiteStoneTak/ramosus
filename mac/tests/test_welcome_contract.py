@@ -88,7 +88,8 @@ class WelcomeContractTest(unittest.TestCase):
         self.assertIn("ImportSource::kChrome", source)
         self.assertIn("ImportSource::kSafari", source)
         self.assertNotIn("IDC_IMPORT_SETTINGS", source)
-        self.assertIn("base::BindOnce(&ReadChrome)", importer)
+        # Every Chrome profile (one window, 2026-12-15), in the import sheet.
+        self.assertIn("base::BindOnce(&ReadChromeProfiles)", importer)
         self.assertIn("ImportSafari(browser->GetWeakPtr())", importer)
         self.assertIn('@"com.google.Chrome"', mac_importer)
         self.assertIn('@"com.apple.Safari"', mac_importer)
@@ -123,7 +124,8 @@ class WelcomeContractTest(unittest.TestCase):
         self.assertIn("imported.favorites = std::move(plan.source.favorites)",
                       importer)
         self.assertIn("imported.spaces = std::move(plan.source.spaces)", importer)
-        self.assertIn("CommitToBrowser(browser.get(), ImportSource::kArc", importer)
+        # The same runner imports several Firefox or Zen profiles too.
+        self.assertIn("CommitToBrowser(browser.get(), source_", importer)
         self.assertIn("failed_profiles_", importer)
         # The result lands in the window left on screen: the last imported
         # one, or (Arc-style Identities) the origin, whose bar shows them all.
