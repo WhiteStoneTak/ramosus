@@ -76,7 +76,7 @@ class ImportSheetController {
 struct ImportSheetSpec {
   std::u16string source_name;    // "Arc"
   gfx::ImageSkia source_icon;    // May be empty (a lettered badge instead).
-  std::u16string title;          // "Bring Arc over"
+  std::u16string title;          // "Import from Arc"
   std::u16string subtitle;
   std::u16string start_label;    // "Import" (the count is added for several)
   std::vector<ImportSheetCard> cards;

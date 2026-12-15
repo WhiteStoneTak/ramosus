@@ -2,18 +2,20 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-// The import sheet (ramosus_import_sheet.h). Everything is drawn here, on
-// the glass of the Space list and the Create Space sheet: a header where the
-// source's icon hands its light to Ramosus's, one card per source profile
-// with its Spaces as tinted chips, and a footer. While the import runs the
-// cards show their progress; when it is over the header settles into a check.
+// The import sheet (ramosus_import_sheet.h), in the same language as
+// Settings and the Create Space sheet: a popover panel, a small left-aligned
+// title, a muted caption over one grouped list, hairlines between its rows,
+// monochrome check boxes and buttons. Colour comes only from what is being
+// imported (each Space's own light) and from the small stream of light that
+// runs from the source's icon to Ramosus's while it works. (Owner: the first
+// version, with gradient buttons and glowing cards, looked "AI-made" and did
+// not belong to the rest of the app; the stream stayed.)
 //
-// Motion follows Reduce Motion: with it on nothing moves (the frames are the
-// still ones).
+// Motion follows Reduce Motion: with it on nothing moves.
 //
-// Spacing (docs/ramosus/SPACING.md): panel edge 28; icons 56; icons to title
-// 20; title to subtitle 8; subtitle to cards 24; cards 12 apart; cards to
-// footer 24; card padding 20.
+// Spacing (docs/ramosus/SPACING.md): panel edge 20; icons 28; icons to title
+// 12; title to subtitle 4; subtitle to the caption 16; caption to the list 8;
+// list to the footer 20; rows padded 12, hairlines inset to the text.
 
 #include "chrome/browser/ui/views/ramosus/ramosus_import_sheet.h"
 
@@ -40,7 +42,6 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_film.h"
-#include "chrome/browser/ui/views/ramosus/ramosus_glass.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_icons.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_identities.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_import.h"
@@ -56,7 +57,6 @@
 #include "ui/base/class_property.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
-#include "ui/compositor/layer.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/animation/animation.h"
@@ -78,23 +78,24 @@
 namespace mori {
 namespace {
 
-constexpr int kPanelWidth = 600;
-constexpr int kPanelMaxHeight = 720;
-constexpr int kPad = 28;
-constexpr int kIconSize = 56;
-constexpr int kIconsToTitle = 20;
-constexpr int kTitleHeight = 30;
-constexpr int kTitleToSubtitle = 8;
-constexpr int kSubtitleLine = 19;
-constexpr int kSubtitleToCards = 24;
-constexpr int kCardGap = 12;
-constexpr int kCardsToFooter = 24;
-constexpr int kFooterHeight = 40;
-constexpr int kCardPad = 20;
-constexpr int kCardRadius = 16;
-constexpr int kCheck = 24;
-constexpr int kChipHeight = 28;
-constexpr int kChipDot = 20;
+constexpr int kPanelWidth = 520;
+constexpr int kPanelMaxHeight = 640;
+constexpr int kPad = 20;
+constexpr int kIconSize = 28;
+constexpr int kIconsToTitle = 12;
+constexpr int kTitleHeight = 20;
+constexpr int kTitleToSubtitle = 4;
+constexpr int kSubtitleLine = 17;
+constexpr int kSubtitleToCaption = 16;
+constexpr int kCaptionHeight = 14;
+constexpr int kCaptionToList = 8;
+constexpr int kListToFooter = 20;
+constexpr int kFooterHeight = 32;
+constexpr int kGroupRadius = 10;
+constexpr int kRowPad = 12;
+constexpr int kCheck = 16;
+constexpr int kTextX = kRowPad + kCheck + 12;  // 40
+constexpr int kSpaceIcon = 14;
 
 bool ReduceMotion() {
   return gfx::Animation::PrefersReducedMotion();
@@ -104,60 +105,55 @@ SkColor Rgb(uint32_t rgb) {
   return SkColorSetRGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
 }
 
-// A Space's two colours: its own, else a tint from its name (stable).
+SkColor4f Color4(SkColor c) {
+  return SkColor4f::FromColor(c);
+}
+
+// The system's red, for a profile that could not be imported.
+SkColor Danger(bool dark) {
+  return dark ? SkColorSetRGB(0xFF, 0x45, 0x3A) : SkColorSetRGB(0xFF, 0x3B, 0x30);
+}
+
+// A Space's colours: its own, else a quiet tint from its name (stable).
 std::pair<SkColor, SkColor> SpaceTint(const ImportSheetSpace& space) {
   if (space.colors.size() >= 2) {
     return {Rgb(space.colors[0]), Rgb(space.colors[1])};
   }
   if (space.colors.size() == 1) {
-    const SkColor base = Rgb(space.colors[0]);
-    SkScalar hsv[3];
-    SkColorToHSV(base, hsv);
-    hsv[0] = std::fmod(hsv[0] + 28, 360);
-    return {base, SkHSVToColor(0xFF, hsv)};
+    return {Rgb(space.colors[0]), Rgb(space.colors[0])};
   }
   const uint32_t h = base::PersistentHash(base::UTF16ToUTF8(space.name));
-  const SkScalar a[3] = {static_cast<SkScalar>(h % 360), 0.55f, 0.86f};
-  const SkScalar b[3] = {static_cast<SkScalar>((h % 360 + 36) % 360), 0.60f,
-                         0.78f};
+  const SkScalar a[3] = {static_cast<SkScalar>(h % 360), 0.40f, 0.72f};
+  const SkScalar b[3] = {static_cast<SkScalar>((h % 360 + 30) % 360), 0.45f,
+                         0.62f};
   return {SkHSVToColor(0xFF, a), SkHSVToColor(0xFF, b)};
 }
 
-SkColor4f Color4(SkColor c) {
-  return SkColor4f::FromColor(c);
+// The group behind the rows, as Settings draws its sections.
+void PaintGroup(gfx::Canvas* canvas, const gfx::RectF& rect, bool dark) {
+  cc::PaintFlags fill;
+  fill.setAntiAlias(true);
+  fill.setColor(dark ? SkColorSetA(SK_ColorWHITE, 0x0A)
+                     : SkColorSetA(SK_ColorBLACK, 0x05));
+  canvas->DrawRoundRect(rect, kGroupRadius, fill);
+  cc::PaintFlags edge;
+  edge.setAntiAlias(true);
+  edge.setStyle(cc::PaintFlags::kStroke_Style);
+  edge.setStrokeWidth(1);
+  edge.setColor(dark ? SkColorSetA(SK_ColorWHITE, 0x12)
+                     : SkColorSetA(SK_ColorBLACK, 0x0F));
+  gfx::RectF inset = rect;
+  inset.Inset(0.5f);
+  canvas->DrawRoundRect(inset, kGroupRadius - 0.5f, edge);
 }
 
-void FillGradientRound(gfx::Canvas* canvas,
-                       const gfx::RectF& rect,
-                       float radius,
-                       SkColor a,
-                       SkColor b) {
-  const SkPoint points[] = {{rect.x(), rect.y()},
-                            {rect.right(), rect.bottom()}};
-  const SkColor4f colors[] = {Color4(a), Color4(b)};
-  cc::PaintFlags flags;
-  flags.setAntiAlias(true);
-  flags.setShader(cc::PaintShader::MakeLinearGradient(
-      points, colors, nullptr, 2, SkTileMode::kClamp));
-  canvas->DrawRoundRect(rect, radius, flags);
-}
-
-// The palette of the window, as SkColors (the film's four).
-std::array<SkColor, 4> PaletteColors(BrowserWindowInterface* browser) {
-  const film::Palette palette = film::PaletteFor(browser);
-  return {palette[0].toSkColor(), palette[1].toSkColor(),
-          palette[2].toSkColor(), palette[3].toSkColor()};
-}
-
-// An icon of an app (Arc, Ramosus), or, when there is none to read, a glass
-// tile with the name's first letter.
+// An app's icon, or a plain tile with its first letter when there is none.
 void PaintAppIcon(gfx::Canvas* canvas,
                   const gfx::RectF& box,
                   const gfx::ImageSkia& icon,
                   const std::u16string& fallback,
-                  SkColor a,
-                  SkColor b,
-                  bool dark) {
+                  SkColor tile,
+                  SkColor text) {
   if (!icon.isNull()) {
     canvas->DrawImageInt(icon, 0, 0, icon.width(), icon.height(),
                          base::ClampRound(box.x()), base::ClampRound(box.y()),
@@ -165,17 +161,13 @@ void PaintAppIcon(gfx::Canvas* canvas,
                          base::ClampRound(box.height()), true);
     return;
   }
-  const float r = box.width() * 0.2237f;  // macOS icon squircle-ish.
-  FillGradientRound(canvas, box, r, a, b);
-  const SkPath rim = SkPath::RRect(gfx::RectFToSkRect(box), r, r);
-  film::PaintSpectralRim(canvas, rim, dark, 1.0f);
+  cc::PaintFlags fill;
+  fill.setAntiAlias(true);
+  fill.setColor(tile);
+  canvas->DrawRoundRect(box, box.width() * 0.2237f, fill);
   canvas->DrawStringRectWithFlags(
-      fallback.substr(0, 1),
-      gfx::FontList()
-          .DeriveWithWeight(gfx::Font::Weight::BOLD)
-          .DeriveWithSizeDelta(static_cast<int>(box.height() * 0.42f) -
-                               gfx::FontList().GetFontSize()),
-      SK_ColorWHITE, gfx::ToEnclosingRect(box),
+      fallback.substr(0, 1), UiFont(gfx::Font::Weight::BOLD), text,
+      gfx::ToEnclosingRect(box),
       gfx::Canvas::TEXT_ALIGN_CENTER | gfx::Canvas::NO_SUBPIXEL_RENDERING);
 }
 
@@ -185,12 +177,12 @@ void PaintCheckMark(gfx::Canvas* canvas,
                     float width,
                     float progress = 1) {
   // A tick drawn left to right; `progress` 0..1 draws part of it.
-  const SkPoint p0 = {box.x() + box.width() * 0.27f,
-                      box.y() + box.height() * 0.53f};
-  const SkPoint p1 = {box.x() + box.width() * 0.44f,
-                      box.y() + box.height() * 0.69f};
-  const SkPoint p2 = {box.x() + box.width() * 0.74f,
-                      box.y() + box.height() * 0.35f};
+  const SkPoint p0 = {box.x() + box.width() * 0.26f,
+                      box.y() + box.height() * 0.52f};
+  const SkPoint p1 = {box.x() + box.width() * 0.43f,
+                      box.y() + box.height() * 0.68f};
+  const SkPoint p2 = {box.x() + box.width() * 0.75f,
+                      box.y() + box.height() * 0.34f};
   const float l1 = SkPoint::Distance(p0, p1);
   const float l2 = SkPoint::Distance(p1, p2);
   float remaining = std::clamp(progress, 0.f, 1.f) * (l1 + l2);
@@ -217,7 +209,7 @@ void PaintCheckMark(gfx::Canvas* canvas,
 
 void PaintCross(gfx::Canvas* canvas, const gfx::RectF& box, SkColor color) {
   SkPathBuilder path;
-  const float i = box.width() * 0.32f;
+  const float i = box.width() * 0.3f;
   path.moveTo(box.x() + i, box.y() + i);
   path.lineTo(box.right() - i, box.bottom() - i);
   path.moveTo(box.right() - i, box.y() + i);
@@ -225,31 +217,26 @@ void PaintCross(gfx::Canvas* canvas, const gfx::RectF& box, SkColor color) {
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   flags.setStyle(cc::PaintFlags::kStroke_Style);
-  flags.setStrokeWidth(2);
+  flags.setStrokeWidth(1.75f);
   flags.setStrokeCap(cc::PaintFlags::kRound_Cap);
   flags.setColor(color);
   canvas->DrawPath(path.detach(), flags);
 }
 
-// An arc of a ring: a spinner while working, the drawn ring when finished.
 void PaintArc(gfx::Canvas* canvas,
               const gfx::RectF& box,
               float start_degrees,
               float sweep_degrees,
               float width,
-              SkColor a,
-              SkColor b) {
+              SkColor color) {
   SkPathBuilder path;
   path.addArc(gfx::RectFToSkRect(box), start_degrees, sweep_degrees);
-  const SkPoint points[] = {{box.x(), box.y()}, {box.right(), box.bottom()}};
-  const SkColor4f colors[] = {Color4(a), Color4(b)};
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   flags.setStyle(cc::PaintFlags::kStroke_Style);
   flags.setStrokeWidth(width);
   flags.setStrokeCap(cc::PaintFlags::kRound_Cap);
-  flags.setShader(cc::PaintShader::MakeLinearGradient(
-      points, colors, nullptr, 2, SkTileMode::kClamp));
+  flags.setColor(color);
   canvas->DrawPath(path.detach(), flags);
 }
 
@@ -259,12 +246,12 @@ std::u16string Count(size_t n, const char16_t* one, const char16_t* many) {
 
 std::u16string Summary(const ImportSheetCard& card) {
   std::u16string out = Count(card.spaces.size(), u"Space", u"Spaces") +
-                       u"  ·  " + Count(card.tabs, u"tab", u"tabs");
+                       u" · " + Count(card.tabs, u"tab", u"tabs");
   if (card.folders) {
-    out += u"  ·  " + Count(card.folders, u"folder", u"folders");
+    out += u" · " + Count(card.folders, u"folder", u"folders");
   }
   if (card.favorites) {
-    out += u"  ·  " + Count(card.favorites, u"favorite", u"favorites");
+    out += u" · " + Count(card.favorites, u"favorite", u"favorites");
   }
   return out;
 }
@@ -272,9 +259,7 @@ std::u16string Summary(const ImportSheetCard& card) {
 std::u16string DestinationText(const ImportSheetCard& card) {
   switch (card.destination) {
     case ImportSheetCard::Destination::kCurrent:
-      return card.destination_name.empty()
-                 ? std::u16string(u"This profile")
-                 : u"This profile · " + card.destination_name;
+      return u"This profile";
     case ImportSheetCard::Destination::kExisting:
       return card.destination_name;
     case ImportSheetCard::Destination::kNew:
@@ -287,8 +272,8 @@ std::u16string DestinationText(const ImportSheetCard& card) {
 
 class ImportSheetView;
 
-// One source profile. A toggle while choosing (when there is a choice), a
-// status row while working.
+// One source profile: a row of the group. A check box while choosing (when
+// there is a choice), its status after.
 class ImportCard : public views::Button {
   METADATA_HEADER(ImportCard, views::Button)
 
@@ -299,7 +284,6 @@ class ImportCard : public views::Button {
              bool toggles);
 
   bool selected() const { return selected_; }
-  ImportCardState state() const { return state_; }
   void SetChoosing(bool choosing) {
     choosing_ = choosing;
     SetEnabled(choosing && toggles_);
@@ -315,12 +299,16 @@ class ImportCard : public views::Button {
     UpdateAccessibility();
     SchedulePaint();
   }
-  bool animating() const { return state_ == ImportCardState::kWorking; }
+  bool animating() const {
+    return state_ == ImportCardState::kWorking ||
+           (state_ == ImportCardState::kDone &&
+            base::TimeTicks::Now() - state_since_ < base::Milliseconds(400));
+  }
 
   // views::View:
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
-    return gfx::Size(0, card_.spaces.empty() ? 88 : 128);
+    return gfx::Size(0, card_.spaces.empty() ? 56 : 80);
   }
   void PaintButtonContents(gfx::Canvas* canvas) override;
   void StateChanged(ButtonState) override { SchedulePaint(); }
@@ -328,8 +316,9 @@ class ImportCard : public views::Button {
  private:
   void Toggle();
   void UpdateAccessibility() {
-    GetViewAccessibility().SetName(card_.title + u", " + DestinationText(card_) +
-                                   u", " + Summary(card_));
+    GetViewAccessibility().SetName(card_.title + u", " +
+                                   DestinationText(card_) + u", " +
+                                   Summary(card_));
     if (toggles_ && choosing_) {
       GetViewAccessibility().SetRole(ax::mojom::Role::kCheckBox);
       GetViewAccessibility().SetCheckedState(
@@ -356,7 +345,8 @@ class ImportCard : public views::Button {
 BEGIN_METADATA(ImportCard)
 END_METADATA
 
-// The footer's buttons: primary (the film's light) or quiet glass.
+// The footer's buttons, as the Create Space sheet's: the default one filled
+// with the text colour, the other a quiet fill.
 class SheetButton : public views::Button {
   METADATA_HEADER(SheetButton, views::Button)
 
@@ -366,8 +356,7 @@ class SheetButton : public views::Button {
         label_(std::move(label)),
         primary_(primary) {
     GetViewAccessibility().SetName(label_);
-    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
-                                                  kFooterHeight / 2.f);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 8);
     views::FocusRing::Install(this);
     SetFocusBehavior(FocusBehavior::ALWAYS);
   }
@@ -378,53 +367,40 @@ class SheetButton : public views::Button {
     PreferredSizeChanged();
     SchedulePaint();
   }
-  void SetPalette(std::array<SkColor, 4> palette) { palette_ = palette; }
 
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
     return gfx::Size(
-        gfx::Canvas::GetStringWidth(label_, Font()) + 2 * 22, kFooterHeight);
+        std::max(76, gfx::Canvas::GetStringWidth(label_, Font()) + 32),
+        kFooterHeight);
   }
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
-    const gfx::RectF r(GetLocalBounds());
+    const bool lit = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
     const bool dark = IsDark(this);
-    const bool hot = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
     SkColor text = Foreground(this);
-    if (primary_) {
-      if (GetEnabled()) {
-        FillGradientRound(canvas, r, r.height() / 2, palette_[1], palette_[2]);
-        if (hot) {
-          cc::PaintFlags glow;
-          glow.setAntiAlias(true);
-          glow.setColor(SkColorSetA(SK_ColorWHITE, 0x22));
-          canvas->DrawRoundRect(r, r.height() / 2, glow);
-        }
-        const SkPath rim = SkPath::RRect(gfx::RectFToSkRect(r), r.height() / 2,
-                                         r.height() / 2);
-        film::PaintSpectralRim(canvas, rim, dark, 0.9f);
-        text = SK_ColorWHITE;
-      } else {
-        PaintGlassRect(canvas, r, r.height() / 2, Glass::kInset, dark);
-        text = Muted(this);
-      }
+    if (primary_ && GetEnabled()) {
+      flags.setColor(Foreground(this, lit ? 0xE6 : 0xF5));
+      text = dark ? SK_ColorBLACK : SK_ColorWHITE;
+    } else if (primary_) {
+      flags.setColor(Foreground(this, 0x1F));
+      text = Muted(this);
     } else {
-      PaintGlassRect(canvas, r, r.height() / 2,
-                     hot ? Glass::kLens : Glass::kRaised, dark);
+      flags.setColor(Foreground(this, lit ? 0x1F : 0x12));
     }
-    canvas->DrawStringRectWithFlags(label_, Font(), text,
-                                    gfx::ToEnclosingRect(r),
+    canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), 8, flags);
+    canvas->DrawStringRectWithFlags(label_, Font(), text, GetLocalBounds(),
                                     gfx::Canvas::TEXT_ALIGN_CENTER);
   }
   void StateChanged(ButtonState) override { SchedulePaint(); }
 
  private:
-  static gfx::FontList Font() { return UiFont(gfx::Font::Weight::SEMIBOLD); }
+  static gfx::FontList Font() { return UiFont(gfx::Font::Weight::MEDIUM); }
 
   std::u16string label_;
   const bool primary_;
-  std::array<SkColor, 4> palette_ = {kPrimaryLight, kPrimaryLight,
-                                     kPrimaryDark, kPrimaryDark};
 };
 
 BEGIN_METADATA(SheetButton)
@@ -451,7 +427,6 @@ class ImportSheetView : public views::View, public ImportSheetController {
         opened_(base::TimeTicks::Now()) {
     GetViewAccessibility().SetRole(ax::mojom::Role::kDialog);
     GetViewAccessibility().SetName(spec_.title);
-    palette_ = PaletteColors(browser_);
     ramosus_icon_ = RamosusAppIcon();
     title_ = spec_.title;
     subtitle_ = spec_.subtitle;
@@ -463,8 +438,7 @@ class ImportSheetView : public views::View, public ImportSheetController {
     scroll_->SetDrawOverflowIndicator(false);
     list_ = scroll_->SetContents(std::make_unique<views::View>());
     list_->SetLayoutManager(std::make_unique<views::BoxLayout>(
-                                views::BoxLayout::Orientation::kVertical,
-                                gfx::Insets(), kCardGap))
+                                views::BoxLayout::Orientation::kVertical))
         ->set_cross_axis_alignment(
             views::BoxLayout::CrossAxisAlignment::kStretch);
     const bool toggles = spec_.cards.size() > 1;
@@ -474,7 +448,7 @@ class ImportSheetView : public views::View, public ImportSheetController {
     }
 
     cancel_ = AddChildView(std::make_unique<SheetButton>(
-        base::BindRepeating(&ImportSheetView::Cancel, base::Unretained(this)),
+        base::BindRepeating(&ImportSheetView::Close, base::Unretained(this)),
         u"Cancel", /*primary=*/false));
     secondary_ = AddChildView(std::make_unique<SheetButton>(
         base::BindRepeating(&ImportSheetView::ShowSpaces,
@@ -484,7 +458,6 @@ class ImportSheetView : public views::View, public ImportSheetController {
     primary_ = AddChildView(std::make_unique<SheetButton>(
         base::BindRepeating(&ImportSheetView::Primary, base::Unretained(this)),
         StartLabel(), /*primary=*/true));
-    primary_->SetPalette(palette_);
 
     AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
     AddAccelerator(ui::Accelerator(ui::VKEY_RETURN, ui::EF_NONE));
@@ -496,17 +469,30 @@ class ImportSheetView : public views::View, public ImportSheetController {
   ~ImportSheetView() override = default;
 
   views::View* initial_focus() { return primary_; }
+  Phase phase() const { return phase_; }
 
   void SelectionChanged() {
     primary_->SetLabel(StartLabel());
     primary_->SetEnabled(SelectedCount() > 0);
+    for (ImportCard* card : cards_) {
+      card->SchedulePaint();  // Hairlines follow the visible rows.
+    }
   }
 
   float Time() const {
     return ReduceMotion() ? 0.f
                           : (base::TimeTicks::Now() - opened_).InSecondsF();
   }
-  const std::array<SkColor, 4>& palette() const { return palette_; }
+
+  // Whether `card` is the first row the list shows (no hairline above it).
+  bool FirstVisible(const ImportCard* card) const {
+    for (const ImportCard* other : cards_) {
+      if (other->GetVisible()) {
+        return other == card;
+      }
+    }
+    return false;
+  }
 
   // ImportSheetController:
   void SetCardState(size_t index,
@@ -547,68 +533,44 @@ class ImportSheetView : public views::View, public ImportSheetController {
   void Layout(PassKey) override {
     const int w = std::min(kPanelWidth, std::max(0, width() - 32));
     const int inner = std::max(0, w - 2 * kPad);
-    const int subtitle_lines = SubtitleLines(inner);
     const int header = kPad + kIconSize + kIconsToTitle + kTitleHeight +
-                       kTitleToSubtitle + subtitle_lines * kSubtitleLine +
-                       kSubtitleToCards;
-    const int footer = kCardsToFooter + kFooterHeight + kPad;
+                       kTitleToSubtitle + SubtitleLines(inner) * kSubtitleLine +
+                       kSubtitleToCaption + kCaptionHeight + kCaptionToList;
+    const int footer = kListToFooter + kFooterHeight + kPad;
     const int max_panel = std::max(0, std::min(kPanelMaxHeight, height() - 32));
     const int list_height = list_->GetHeightForWidth(inner);
-    const int list_max = std::max(96, max_panel - header - footer);
+    const int list_max = std::max(80, max_panel - header - footer);
     const int shown_list = std::min(list_height, list_max);
     scroll_->ClipHeightTo(0, list_max);
     const int h = header + shown_list + footer;
-    // A short rise as the sheet appears.
-    const float appear = Appear();
-    const int rise = static_cast<int>((1 - appear) * 14);
+    const int rise = static_cast<int>((1 - Appear()) * 8);
     panel_ = gfx::Rect((width() - w) / 2,
                        std::max(16, (height() - h) / 2) + rise, w, h);
-    header_height_ = header;
     scroll_->SetBounds(panel_.x() + kPad, panel_.y() + header, inner,
                        shown_list);
     const int footer_y = panel_.bottom() - kPad - kFooterHeight;
     int right = panel_.right() - kPad;
-    for (SheetButton* button : {primary_.get(), secondary_.get(),
-                                cancel_.get()}) {
+    for (SheetButton* button :
+         {primary_.get(), secondary_.get(), cancel_.get()}) {
       if (!button->GetVisible()) {
         continue;
       }
       const int bw = button->GetPreferredSize().width();
       button->SetBounds(right - bw, footer_y, bw, kFooterHeight);
-      right -= bw + 10;
+      right -= bw + 8;
     }
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
     const bool dark = IsDark(this);
-    const float appear = Appear();
-    canvas->FillRect(GetLocalBounds(),
-                     SkColorSetA(SK_ColorBLACK,
-                                 static_cast<SkAlpha>((dark ? 0x66 : 0x30) *
-                                                      appear)));
+    canvas->FillRect(
+        GetLocalBounds(),
+        SkColorSetA(SK_ColorBLACK,
+                    static_cast<SkAlpha>((dark ? 0x55 : 0x26) * Appear())));
     PaintPopover(this, canvas, panel_);
-    // A wash of the window's light behind the header.
-    {
-      gfx::ScopedCanvas scoped(canvas);
-      const SkPath clip = SkPath::RRect(gfx::RectToSkRect(panel_),
-                                        kRadiusPopover, kRadiusPopover);
-      canvas->ClipPath(clip, true);
-      const gfx::PointF c(panel_.CenterPoint().x(), panel_.y() + 30);
-      const float radius = panel_.width() * 0.62f;
-      const float t = Time();
-      const SkColor4f colors[] = {
-          Color4(SkColorSetA(palette_[1], dark ? 0x40 : 0x30)),
-          Color4(SkColorSetA(palette_[2], dark ? 0x22 : 0x18)),
-          Color4(SkColorSetA(palette_[3], 0x00))};
-      const SkScalar stops[] = {0, 0.45f + 0.04f * std::sin(t * 1.3f), 1};
-      cc::PaintFlags wash;
-      wash.setAntiAlias(true);
-      wash.setShader(cc::PaintShader::MakeRadialGradient(
-          SkPoint::Make(c.x(), c.y()), radius, colors, stops, 3,
-          SkTileMode::kClamp));
-      canvas->DrawRect(gfx::RectF(panel_), wash);
-    }
     PaintHeader(canvas, dark);
+    // The group behind the rows.
+    PaintGroup(canvas, gfx::RectF(scroll_->bounds()), dark);
   }
 
   bool OnMousePressed(const ui::MouseEvent& event) override {
@@ -625,8 +587,6 @@ class ImportSheetView : public views::View, public ImportSheetController {
       }
       return true;
     }
-    // Return: the primary button, whatever has focus (a card toggles with
-    // Space).
     if (primary_->GetEnabled() && phase_ != Phase::kWorking) {
       Primary();
     }
@@ -650,8 +610,9 @@ class ImportSheetView : public views::View, public ImportSheetController {
 
   int SubtitleLines(int width) const {
     std::vector<std::u16string> lines;
-    gfx::ElideRectangleText(subtitle_, UiFont(), width, kSubtitleLine * 6,
-                            gfx::WRAP_LONG_WORDS, &lines);
+    gfx::ElideRectangleText(subtitle_, UiCaptionFont().DeriveWithSizeDelta(1),
+                            width, kSubtitleLine * 6, gfx::WRAP_LONG_WORDS,
+                            &lines);
     return std::max<int>(1, lines.size());
   }
 
@@ -660,101 +621,113 @@ class ImportSheetView : public views::View, public ImportSheetController {
       return 1;
     }
     const float t = std::clamp(
-        static_cast<float>((base::TimeTicks::Now() - opened_).InMillisecondsF() /
-                           260.0),
+        static_cast<float>(
+            (base::TimeTicks::Now() - opened_).InMillisecondsF() / 200.0),
         0.f, 1.f);
     return 1 - std::pow(1 - t, 3);
   }
 
   void PaintHeader(gfx::Canvas* canvas, bool dark) {
-    const float cx = panel_.CenterPoint().x();
+    const float left = panel_.x() + kPad;
     const float top = panel_.y() + kPad;
     const float t = Time();
     if (phase_ == Phase::kFinished) {
-      // The check: a ring of the light drawn round, then the tick.
+      // A check drawn in a ring of the text colour (red cross on failure).
       const float since =
           ReduceMotion() ? 10.f
                          : (base::TimeTicks::Now() - finished_at_).InSecondsF();
-      const float ring = std::clamp(since / 0.55f, 0.f, 1.f);
-      const float tick = std::clamp((since - 0.35f) / 0.35f, 0.f, 1.f);
-      const gfx::RectF box(cx - kIconSize / 2.f, top, kIconSize, kIconSize);
-      cc::PaintFlags halo;
-      halo.setAntiAlias(true);
-      halo.setColor(SkColorSetA(success_ ? palette_[2] : SK_ColorRED, 0x22));
-      canvas->DrawCircle(box.CenterPoint(), kIconSize / 2.f + 6, halo);
-      const SkColor a = success_ ? palette_[1] : SkColorSetRGB(0xE5, 0x48, 0x4D);
-      const SkColor b = success_ ? palette_[3] : SkColorSetRGB(0xC9, 0x2A, 0x6B);
+      const float ring = std::clamp(since / 0.45f, 0.f, 1.f);
+      const float mark = std::clamp((since - 0.25f) / 0.3f, 0.f, 1.f);
+      const gfx::RectF box(left, top, kIconSize, kIconSize);
+      const SkColor color = success_ ? Foreground(this) : Danger(dark);
       gfx::RectF inset = box;
-      inset.Inset(2);
-      PaintArc(canvas, inset, -90, 360 * ring, 3.5f, a, b);
+      inset.Inset(1.5f);
+      PaintArc(canvas, inset, -90, 360 * ring, 1.75f, color);
       if (success_) {
-        PaintCheckMark(canvas, box, Foreground(this), 4, tick);
-      } else if (tick > 0) {
+        PaintCheckMark(canvas, box, color, 2, mark);
+      } else if (mark > 0) {
         gfx::RectF cross = box;
-        cross.Inset(8);
-        PaintCross(canvas, cross, Foreground(this));
+        cross.Inset(4);
+        PaintCross(canvas, cross, color);
       }
     } else {
-      // Source → Ramosus: the source's icon, a stream of the light, ours.
-      const float gap = 64;
-      const gfx::RectF from(cx - gap - kIconSize, top, kIconSize, kIconSize);
-      const gfx::RectF to(cx + gap, top, kIconSize, kIconSize);
+      // The source's icon, the stream of light, Ramosus's icon.
+      const gfx::RectF from(left, top, kIconSize, kIconSize);
+      const float stream = 56;
+      const gfx::RectF to(from.right() + stream, top, kIconSize, kIconSize);
       PaintAppIcon(canvas, from, spec_.source_icon, spec_.source_name,
-                   palette_[0], palette_[1], dark);
-      PaintAppIcon(canvas, to, ramosus_icon_, u"R", palette_[2], palette_[3],
-                   dark);
+                   Foreground(this, 0x1F), Foreground(this));
+      PaintAppIcon(canvas, to, ramosus_icon_, u"R", Foreground(this, 0x1F),
+                   Foreground(this));
       const float y = top + kIconSize / 2.f;
-      const float x0 = from.right() + 10;
-      const float x1 = to.x() - 10;
-      const int dots = 7;
-      const float speed = phase_ == Phase::kWorking ? 1.1f : 0.45f;
+      const float x0 = from.right() + 6;
+      const float x1 = to.x() - 6;
+      const int dots = 5;
+      const float speed = phase_ == Phase::kWorking ? 1.2f : 0.5f;
+      const film::Palette palette = film::PaletteFor(browser_);
       for (int i = 0; i < dots; ++i) {
         float u = (i + std::fmod(t * speed * dots, 1.0f)) / dots;
         if (ReduceMotion()) {
           u = (i + 0.5f) / dots;
         }
-        const float x = x0 + (x1 - x0) * u;
-        const float lift = -std::sin(u * 3.14159265f) * 6;
         const float fade = std::sin(u * 3.14159265f);
-        const SkColor4f c = film::At(film::PaletteFor(browser_), u * 0.75f);
+        const SkColor4f c = film::At(palette, u * 0.75f);
         cc::PaintFlags dot;
         dot.setAntiAlias(true);
         dot.setColor(SkColorSetA(c.toSkColor(),
-                                 static_cast<SkAlpha>(40 + 215 * fade)));
-        canvas->DrawCircle(gfx::PointF(x, y + lift), 2.2f + 1.6f * fade, dot);
+                                 static_cast<SkAlpha>(30 + 225 * fade)));
+        canvas->DrawCircle(gfx::PointF(x0 + (x1 - x0) * u, y),
+                           1.4f + 1.2f * fade, dot);
       }
     }
-    // Title and subtitle, centred.
+    // Title and subtitle, left-aligned as Settings' titles.
     const int text_x = panel_.x() + kPad;
     const int text_w = panel_.width() - 2 * kPad;
     int y = static_cast<int>(top) + kIconSize + kIconsToTitle;
-    canvas->DrawStringRectWithFlags(
-        title_, UiFont(gfx::Font::Weight::SEMIBOLD).DeriveWithSizeDelta(9),
-        Foreground(this), gfx::Rect(text_x, y, text_w, kTitleHeight),
-        gfx::Canvas::TEXT_ALIGN_CENTER);
+    canvas->DrawStringRect(
+        title_, UiFont(gfx::Font::Weight::SEMIBOLD).DeriveWithSizeDelta(2),
+        Foreground(this), gfx::Rect(text_x, y, text_w, kTitleHeight));
     y += kTitleHeight + kTitleToSubtitle;
+    const gfx::FontList small = UiCaptionFont().DeriveWithSizeDelta(1);
     std::vector<std::u16string> lines;
-    gfx::ElideRectangleText(subtitle_, UiFont(), text_w, kSubtitleLine * 6,
+    gfx::ElideRectangleText(subtitle_, small, text_w, kSubtitleLine * 6,
                             gfx::WRAP_LONG_WORDS, &lines);
     for (const std::u16string& line : lines) {
-      canvas->DrawStringRectWithFlags(
-          line, UiFont(), Muted(this), gfx::Rect(text_x, y, text_w, kSubtitleLine),
-          gfx::Canvas::TEXT_ALIGN_CENTER);
+      canvas->DrawStringRect(line, small, Muted(this),
+                             gfx::Rect(text_x, y, text_w, kSubtitleLine));
       y += kSubtitleLine;
     }
+    // The list's caption, as Settings' section captions.
+    y += kSubtitleToCaption;
+    const std::u16string caption =
+        cards_.size() > 1 ? spec_.source_name + u" profiles"
+                          : u"From " + spec_.source_name;
+    canvas->DrawStringRect(caption, UiCaptionFont(gfx::Font::Weight::SEMIBOLD),
+                           Muted(this),
+                           gfx::Rect(text_x, y, text_w, kCaptionHeight));
   }
 
   void Tick() {
-    // Repaint what moves: the header always (its stream and wash), and the
-    // working cards. Settles to a slow pace once nothing works.
-    SchedulePaint();
+    // What moves: the stream (while choosing or working), a working row's
+    // spinner, the finishing check. Stops once everything is still.
+    const bool header_moves =
+        phase_ != Phase::kFinished ||
+        base::TimeTicks::Now() - finished_at_ < base::Milliseconds(700);
+    if (header_moves || Appear() < 1) {
+      SchedulePaint();
+    }
+    bool rows = false;
     for (ImportCard* card : cards_) {
       if (card->animating()) {
         card->SchedulePaint();
+        rows = true;
       }
     }
     if (Appear() < 1) {
       InvalidateLayout();
+    }
+    if (!header_moves && !rows && Appear() >= 1) {
+      timer_.Stop();
     }
   }
 
@@ -773,9 +746,9 @@ class ImportSheetView : public views::View, public ImportSheetController {
           return;
         }
         phase_ = Phase::kWorking;
-        title_ = u"Bringing " + spec_.source_name + u" over…";
+        title_ = u"Importing from " + spec_.source_name + u"…";
         subtitle_ = u"Keep this window open. " + spec_.source_name +
-                    u" itself is only read, never changed.";
+                    u" is only read, never changed.";
         GetViewAccessibility().SetName(title_);
         for (ImportCard* card : cards_) {
           card->SetChoosing(false);
@@ -796,10 +769,8 @@ class ImportSheetView : public views::View, public ImportSheetController {
     }
   }
 
-  void Cancel() { Close(); }
-
   void ShowSpaces() {
-    BrowserWindowInterface* browser = browser_;
+    base::WeakPtr<BrowserWindowInterface> browser = browser_->GetWeakPtr();
     Close();
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
@@ -808,7 +779,7 @@ class ImportSheetView : public views::View, public ImportSheetController {
                            ShowSpaceList(browser.get());
                          }
                        },
-                       browser->GetWeakPtr()));
+                       browser));
   }
 
   void Close() {
@@ -830,10 +801,8 @@ class ImportSheetView : public views::View, public ImportSheetController {
   bool success_ = true;
   std::u16string title_;
   std::u16string subtitle_;
-  std::array<SkColor, 4> palette_;
   gfx::ImageSkia ramosus_icon_;
   gfx::Rect panel_;
-  int header_height_ = 0;
   raw_ptr<views::ScrollView> scroll_ = nullptr;
   raw_ptr<views::View> list_ = nullptr;
   std::vector<raw_ptr<ImportCard>> cards_;
@@ -857,7 +826,7 @@ ImportCard::ImportCard(ImportSheetView* sheet,
       card_(std::move(card)),
       toggles_(toggles) {
   views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
-                                                kCardRadius);
+                                                kGroupRadius);
   views::FocusRing::Install(this);
   SetFocusBehavior(toggles_ ? FocusBehavior::ALWAYS : FocusBehavior::NEVER);
   SetEnabled(toggles_);
@@ -878,71 +847,48 @@ void ImportCard::Toggle() {
 
 void ImportCard::PaintButtonContents(gfx::Canvas* canvas) {
   const bool dark = IsDark(this);
-  const gfx::RectF r(GetLocalBounds());
-  const auto& palette = sheet_->palette();
+  const float t = sheet_->Time();
   const bool hot = choosing_ && toggles_ &&
                    (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED);
-  const bool lit = choosing_ ? selected_
-                             : state_ == ImportCardState::kWorking ||
-                                   state_ == ImportCardState::kDone;
-  const float t = sheet_->Time();
+  const bool dim = (choosing_ && toggles_ && !selected_) ||
+                   (!choosing_ && state_ == ImportCardState::kWaiting);
 
-  // The glass, lifted when chosen, with the light running round its rim.
-  PaintGlassRect(canvas, r, kCardRadius,
-                 lit || hot ? Glass::kLens : Glass::kRaised, dark);
-  if (!choosing_ && state_ == ImportCardState::kWaiting) {
-    cc::PaintFlags veil;
-    veil.setAntiAlias(true);
-    veil.setColor(SkColorSetA(dark ? SK_ColorBLACK : SK_ColorWHITE, 0x40));
-    canvas->DrawRoundRect(r, kCardRadius, veil);
+  // Hover, as a Settings row; a hairline above every row but the first.
+  if (hot) {
+    cc::PaintFlags fill;
+    fill.setColor(Foreground(this, dark ? 0x0A : 0x06));
+    canvas->DrawRect(gfx::RectF(GetLocalBounds()), fill);
   }
-  if (lit) {
-    const SkPath rim = SkPath::RRect(gfx::RectFToSkRect(r), kCardRadius,
-                                     kCardRadius);
-    film::PaintSpectralRim(canvas, rim, dark,
-                           state_ == ImportCardState::kDone ? 1.2f : 0.8f);
-  }
-  // Working: a band of the light sweeps across the card.
-  if (state_ == ImportCardState::kWorking && !ReduceMotion()) {
-    gfx::ScopedCanvas scoped(canvas);
-    const SkPath clip = SkPath::RRect(gfx::RectFToSkRect(r), kCardRadius,
-                                      kCardRadius);
-    canvas->ClipPath(clip, true);
-    const float phase = std::fmod(t * 0.7f, 1.0f);
-    const float x = -r.width() * 0.4f + phase * r.width() * 1.8f;
-    const SkPoint points[] = {{x, 0}, {x + r.width() * 0.4f, 0}};
-    const SkColor4f colors[] = {Color4(SkColorSetA(palette[1], 0x00)),
-                                Color4(SkColorSetA(palette[2], 0x2C)),
-                                Color4(SkColorSetA(palette[3], 0x00))};
-    cc::PaintFlags band;
-    band.setShader(cc::PaintShader::MakeLinearGradient(
-        points, colors, nullptr, 3, SkTileMode::kClamp));
-    canvas->DrawRect(r, band);
+  if (!sheet_->FirstVisible(this)) {
+    cc::PaintFlags line;
+    line.setColor(Foreground(this, dark ? 0x14 : 0x10));
+    canvas->DrawRect(gfx::RectF(kTextX, 0, width() - kTextX, 1), line);
   }
 
-  // The leading mark: a check box while choosing, the status after.
-  const gfx::RectF mark(kCardPad, kCardPad, kCheck, kCheck);
+  // The leading mark.
+  const gfx::RectF mark(kRowPad, kRowPad + 1, kCheck, kCheck);
   if (choosing_) {
     if (toggles_) {
+      cc::PaintFlags box;
+      box.setAntiAlias(true);
       if (selected_) {
-        FillGradientRound(canvas, mark, kCheck / 2.f, palette[1], palette[2]);
-        PaintCheckMark(canvas, mark, SK_ColorWHITE, 2.4f);
+        box.setColor(Foreground(this, 0xF0));
+        canvas->DrawRoundRect(mark, 4, box);
+        PaintCheckMark(canvas, mark, dark ? SK_ColorBLACK : SK_ColorWHITE,
+                       1.75f);
       } else {
-        cc::PaintFlags ring;
-        ring.setAntiAlias(true);
-        ring.setStyle(cc::PaintFlags::kStroke_Style);
-        ring.setStrokeWidth(1.5f);
-        ring.setColor(Foreground(this, 0x55));
+        box.setStyle(cc::PaintFlags::kStroke_Style);
+        box.setStrokeWidth(1);
+        box.setColor(Foreground(this, 0x60));
         gfx::RectF inset = mark;
-        inset.Inset(0.75f);
-        canvas->DrawRoundRect(inset, kCheck / 2.f, ring);
+        inset.Inset(0.5f);
+        canvas->DrawRoundRect(inset, 3.5f, box);
       }
     } else {
-      FillGradientRound(canvas, mark, kCheck / 2.f, palette[1], palette[2]);
       gfx::ScopedCanvas scoped(canvas);
-      canvas->Translate(gfx::Vector2d(kCardPad + 4, kCardPad + 4));
-      gfx::PaintVectorIcon(canvas, LucideIcon("download"), kCheck - 8,
-                           SK_ColorWHITE);
+      canvas->Translate(gfx::Vector2d(kRowPad, kRowPad + 1));
+      gfx::PaintVectorIcon(canvas, LucideIcon("download"), kCheck,
+                           Foreground(this, 0xB0));
     }
   } else {
     switch (state_) {
@@ -950,134 +896,111 @@ void ImportCard::PaintButtonContents(gfx::Canvas* canvas) {
         cc::PaintFlags ring;
         ring.setAntiAlias(true);
         ring.setStyle(cc::PaintFlags::kStroke_Style);
-        ring.setStrokeWidth(1.5f);
+        ring.setStrokeWidth(1);
         ring.setColor(Foreground(this, 0x40));
-        gfx::RectF inset = mark;
-        inset.Inset(0.75f);
-        canvas->DrawRoundRect(inset, kCheck / 2.f, ring);
+        canvas->DrawCircle(mark.CenterPoint(), kCheck / 2.f - 1, ring);
         break;
       }
       case ImportCardState::kWorking: {
         gfx::RectF inset = mark;
         inset.Inset(1.5f);
-        const float spin = ReduceMotion() ? 0 : std::fmod(t * 360.f, 360.f);
-        PaintArc(canvas, inset, spin, 260, 2.5f, palette[1], palette[3]);
+        const float spin = ReduceMotion() ? 0 : std::fmod(t * 300.f, 360.f);
+        PaintArc(canvas, inset, spin, 270, 1.75f, Foreground(this, 0xC8));
         break;
       }
       case ImportCardState::kDone: {
-        const float since = ReduceMotion()
-                                ? 1.f
-                                : (base::TimeTicks::Now() - state_since_)
-                                          .InSecondsF() /
-                                      0.35f;
-        FillGradientRound(canvas, mark, kCheck / 2.f, palette[1], palette[3]);
-        PaintCheckMark(canvas, mark, SK_ColorWHITE, 2.4f, since);
-        if (since < 1) {
-          SchedulePaint();
-        }
+        const float drawn =
+            ReduceMotion()
+                ? 1.f
+                : static_cast<float>(
+                      (base::TimeTicks::Now() - state_since_).InSecondsF() /
+                      0.3);
+        PaintCheckMark(canvas, mark, Foreground(this), 2, drawn);
         break;
       }
       case ImportCardState::kFailed:
-        FillGradientRound(canvas, mark, kCheck / 2.f,
-                          SkColorSetRGB(0xE5, 0x48, 0x4D),
-                          SkColorSetRGB(0xC9, 0x2A, 0x6B));
-        PaintCross(canvas, mark, SK_ColorWHITE);
+        PaintCross(canvas, mark, Danger(dark));
         break;
     }
   }
 
-  // Title, then where it goes as a pill.
-  const int text_x = kCardPad + kCheck + 14;
-  const int right = width() - kCardPad;
-  const gfx::FontList title_font =
-      UiFont(gfx::Font::Weight::SEMIBOLD).DeriveWithSizeDelta(2);
-  const gfx::FontList pill_font = UiCaptionFont(gfx::Font::Weight::SEMIBOLD);
+  // Name, and where it goes on the right (as a Settings value).
+  const int right = width() - kRowPad;
+  const SkColor text = Foreground(this, dim ? 0x80 : 0xFF);
+  const gfx::FontList name_font = UiFont(gfx::Font::Weight::MEDIUM);
+  const gfx::FontList value_font = UiFont();
   const std::u16string destination = DestinationText(card_);
-  const std::u16string arrow = u"→  " + destination;
-  const int pill_w =
-      std::min(gfx::Canvas::GetStringWidth(arrow, pill_font) + 20,
-               std::max(0, (right - text_x) / 2));
-  const int title_w = std::max(
-      0, std::min(gfx::Canvas::GetStringWidth(card_.title, title_font),
-                  right - text_x - pill_w - 10));
+  const int value_w = std::min(gfx::Canvas::GetStringWidth(destination, value_font),
+                               (right - kTextX) / 2);
+  canvas->DrawStringRectWithFlags(
+      gfx::ElideText(destination, value_font, value_w, gfx::ELIDE_TAIL),
+      value_font, Muted(this),
+      gfx::Rect(right - value_w, kRowPad, value_w, 18),
+      gfx::Canvas::TEXT_ALIGN_RIGHT);
+  const int name_w = std::max(0, right - value_w - 12 - kTextX);
   canvas->DrawStringRect(
-      gfx::ElideText(card_.title, title_font, title_w, gfx::ELIDE_TAIL),
-      title_font, Foreground(this),
-      gfx::Rect(text_x, kCardPad - 1, title_w, kCheck + 2));
-  {
-    const gfx::RectF pill(text_x + title_w + 10, kCardPad + 1, pill_w, 22);
-    cc::PaintFlags fill;
-    fill.setAntiAlias(true);
-    const bool is_new =
-        card_.destination == ImportSheetCard::Destination::kNew;
-    fill.setColor(is_new ? SkColorSetA(palette[2], dark ? 0x55 : 0x33)
-                         : Foreground(this, dark ? 0x1A : 0x10));
-    canvas->DrawRoundRect(pill, 11, fill);
-    canvas->DrawStringRectWithFlags(
-        gfx::ElideText(arrow, pill_font, pill_w - 16, gfx::ELIDE_TAIL),
-        pill_font, Foreground(this, 0xD8), gfx::ToEnclosingRect(pill),
-        gfx::Canvas::TEXT_ALIGN_CENTER);
-  }
+      gfx::ElideText(card_.title, name_font, name_w, gfx::ELIDE_TAIL),
+      name_font, text, gfx::Rect(kTextX, kRowPad, name_w, 18));
 
   // What it holds, or how it is going.
   const std::u16string meta =
       !choosing_ && !detail_.empty() ? detail_ : Summary(card_);
+  const gfx::FontList small = UiCaptionFont().DeriveWithSizeDelta(1);
   canvas->DrawStringRect(
-      gfx::ElideText(meta, UiFont(), right - text_x, gfx::ELIDE_TAIL), UiFont(),
-      Muted(this), gfx::Rect(text_x, kCardPad + kCheck + 6, right - text_x, 18));
+      gfx::ElideText(meta, small, right - kTextX, gfx::ELIDE_TAIL), small,
+      state_ == ImportCardState::kFailed && !choosing_ ? Danger(dark)
+                                                       : Muted(this),
+      gfx::Rect(kTextX, kRowPad + 20, right - kTextX, 16));
 
-  // Its Spaces as tinted chips, as many as fit, then "+N".
+  // Its Spaces: each with its icon on its own light, as many as fit.
   if (card_.spaces.empty()) {
     return;
   }
-  const int chip_y = height() - kCardPad - kChipHeight;
-  int x = text_x;
-  const gfx::FontList chip_font = UiFont(gfx::Font::Weight::MEDIUM);
+  const int y = height() - kRowPad - 16;
+  int x = kTextX;
   for (size_t i = 0; i < card_.spaces.size(); ++i) {
     const ImportSheetSpace& space = card_.spaces[i];
-    const int name_w =
-        std::min(gfx::Canvas::GetStringWidth(space.name, chip_font), 120);
-    const int chip_w = 4 + kChipDot + 6 + name_w + 12;
-    const size_t left_after = card_.spaces.size() - i - 1;
-    const int more_w = left_after ? 44 : 0;
-    if (x + chip_w + more_w > right && i > 0) {
-      const std::u16string more =
-          u"+" + base::NumberToString16(card_.spaces.size() - i);
-      const gfx::RectF pill(x, chip_y, 40, kChipHeight);
-      PaintGlassRect(canvas, pill, kChipHeight / 2.f, Glass::kInset, dark);
-      canvas->DrawStringRectWithFlags(more, UiCaptionFont(
-                                                gfx::Font::Weight::SEMIBOLD),
-                                      Muted(this), gfx::ToEnclosingRect(pill),
-                                      gfx::Canvas::TEXT_ALIGN_CENTER);
+    const int name_w2 =
+        std::min(gfx::Canvas::GetStringWidth(space.name, small), 110);
+    const int item_w = kSpaceIcon + 5 + name_w2;
+    const bool last = i + 1 == card_.spaces.size();
+    if (x + item_w + (last ? 0 : 34) > right && i > 0) {
+      canvas->DrawStringRect(
+          u"+" + base::NumberToString16(card_.spaces.size() - i), small,
+          Muted(this), gfx::Rect(x, y, 40, 16));
       break;
     }
-    const gfx::RectF chip(x, chip_y, chip_w, kChipHeight);
-    PaintGlassRect(canvas, chip, kChipHeight / 2.f, Glass::kInset, dark);
+    const gfx::RectF tile(x, y + 1, kSpaceIcon, kSpaceIcon);
     const auto [a, b] = SpaceTint(space);
-    const gfx::RectF dot(x + 4, chip_y + (kChipHeight - kChipDot) / 2.f,
-                         kChipDot, kChipDot);
-    FillGradientRound(canvas, dot, kChipDot / 2.f, a, b);
+    {
+      const SkPoint points[] = {{tile.x(), tile.y()},
+                                {tile.right(), tile.bottom()}};
+      const SkColor4f colors[] = {Color4(a), Color4(b)};
+      cc::PaintFlags fill;
+      fill.setAntiAlias(true);
+      fill.setShader(cc::PaintShader::MakeLinearGradient(
+          points, colors, nullptr, 2, SkTileMode::kClamp));
+      if (dim) {
+        fill.setAlphaf(0.5f);
+      }
+      canvas->DrawRoundRect(tile, 4, fill);
+    }
     if (IsLucideIcon(space.icon)) {
       gfx::ScopedCanvas scoped(canvas);
-      canvas->Translate(gfx::Vector2d(dot.x() + 4, dot.y() + 4));
-      gfx::PaintVectorIcon(canvas, LucideIcon(space.icon), kChipDot - 8,
+      canvas->Translate(gfx::Vector2d(x + 2, y + 3));
+      gfx::PaintVectorIcon(canvas, LucideIcon(space.icon), kSpaceIcon - 4,
                            SK_ColorWHITE);
     } else if (!space.icon.empty() && !base::IsStringASCII(space.icon)) {
-      canvas->DrawStringRectWithFlags(base::UTF8ToUTF16(space.icon),
-                                      UiCaptionFont(), SK_ColorWHITE,
-                                      gfx::ToEnclosingRect(dot),
-                                      gfx::Canvas::TEXT_ALIGN_CENTER);
-    } else {
       canvas->DrawStringRectWithFlags(
-          space.name.substr(0, 1), UiCaptionFont(gfx::Font::Weight::BOLD),
-          SK_ColorWHITE, gfx::ToEnclosingRect(dot),
+          base::UTF8ToUTF16(space.icon), UiCaptionFont().DeriveWithSizeDelta(-2),
+          SK_ColorWHITE, gfx::ToEnclosingRect(tile),
           gfx::Canvas::TEXT_ALIGN_CENTER);
     }
     canvas->DrawStringRect(
-        gfx::ElideText(space.name, chip_font, name_w, gfx::ELIDE_TAIL),
-        chip_font, Foreground(this, 0xE6),
-        gfx::Rect(dot.right() + 6, chip_y, name_w, kChipHeight));
-    x += chip_w + 6;
+        gfx::ElideText(space.name, small, name_w2, gfx::ELIDE_TAIL), small,
+        Foreground(this, dim ? 0x70 : 0xC8),
+        gfx::Rect(x + kSpaceIcon + 5, y, name_w2, 16));
+    x += item_w + 14;
   }
 }
 

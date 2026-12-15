@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -71,6 +72,8 @@
 #include "ui/base/class_property.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/base/mojom/menu_source_type.mojom.h"
+#include "ui/menus/simple_menu_model.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/animation/animation.h"
@@ -89,6 +92,8 @@
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/scroll_view.h"
 #include "ui/views/controls/textfield/textfield.h"
+#include "ui/views/context_menu_controller.h"
+#include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
 #include "ui/views/view.h"
 
@@ -114,6 +119,7 @@ constexpr int kTitleHeight = 28;
 constexpr int kFieldHeight = 48;
 constexpr int kCaptionHeight = 20;
 constexpr int kHintHeight = 36;     // The keyboard hints under the grid.
+constexpr int kMoreSize = 24;       // A tile's "…" (Edit, Delete).
 
 bool ReduceMotion() {
   return gfx::Animation::PrefersReducedMotion();
@@ -252,6 +258,40 @@ class GroupCaption : public views::View {
 BEGIN_METADATA(GroupCaption)
 END_METADATA
 
+// A tile's "…": a frosted circle that opens the Space's menu (Open, Edit
+// Space…, Delete Space…). Quiet until the pointer is over it.
+class MoreButton : public views::Button {
+  METADATA_HEADER(MoreButton, views::Button)
+
+ public:
+  explicit MoreButton(PressedCallback callback)
+      : views::Button(std::move(callback)) {
+    GetViewAccessibility().SetName(u"Space options");
+    SetTooltipText(u"Space options");
+    views::InstallCircleHighlightPathGenerator(this);
+    views::FocusRing::Install(this);
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const bool hot = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    cc::PaintFlags fill;
+    fill.setAntiAlias(true);
+    fill.setColor(SkColorSetA(SK_ColorBLACK, hot ? 0x55 : 0x26));
+    canvas->DrawCircle(gfx::PointF(width() / 2.f, height() / 2.f),
+                       width() / 2.f, fill);
+    const int icon = 14;
+    gfx::ScopedCanvas scoped(canvas);
+    canvas->Translate(gfx::Vector2d((width() - icon) / 2, (height() - icon) / 2));
+    gfx::PaintVectorIcon(canvas, LucideIcon("ellipsis"), icon,
+                         SkColorSetA(SK_ColorWHITE, hot ? 0xFF : 0xC8));
+  }
+  void StateChanged(ButtonState) override { SchedulePaint(); }
+};
+
+BEGIN_METADATA(MoreButton)
+END_METADATA
+
 class SpaceListSheet;
 
 // One Space as a tile in its light: its icon in a frosted well, its name and
@@ -262,6 +302,7 @@ class SpaceRow : public views::Button {
 
  public:
   SpaceRow(PressedCallback callback,
+           PressedCallback more,
            const identity::SearchResult& result,
            std::optional<identity::IdentityMark> mark,
            bool shown_here,
@@ -275,11 +316,17 @@ class SpaceRow : public views::Button {
     highlighted_ = highlighted;
     SchedulePaint();
   }
+  views::View* more() { return more_; }
 
+  void Layout(PassKey) override {
+    more_->SetBounds(width() - kRowInset - kMoreSize, kRowInset + 3, kMoreSize,
+                     kMoreSize);
+  }
   void PaintButtonContents(gfx::Canvas* canvas) override;
   void StateChanged(ButtonState) override { SchedulePaint(); }
 
  private:
+  raw_ptr<views::Button> more_ = nullptr;
   const identity::SpaceRef space_;
   std::optional<identity::IdentityMark> mark_;
   const bool shown_here_;
@@ -432,14 +479,18 @@ BEGIN_METADATA(SpaceGrid)
 END_METADATA
 
 // The sheet over the page: a faint scrim and, centred, the glass panel.
-class SpaceListSheet : public views::View, public views::TextfieldController {
+class SpaceListSheet : public views::View,
+                       public views::TextfieldController,
+                       public views::ContextMenuController,
+                       public ui::SimpleMenuModel::Delegate {
   METADATA_HEADER(SpaceListSheet, views::View)
 
  public:
   SpaceListSheet(BrowserWindowInterface* browser, base::OnceClosure close)
       : browser_(browser),
         close_(std::move(close)),
-        opened_(base::TimeTicks::Now()) {
+        opened_(base::TimeTicks::Now()),
+        menu_model_(this) {
     GetViewAccessibility().SetRole(ax::mojom::Role::kDialog);
     GetViewAccessibility().SetName(u"All Spaces");
     const film::Palette palette = film::PaletteFor(browser_);
@@ -622,6 +673,13 @@ class SpaceListSheet : public views::View, public views::TextfieldController {
           Open(static_cast<size_t>(selected_));
         }
         return true;
+      case ui::VKEY_BACK:
+        // ⌘⌫ deletes the selected Space (asks first).
+        if (event.IsCommandDown() && selected_ >= 0) {
+          Delete(static_cast<size_t>(selected_));
+          return true;
+        }
+        return false;
       case ui::VKEY_ESCAPE:
         Close();
         return true;
@@ -644,7 +702,8 @@ class SpaceListSheet : public views::View, public views::TextfieldController {
     const gfx::FontList key_font = UiCaptionFont(gfx::Font::Weight::SEMIBOLD);
     const gfx::FontList font = UiCaptionFont();
     const std::pair<std::u16string, std::u16string> hints[] = {
-        {u"← → ↑ ↓", u"Move"}, {u"↩", u"Open"}, {u"esc", u"Close"}};
+        {u"← → ↑ ↓", u"Move"}, {u"↩", u"Open"}, {u"⌘⌫", u"Delete"},
+        {u"esc", u"Close"}};
     int total = 0;
     for (const auto& [key, label] : hints) {
       total += gfx::Canvas::GetStringWidth(key, key_font) + 2 * kKeyCapPaddingH +
@@ -739,6 +798,10 @@ class SpaceListSheet : public views::View, public views::TextfieldController {
       }
     }
     profiles = seen_profiles.size();
+    space_counts_.clear();
+    for (const identity::SearchItem& item : catalog.items) {
+      ++space_counts_[item.space.profile_key];
+    }
     summary_ = base::NumberToString16(catalog.items.size()) +
                (catalog.items.size() == 1 ? u" Space" : u" Spaces");
     if (profiles > 1) {
@@ -762,7 +825,10 @@ class SpaceListSheet : public views::View, public views::TextfieldController {
         rows_.push_back(grid_->AddTile(std::make_unique<SpaceRow>(
             base::BindRepeating(&SpaceListSheet::Open, base::Unretained(this),
                                 index),
+            base::BindRepeating(&SpaceListSheet::ShowMenuForMore,
+                                base::Unretained(this), index),
             result, mark, shown_here, index, this)));
+        rows_.back()->set_context_menu_controller(this);
         targets_.push_back({result.space.profile_key, result.space.space_id});
         if (!shown_here && first_elsewhere < 0) {
           first_elsewhere = static_cast<int>(index);
@@ -821,6 +887,91 @@ class SpaceListSheet : public views::View, public views::TextfieldController {
     SwitchToIdentitySpaceSoon(browser, target.profile_key, target.space_id);
   }
 
+  // views::ContextMenuController: a right-click on a tile.
+  void ShowContextMenuForViewImpl(views::View* source,
+                                  const gfx::Point& point,
+                                  ui::mojom::MenuSourceType type) override {
+    for (size_t i = 0; i < rows_.size(); ++i) {
+      if (rows_[i] == source) {
+        ShowMenu(i, gfx::Rect(point, gfx::Size()), type);
+        return;
+      }
+    }
+  }
+
+  // ui::SimpleMenuModel::Delegate:
+  void ExecuteCommand(int command_id, int event_flags) override {
+    if (menu_index_ >= targets_.size()) {
+      return;
+    }
+    switch (command_id) {
+      case kOpenCommand:
+        Open(menu_index_);
+        return;
+      case kEditCommand:
+        Edit(menu_index_);
+        return;
+      case kDeleteCommand:
+        Delete(menu_index_);
+        return;
+    }
+  }
+
+  void ShowMenuForMore(size_t index) {
+    if (index < rows_.size()) {
+      ShowMenu(index, rows_[index]->more()->GetBoundsInScreen(),
+               ui::mojom::MenuSourceType::kMouse);
+    }
+  }
+
+  void ShowMenu(size_t index,
+                const gfx::Rect& anchor,
+                ui::mojom::MenuSourceType type) {
+    if (index >= targets_.size()) {
+      return;
+    }
+    menu_index_ = index;
+    Select(static_cast<int>(index));
+    menu_model_.Clear();
+    menu_model_.AddItem(kOpenCommand, u"Open");
+    menu_model_.AddItem(kEditCommand, u"Edit Space…");
+    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_model_.AddItem(kDeleteCommand, u"Delete Space…");
+    // Every profile keeps at least one Space.
+    menu_model_.SetEnabledAt(
+        menu_model_.GetIndexOfCommandId(kDeleteCommand).value(),
+        space_counts_[targets_[index].profile_key] > 1);
+    menu_runner_ = std::make_unique<views::MenuRunner>(
+        &menu_model_,
+        views::MenuRunner::HAS_MNEMONICS | views::MenuRunner::CONTEXT_MENU);
+    menu_runner_->RunMenuAt(GetWidget(), nullptr, anchor,
+                            views::MenuAnchorPosition::kTopLeft, type);
+  }
+
+  // Edit Space for any profile's Space, in a popover on its tile; the sheet
+  // stays open and shows the edits as they are made.
+  void Edit(size_t index) {
+    const Target target = targets_[index];
+    Profile* profile = IdentityProfileForKey(browser_, target.profile_key);
+    if (!profile) {
+      return;
+    }
+    ShowEditSpace(browser_, target.space_id, rows_[index], profile);
+  }
+
+  // Delete Space for any profile's Space; asks first.
+  void Delete(size_t index) {
+    if (index >= targets_.size() ||
+        space_counts_[targets_[index].profile_key] <= 1) {
+      return;
+    }
+    const Target target = targets_[index];
+    if (Profile* profile =
+            IdentityProfileForKey(browser_, target.profile_key)) {
+      PromptDeleteSpaceIn(browser_, profile, target.space_id);
+    }
+  }
+
   void NewSpace() {
     base::WeakPtr<BrowserWindowInterface> browser = browser_->GetWeakPtr();
     Close();
@@ -858,12 +1009,19 @@ class SpaceListSheet : public views::View, public views::TextfieldController {
   int selected_ = -1;
   int clip_height_ = -1;
   base::RepeatingTimer timer_;
+  // The Space menu (right-click or "…").
+  enum { kOpenCommand = 1, kEditCommand, kDeleteCommand };
+  ui::SimpleMenuModel menu_model_;
+  std::unique_ptr<views::MenuRunner> menu_runner_;
+  size_t menu_index_ = 0;
+  std::map<std::string, size_t> space_counts_;
 };
 
 BEGIN_METADATA(SpaceListSheet)
 END_METADATA
 
 SpaceRow::SpaceRow(PressedCallback callback,
+                   PressedCallback more,
                    const identity::SearchResult& result,
                    std::optional<identity::IdentityMark> mark,
                    bool shown_here,
@@ -887,6 +1045,7 @@ SpaceRow::SpaceRow(PressedCallback callback,
   SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
   views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
                                                 kTileRadius);
+  more_ = AddChildView(std::make_unique<MoreButton>(std::move(more)));
 }
 
 void SpaceRow::PaintButtonContents(gfx::Canvas* canvas) {
@@ -968,8 +1127,8 @@ void SpaceRow::PaintButtonContents(gfx::Canvas* canvas) {
     const std::u16string here = u"Here";
     const gfx::FontList font = UiCaptionFont(gfx::Font::Weight::BOLD);
     const int w = gfx::Canvas::GetStringWidth(here, font) + 16;
-    const gfx::RectF pill(r.right() - kRowInset - w, r.y() + kRowInset + 7, w,
-                          20);
+    const gfx::RectF pill(r.right() - kRowInset - kMoreSize - 6 - w,
+                          r.y() + kRowInset + 5, w, 20);
     cc::PaintFlags fill;
     fill.setAntiAlias(true);
     fill.setColor(SkColorSetA(SK_ColorWHITE, 0xEE));
@@ -978,8 +1137,8 @@ void SpaceRow::PaintButtonContents(gfx::Canvas* canvas) {
                                     gfx::Canvas::TEXT_ALIGN_CENTER);
   } else if (mark_) {
     PaintMarkDot(canvas,
-                 gfx::RectF(r.right() - kRowInset - kMarkDot - 2,
-                            r.y() + kRowInset + 10, kMarkDot + 2, kMarkDot + 2),
+                 gfx::RectF(r.right() - kRowInset - kMoreSize - 6 - kMarkDot - 2,
+                            r.y() + kRowInset + 7, kMarkDot + 2, kMarkDot + 2),
                  *mark_);
   }
 

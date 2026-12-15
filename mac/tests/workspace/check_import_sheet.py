@@ -7,18 +7,22 @@ A synthetic Arc export (two Arc profiles; one of them has a Space synced from
 another Mac) and a synthetic Arc Local State (profile names) are passed with
 --ramosus-import-arc-file / --ramosus-import-arc-local-state; the browser
 never reads Arc's own folder.
-  sheet_choose      the import sheet opens ("Bring Arc over") with a card per
+  sheet_choose      the import sheet opens ("Import from Arc"), one row per
                     Arc profile ("Personal", "Work")
-  sheet_done        Return imports; the sheet ends with "Arc is here"
+  sheet_done        Return imports; the sheet ends ("Arc imported", Done)
   one_window        afterwards exactly one window is on screen
   one_new_profile   exactly one profile folder was added (Arc's Default went
                     into this profile; Work's two Spaces, one synced from
                     another Mac, share one profile)
-  no_starter_space  the new profile has only Arc's Spaces (no empty Home)
+  no_starter_space  no empty starter "Home" is left in either profile (Arc
+                    has none: its Spaces are Today, Reading, Projects, Clients)
   reimport_same     importing again adds no profile folder and no chip
   bar_stable        choosing another profile's Space hands the window off
                     and the chips keep their order
-  gallery           the Space list opens as the gallery ("All Spaces")
+  gallery           the Space list opens as the gallery, with a "…" (Space
+                    options) on each tile
+  delete_other      another profile's Space can be deleted from the bar's
+                    menu (Delete Space… → Delete Space), and is gone
   clean_quit        (informational: quitting is slow on 8103.78 builds too)
 Screenshots (window only): choose.png, done.png, bar.png, gallery.png.
 Keep the test window's Space in front until RESULTS.
@@ -39,7 +43,7 @@ from check_phase2_docking import act, start  # noqa: E402
 ROOT = Path(sys.argv[1])
 ROOT.mkdir(parents=True, exist_ok=True)
 FLAGS = ["--no-proxy-server", "--enable-logging=stderr"]
-SPACE_NAMES = ("Home", "Reading", "Projects", "Clients")
+SPACE_NAMES = ("Home", "Today", "Reading", "Projects", "Clients")
 
 
 def custom(machine):
@@ -65,7 +69,7 @@ def export(fx):
         "S1", {"id": "S1", "title": "Projects", "profile": custom("mac-a"),
                "containerIDs": ["pinned", "C1"],
                "customInfo": {"iconType": {"emoji_v2": "🚀"}, **color(0.2, 0.4, 0.95)}},
-        "S2", {"id": "S2", "title": "Home", "profile": {"default": True},
+        "S2", {"id": "S2", "title": "Today", "profile": {"default": True},
                "containerIDs": ["pinned", "C2"],
                "customInfo": {"iconType": {"icon": "house"}, **color(0.95, 0.5, 0.2)}},
         "S3", {"id": "S3", "title": "Reading", "profile": {"default": {}},
@@ -191,9 +195,10 @@ if __name__ == "__main__":
         R["one_new_profile"] = len(after) == len(before) + 1
         first_chips = chips(app)
         print("chips:", first_chips, flush=True)
-        # The new Work profile holds only Arc's Spaces (no starter "Home").
-        R["no_starter_space"] = "Home · Work" not in first_chips and \
-            "Projects · Work" in first_chips and "Clients · Work" in first_chips
+        # Only Arc's Spaces: no starter "Home" in this profile or in Work.
+        R["no_starter_space"] = not any(c.split(" · ")[0] == "Home"
+                                        for c in first_chips) and \
+            "Today" in first_chips and "Projects · Work" in first_chips
         shot(app, ROOT / "bar.png")
 
         # Again: the same profiles and Spaces, nothing doubled.
@@ -225,10 +230,37 @@ if __name__ == "__main__":
 
         # The gallery.
         app.command("all spaces")
-        R["gallery"] = wait_for(lambda: "Find a Space" in texts(app), 15)
+        R["gallery"] = wait_for(lambda: "Find a Space" in texts(app), 15) and \
+            "Space options" in texts(app)
         time.sleep(1.2)
         shot(app, ROOT / "gallery.png")
         app.key("escape")
+        time.sleep(1)
+
+        # Another profile's Space, deleted from the bar's menu. After the
+        # handoff this window is Work's: Personal's chips are the others.
+        target = next((c for c in chips(app) if c.startswith("Reading · ")), None)
+        print("deleting:", target, flush=True)
+        deleted = False
+        if target:
+            for role in ("AXRadioButton", "AXButton"):
+                try:
+                    act(app, role, target, action="AXShowMenu", tries=3)
+                    break
+                except driver.DriverError:
+                    pass
+            time.sleep(1)
+            try:
+                act(app, "AXMenuItem", "Delete Space…", tries=4)
+                time.sleep(1)
+                act(app, "AXButton", "Delete Space", tries=6)
+                time.sleep(1.5)
+                deleted = wait_for(lambda: not any(
+                    c.startswith("Reading") for c in chips(app)), 10)
+            except driver.DriverError as e:
+                print("delete:", e, flush=True)
+        print("chips after delete:", chips(app), flush=True)
+        R["delete_other"] = deleted
     except (driver.DriverError, AssertionError) as e:
         print("error:", e, flush=True)
     finally:

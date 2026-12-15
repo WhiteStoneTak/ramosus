@@ -276,12 +276,28 @@ class IdentityRuntimeContractTest(unittest.TestCase):
         self.assertIn("identity::OwnSpaceAfter(", drop)
         self.assertIn("SetIdentityBarOrderFor(", drop)
 
-    def test_other_identity_chips_cannot_edit(self):
+    def test_other_identity_chips_are_managed_in_their_profile(self):
+        # Owner: every Space should be manageable from the bar. Another
+        # Identity's chip gets Edit/Delete too, acting on that profile's
+        # Spaces store only.
         spaces = self.SPACES.read_text()
         body = self._function(spaces, "  void RebuildMerged(", 2600)
-        own = body[body.index("if (own) {"):body.index("} else {")]
-        self.assertIn("set_context_menu_controller(this)", own)
+        self.assertIn("chip->set_context_menu_controller(this);\n      if (own) {",
+                      body)
         self.assertIn("chip->set_mark(*entry.mark);", body)
+        self.assertIn("chip_others_[chip] = {entry.space.profile_key", body)
+        execute = self._function(spaces, "  void ExecuteCommand(int command_id", 1600)
+        self.assertIn("PromptDeleteSpaceIn(browser_, other, menu_target_);", execute)
+        self.assertIn("ShowEditSpace(browser_, menu_target_,", execute)
+        delete = self._function(spaces, "void PromptDeleteSpaceIn(", 4500)
+        self.assertIn("SpaceStore::For(profile)", delete)
+        self.assertIn("Each profile keeps at least one Space", delete)
+        # The Space list manages every profile's Spaces too.
+        sheet = self.LIST.read_text() if hasattr(self, "LIST") else \
+            (RAMOSUS / "ramosus_space_list.cc").read_text()
+        self.assertIn("PromptDeleteSpaceIn(browser_, profile, target.space_id);", sheet)
+        self.assertIn("ShowEditSpace(browser_, target.space_id, rows_[index], profile);",
+                      sheet)
 
     def test_runtime_helpers_covered(self):
         test = (RAMOSUS / "tests/ramosus_identity_test.cc").read_text()
@@ -599,9 +615,11 @@ class DeveloperModeContractTest(unittest.TestCase):
         sheet = self._function(editor, "  CreateSpaceSheet(BrowserWindowInterface* browser,", 9000)
         self.assertIn(gate, sheet)
         self.assertIn("std::make_unique<DeveloperModeRow>", sheet)
-        popover = self._function(editor, "  SpaceEditorView(BrowserWindowInterface* browser, std::string id)", 4000)
+        popover = self._function(editor, "  SpaceEditorView(BrowserWindowInterface* browser,\n                  std::string id,", 4500)
         self.assertIn(gate, popover)
-        self.assertIn("SetSpaceDeveloper(browser_, id_, on)", editor)
+        # It edits the Space's own profile (another Identity's, from the
+        # Space list or the merged bar).
+        self.assertIn("SetSpaceDeveloper(profile_, id_, on)", editor)
         # Another profile's Space carries the choice too.
         self.assertIn("/*use_lone_space=*/new_profile_, developer_);", editor)
 

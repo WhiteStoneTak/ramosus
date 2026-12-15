@@ -260,6 +260,27 @@ void ArcNamesOrderIconsAndContainers() {
   CHECK(mori::importer::Utf8FromCodePoint(0xD800).empty());
 }
 
+void ArcProfileWithoutSpacesIsSkipped() {
+  // "Profile 9" only appears in the favorites list: Arc does not show it, and
+  // importing it made a profile holding only an empty Home (owner report).
+  const auto imported = mori::importer::ParseArcSidebar(Json(R"({
+    "sidebar":{"containers":[{"global":{}},{"items":[
+      "C",{"id":"C","childrenIds":["t"]},
+      "T9",{"id":"T9","childrenIds":["f9"]},
+      "t",{"id":"t","data":{"tab":{"savedURL":"https://kept.test/"}}},
+      "f9",{"id":"f9","data":{"tab":{"savedURL":"https://orphan.test/"}}}
+    ],"spaces":[
+      "S",{"id":"S","title":"Main","profile":{"default":true},
+        "containerIDs":["pinned","C"]}
+    ],"topAppsContainerIDs":[
+      {"custom":{"_0":{"directoryBasename":"Profile 9","machineID":"m"}}},"T9"
+    ]}]}
+  })"));
+  CHECK(imported.found);
+  CHECK_EQ(imported.profiles.size(), 1u);
+  CHECK(imported.profiles[0].is_default);
+}
+
 void ArcMultiProfileImportPlan() {
   using mori::importer::ArcDestination;
   auto profiles = [] {
@@ -461,6 +482,7 @@ int main() {
   ChromeBookmarks();
   ArcProfilesAndTopTabs();
   ArcNamesOrderIconsAndContainers();
+  ArcProfileWithoutSpacesIsSkipped();
   ArcMultiProfileImportPlan();
   EmptyFolders();
   NestedTreeLayout();

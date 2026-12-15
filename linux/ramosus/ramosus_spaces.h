@@ -87,11 +87,23 @@ void UndoDeleteSpace(BrowserWindowInterface* browser);
 void OrderSpacesFirst(BrowserWindowInterface* browser,
                       const std::vector<std::string>& names);
 
-// A profile made by an import: its starter Spaces (not named in `keep`) are
-// removed when they hold nothing but new-tab pages, so the profile shows only
-// what came over. Never removes the last Space; no undo, no toast.
+// The ids of `browser`'s profile's Spaces (empty while they load).
+std::vector<std::string> SpaceIds(BrowserWindowInterface* browser);
+
+// After an import into a profile that had only its starter Space(s): those
+// of `candidates` the import did not add to (not named in `keep`) are removed
+// when they hold nothing but browser pages, so the profile shows only what
+// came over. Never removes the last Space; no undo, no toast.
 void RemoveStarterSpaces(BrowserWindowInterface* browser,
+                         const std::vector<std::string>& candidates,
                          const std::vector<std::string>& keep);
+
+// Delete Space for a Space of any loaded profile, asked in `host`'s window
+// (the Space list and the merged bar manage every profile's Spaces). For
+// `host`'s own profile this is PromptDeleteSpace.
+void PromptDeleteSpaceIn(BrowserWindowInterface* host,
+                         Profile* profile,
+                         const std::string& id);
 
 int AddTabsToNamedSpace(BrowserWindowInterface* browser,
                         const std::string& name,
@@ -137,6 +149,16 @@ void SetSpaceIcon(BrowserWindowInterface* browser,
 void SetSpaceLight(BrowserWindowInterface* browser,
                    const std::string& id,
                    int light);
+// The same edits for a Space of any loaded profile (the Space list and the
+// merged bar manage every profile's Spaces).
+void RenameSpace(Profile* profile,
+                 const std::string& id,
+                 const std::u16string& name);
+void SetSpaceIcon(Profile* profile,
+                  const std::string& id,
+                  const std::string& icon);
+void SetSpaceLight(Profile* profile, const std::string& id, int light);
+void SetSpaceDeveloper(Profile* profile, const std::string& id, bool developer);
 // Developer Mode (PROFILES_SPEC 4): with RamosusStudio on, Studio runs on
 // every http(s) tab of a window that shows the Space. Saved whatever the
 // flag; nothing reads it with RamosusStudio off.
@@ -203,7 +225,8 @@ void ShowCreateSpace(BrowserWindowInterface* browser);
 // light. Changes apply as they are made; Esc or a click away closes it.
 void ShowEditSpace(BrowserWindowInterface* browser,
                    const std::string& id,
-                   views::View* anchor);
+                   views::View* anchor,
+                   Profile* profile = nullptr);
 
 // The row of Space buttons at the bottom of the sidebar.
 std::unique_ptr<views::View> CreateSpaceSwitcher(

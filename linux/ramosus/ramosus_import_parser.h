@@ -961,6 +961,11 @@ inline Imported ParseArcSidebar(
       pending_profile = nullptr;
     }
   }
+  // A profile without Spaces is not one Arc shows (a leftover reference,
+  // e.g. only in the favorites list): importing it made a Ramosus profile
+  // holding nothing but an empty Home.
+  std::erase_if(out.profiles,
+                [](const ImportedProfile& p) { return p.spaces.empty(); });
   // Arc's main profile first, then the others as Arc lists them.
   std::stable_partition(out.profiles.begin(), out.profiles.end(),
                         [](const ImportedProfile& p) { return p.is_default; });

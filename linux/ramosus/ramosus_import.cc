@@ -729,6 +729,18 @@ ImportSheetCard::Destination SheetDestination(importer::ArcDestination d) {
   return ImportSheetCard::Destination::kNew;
 }
 
+// The names CommitToBrowser gives the source's Spaces.
+std::vector<std::string> SpaceNames(const std::vector<ImportedSpace>& spaces) {
+  std::vector<std::string> names;
+  int unnamed = 0;
+  for (const ImportedSpace& space : spaces) {
+    names.push_back(space.name.empty()
+                        ? "Imported " + base::NumberToString(++unnamed)
+                        : space.name);
+  }
+  return names;
+}
+
 std::u16string AddedText(int added, size_t spaces) {
   if (added <= 0) {
     return u"Already here — nothing new to add";
@@ -915,10 +927,8 @@ class ArcMultiProfileImport {
     }
     importer::ArcProfileImport& plan = plans_[next_];
     const size_t space_count = plan.source.spaces.size();
-    std::vector<std::string> names;
-    for (const ImportedSpace& space : plan.source.spaces) {
-      names.push_back(space.name);
-    }
+    const std::vector<std::string> names = SpaceNames(plan.source.spaces);
+    const std::vector<std::string> before = SpaceIds(browser.get());
     Imported imported;
     imported.found = true;
     imported.favorites = std::move(plan.source.favorites);
@@ -930,11 +940,13 @@ class ArcMultiProfileImport {
       CompleteCurrent(false, u"Its Spaces were still loading");
       return;
     }
-    // A profile made just now shows only what came over, not the empty Home
-    // every new profile starts with.
-    if (plan.destination == importer::ArcDestination::kNew && space_count > 0 &&
-        std::ranges::none_of(names, &std::string::empty)) {
-      RemoveStarterSpaces(browser.get(), names);
+    // A profile made just now, or one that had only its starter Space,
+    // shows only what came over, not the empty Home every profile starts
+    // with (owner report: two empty Homes after an import).
+    if (space_count > 0 &&
+        (plan.destination == importer::ArcDestination::kNew ||
+         before.size() == 1)) {
+      RemoveStarterSpaces(browser.get(), before, names);
     }
     // Next time this Arc profile goes to the same place.
     if (origin_profile_ && plan.destination != importer::ArcDestination::kCurrent &&
@@ -986,18 +998,18 @@ class ArcMultiProfileImport {
     }
     const bool partial = !failed_profiles_.empty();
     const std::u16string title =
-        !partial ? u"Arc is here"
-                 : (imported_count_ == 0 ? u"Arc couldn’t come over"
-                                         : u"Arc came over, with gaps");
+        !partial ? u"Arc imported"
+                 : (imported_count_ == 0 ? u"Arc couldn’t be imported"
+                                         : u"Arc imported, with problems");
     std::u16string message;
     if (partial) {
       message = u"Not imported: " + base::JoinString(failed_profiles_, u", ") +
                 u". Run the import again to retry; what came over stays. ";
     }
     message +=
-        stay ? u"Its Spaces are in this window’s bar, in Arc’s order, with "
-               u"their icons. Each profile keeps its own sign-ins, history and "
-               u"passwords. Arc wasn’t changed."
+        stay ? u"Its Spaces are in this window’s bar, in Arc’s order. Each "
+               u"profile keeps its own sign-ins, history and passwords. Arc "
+               u"wasn’t changed."
              : u"Each profile has its own Spaces, sign-ins, history and "
                u"passwords. Arc wasn’t changed.";
     if (sheet_) {
@@ -1041,14 +1053,13 @@ void ShowArcProfileSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
   ImportSheetSpec spec;
   spec.source_name = u"Arc";
   spec.source_icon = ImportSourceIcon(ImportSource::kArc);
-  spec.title = u"Bring Arc over";
+  spec.title = u"Import from Arc";
   spec.subtitle =
       imported.profiles.size() > 1
-          ? u"Every Arc profile comes with its Spaces, folders and pinned "
-            u"tabs, and keeps its own sign-ins and history. Arc is only read."
-          : u"Your Spaces come with their folders, pinned tabs, icons and "
-            u"colours. Spaces with the same name are added to, never doubled. "
-            u"Arc is only read.";
+          ? u"Each Arc profile comes over with its Spaces, folders and pinned "
+            u"tabs, into a Ramosus profile of its own. Arc is only read."
+          : u"Spaces come over with their folders, pinned tabs, icons and "
+            u"colours; one with the same name is added to. Arc is only read.";
   spec.start_label = u"Import";
   for (const importer::ArcProfileImport& plan :
        PlanFor(browser, imported, all)) {
@@ -1089,7 +1100,7 @@ void ShowSingleImportSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
   ImportSheetSpec spec;
   spec.source_name = name;
   spec.source_icon = ImportSourceIcon(source);
-  spec.title = u"Bring " + name + u" over";
+  spec.title = u"Import from " + name;
   spec.subtitle = u"Each " +
                   std::u16string(source == ImportSource::kFirefox
                                      ? u"window"
@@ -1115,6 +1126,8 @@ void ShowSingleImportSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
               return;
             }
             const size_t spaces = value.spaces.size();
+            const std::vector<std::string> names = SpaceNames(value.spaces);
+            const std::vector<std::string> before = SpaceIds(origin.get());
             if (sheet) {
               sheet->SetCardState(0, ImportCardState::kWorking,
                                   u"Adding " + base::NumberToString16(spaces) +
@@ -1123,6 +1136,9 @@ void ShowSingleImportSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
             const int added =
                 CommitToBrowser(origin.get(), source, std::move(value),
                                 /*show_result=*/false);
+            if (added >= 0 && spaces > 0 && before.size() == 1) {
+              RemoveStarterSpaces(origin.get(), before, names);
+            }
             if (!sheet) {
               return;
             }
@@ -1130,7 +1146,7 @@ void ShowSingleImportSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
             if (added < 0) {
               sheet->SetCardState(0, ImportCardState::kFailed,
                                   u"Spaces were still loading");
-              sheet->ShowFinished(name + u" couldn’t come over",
+              sheet->ShowFinished(name + u" couldn’t be imported",
                                   u"Ramosus was still loading its Spaces. "
                                   u"Try the import again in a moment.",
                                   false, false);
@@ -1139,7 +1155,7 @@ void ShowSingleImportSheet(base::WeakPtr<BrowserWindowInterface> weak_browser,
             sheet->SetCardState(0, ImportCardState::kDone,
                                 AddedText(added, spaces));
             sheet->ShowFinished(
-                name + u" is here",
+                name + u" imported",
                 u"Its Spaces are in the bar with their folders and pinned "
                 u"tabs. " +
                     name + u" wasn’t changed.",

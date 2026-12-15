@@ -355,8 +355,14 @@ class SpaceEditorView : public views::View, public views::TextfieldController {
   METADATA_HEADER(SpaceEditorView, views::View)
 
  public:
-  SpaceEditorView(BrowserWindowInterface* browser, std::string id)
-      : browser_(browser), id_(std::move(id)) {
+  // `profile`: whose Space it is (another loaded profile's, from the Space
+  // list or the merged bar); null for `browser`'s own.
+  SpaceEditorView(BrowserWindowInterface* browser,
+                  std::string id,
+                  Profile* profile = nullptr)
+      : browser_(browser),
+        profile_(profile ? profile : browser->GetProfile()),
+        id_(std::move(id)) {
     SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kVertical, gfx::Insets(kPadding), 10));
     title_ = AddChildView(std::make_unique<views::Label>(u"Edit Space"));
@@ -413,7 +419,7 @@ class SpaceEditorView : public views::View, public views::TextfieldController {
     }
 
     subscription_ = AddSpacesChangedCallback(
-        browser_->GetProfile(),
+        profile_,
         base::BindRepeating(&SpaceEditorView::Update, base::Unretained(this)));
     Update();
     if (const SpaceInfo* space = Find()) {
@@ -439,13 +445,13 @@ class SpaceEditorView : public views::View, public views::TextfieldController {
   void ContentsChanged(views::Textfield* sender,
                        const std::u16string& text) override {
     if (!base::TrimWhitespace(text, base::TRIM_ALL).empty()) {
-      RenameSpace(browser_, id_, text);
+      RenameSpace(profile_, id_, text);
     }
   }
 
  private:
   const SpaceInfo* Find() {
-    spaces_ = ListSpaces(browser_);
+    spaces_ = ListSpaces(profile_);
     for (const SpaceInfo& space : spaces_) {
       if (space.id == id_) {
         return &space;
@@ -474,11 +480,12 @@ class SpaceEditorView : public views::View, public views::TextfieldController {
     }
   }
 
-  void ChooseIcon(std::string icon) { SetSpaceIcon(browser_, id_, icon); }
-  void ChooseLight(int light) { SetSpaceLight(browser_, id_, light); }
-  void ChooseDeveloper(bool on) { SetSpaceDeveloper(browser_, id_, on); }
+  void ChooseIcon(std::string icon) { SetSpaceIcon(profile_, id_, icon); }
+  void ChooseLight(int light) { SetSpaceLight(profile_, id_, light); }
+  void ChooseDeveloper(bool on) { SetSpaceDeveloper(profile_, id_, on); }
 
   raw_ptr<BrowserWindowInterface> browser_;
+  raw_ptr<Profile> profile_;
   const std::string id_;
   std::vector<SpaceInfo> spaces_;
   raw_ptr<views::Label> title_ = nullptr;
@@ -1171,7 +1178,8 @@ void ShowCreateSpace(BrowserWindowInterface* browser) {
 
 void ShowEditSpace(BrowserWindowInterface* browser,
                    const std::string& id,
-                   views::View* anchor) {
+                   views::View* anchor,
+                   Profile* profile) {
   BrowserView* browser_view =
       browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
   if (!browser_view || !anchor || !anchor->GetWidget()) {
@@ -1186,7 +1194,7 @@ void ShowEditSpace(BrowserWindowInterface* browser,
   delegate->SetTitle(u"Edit Space");
   delegate->SetShowTitle(false);
   auto* contents = delegate->SetContentsView(
-      std::make_unique<SpaceEditorView>(browser, id));
+      std::make_unique<SpaceEditorView>(browser, id, profile));
   delegate->SetInitiallyFocusedView(contents->name_field());
   EditorHolder* holder = browser_view->GetProperty(kEditorHolderKey);
   if (!holder) {

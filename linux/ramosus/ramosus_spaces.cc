@@ -24,7 +24,9 @@
 #include "base/values.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_tabrestore.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
@@ -892,16 +894,26 @@ class SpaceSwitcher : public views::View,
   void ShowContextMenuForViewImpl(views::View* source,
                                   const gfx::Point& point,
                                   ui::mojom::MenuSourceType type) override {
-    auto it = chip_ids_.find(source);
-    if (it == chip_ids_.end()) {
+    // Another Identity's chip (merged bar): its Space is managed here too,
+    // in its own profile (owner: Spaces should be manageable everywhere).
+    menu_profile_.clear();
+    size_t count = ListSpaces(browser_).size();
+    if (auto other = chip_others_.find(source); other != chip_others_.end()) {
+      menu_profile_ = other->second.first;
+      menu_target_ = other->second.second;
+      count = std::ranges::count_if(merged_, [&](const identity::BarEntry& e) {
+        return e.space.profile_key == menu_profile_;
+      });
+    } else if (auto it = chip_ids_.find(source); it != chip_ids_.end()) {
+      menu_target_ = it->second;
+    } else {
       return;
     }
-    menu_target_ = it->second;
     menu_anchor_ = source;
     menu_model_.Clear();
     menu_model_.AddItem(kRename, u"Edit Space…");
     menu_model_.AddItem(kDelete, u"Delete Space…");
-    menu_model_.SetEnabledAt(1, ListSpaces(browser_).size() > 1);
+    menu_model_.SetEnabledAt(1, count > 1);
     runner_ = std::make_unique<views::MenuRunner>(
         &menu_model_,
         views::MenuRunner::HAS_MNEMONICS | views::MenuRunner::CONTEXT_MENU);
@@ -911,11 +923,22 @@ class SpaceSwitcher : public views::View,
 
   // ui::SimpleMenuModel::Delegate:
   void ExecuteCommand(int command_id, int event_flags) override {
+    Profile* other = menu_profile_.empty()
+                         ? nullptr
+                         : IdentityProfileForKey(browser_, menu_profile_);
+    if (!menu_profile_.empty() && !other &&
+        (command_id == kRename || command_id == kDelete)) {
+      return;  // That profile is no longer loaded.
+    }
     if (command_id == kRename) {
-      ShowEditSpace(browser_, menu_target_, menu_anchor_ ? menu_anchor_.get()
-                                                         : this);
+      ShowEditSpace(browser_, menu_target_,
+                    menu_anchor_ ? menu_anchor_.get() : this, other);
     } else if (command_id == kDelete) {
-      PromptDeleteSpace(browser_, menu_target_);
+      if (other) {
+        PromptDeleteSpaceIn(browser_, other, menu_target_);
+      } else {
+        PromptDeleteSpace(browser_, menu_target_);
+      }
     } else if (command_id >= kSwitchBase && !merged_.empty()) {
       const size_t index = static_cast<size_t>(command_id - kSwitchBase);
       if (index < merged_.size()) {
@@ -941,6 +964,7 @@ class SpaceSwitcher : public views::View,
     RemoveAllChildViews();
     chip_ids_.clear();
     chip_keys_.clear();
+    chip_others_.clear();
     merged_.clear();
     if (IdentitiesEnabled()) {
       IdentityBar bar = IdentityBarFor(browser_);
@@ -992,8 +1016,9 @@ class SpaceSwitcher : public views::View,
   // The merged bar (kRamosusIdentities): every loaded Identity's Spaces in
   // identity::MergeBarOrder's order. This Identity's chips work as before
   // (switch in place, Edit/Delete menu); another Identity's chips carry its
-  // mark, name it in the tooltip, and hand the window off. They have no
-  // Edit/Delete menu: this window never edits another profile's Spaces.
+  // mark, name it in the tooltip, and hand the window off. Their Edit/Delete
+  // menu edits that profile's Spaces store (PromptDeleteSpaceIn, the editor
+  // with a target profile); nothing else of that profile is touched.
   void RebuildMerged(IdentityBar bar) {
     merged_ = std::move(bar.entries);
     identity_names_ = std::move(bar.names);
@@ -1019,11 +1044,12 @@ class SpaceSwitcher : public views::View,
                               entry.space.space_id),
           FirstLetter(entry.space.name), EntryLabel(entry), entry.space.active,
           /*is_space=*/true, entry.space.icon));
+      chip->set_context_menu_controller(this);
       if (own) {
-        chip->set_context_menu_controller(this);
         chip_ids_[chip] = entry.space.space_id;
       } else {
         chip->set_mark(*entry.mark);
+        chip_others_[chip] = {entry.space.profile_key, entry.space.space_id};
       }
       chip->set_drag_callback(base::BindRepeating(&SpaceSwitcher::OnChipDrag,
                                                   base::Unretained(this)));
@@ -1231,6 +1257,10 @@ class SpaceSwitcher : public views::View,
   std::map<views::View*, std::string> chip_ids_;
   int drop_x_ = -1;  // The insertion line while a chip is dragged.
   std::string menu_target_;
+  // The menu's Space belongs to this other Identity ("" for this window's).
+  std::string menu_profile_;
+  // Another Identity's chips: profile key and Space id.
+  std::map<views::View*, std::pair<std::string, std::string>> chip_others_;
   ui::SimpleMenuModel menu_model_;
   std::unique_ptr<views::MenuRunner> runner_;
 };
@@ -1274,20 +1304,26 @@ void MoveSpace(BrowserWindowInterface* browser,
   }
 }
 
-void RenameSpace(BrowserWindowInterface* browser,
+void RenameSpace(Profile* profile,
                  const std::string& id,
                  const std::u16string& name) {
-  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  SpaceStore* store = SpaceStore::For(profile);
   if (store->loaded() &&
       spaces::Rename(store->store(), id, base::UTF16ToUTF8(name))) {
     store->Changed();
   }
 }
 
-void SetSpaceIcon(BrowserWindowInterface* browser,
+void RenameSpace(BrowserWindowInterface* browser,
+                 const std::string& id,
+                 const std::u16string& name) {
+  RenameSpace(browser->GetProfile(), id, name);
+}
+
+void SetSpaceIcon(Profile* profile,
                   const std::string& id,
                   const std::string& icon) {
-  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  SpaceStore* store = SpaceStore::For(profile);
   spaces::Space* space =
       store->loaded() ? spaces::Find(store->store(), id) : nullptr;
   if (space && space->icon != icon && icon.size() <= 32) {
@@ -1296,10 +1332,16 @@ void SetSpaceIcon(BrowserWindowInterface* browser,
   }
 }
 
-void SetSpaceLight(BrowserWindowInterface* browser,
+void SetSpaceIcon(BrowserWindowInterface* browser,
+                  const std::string& id,
+                  const std::string& icon) {
+  SetSpaceIcon(browser->GetProfile(), id, icon);
+}
+
+void SetSpaceLight(Profile* profile,
                    const std::string& id,
                    int light) {
-  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  SpaceStore* store = SpaceStore::For(profile);
   spaces::Space* space =
       store->loaded() ? spaces::Find(store->store(), id) : nullptr;
   if (space && light >= -1 && light < spaces::kLightCount &&
@@ -1309,14 +1351,26 @@ void SetSpaceLight(BrowserWindowInterface* browser,
   }
 }
 
-void SetSpaceDeveloper(BrowserWindowInterface* browser,
+void SetSpaceLight(BrowserWindowInterface* browser,
+                   const std::string& id,
+                   int light) {
+  SetSpaceLight(browser->GetProfile(), id, light);
+}
+
+void SetSpaceDeveloper(Profile* profile,
                        const std::string& id,
                        bool developer) {
-  SpaceStore* store = SpaceStore::For(browser->GetProfile());
+  SpaceStore* store = SpaceStore::For(profile);
   if (store->loaded() &&
       spaces::SetDeveloper(store->store(), id, developer)) {
     store->Changed();
   }
+}
+
+void SetSpaceDeveloper(BrowserWindowInterface* browser,
+                       const std::string& id,
+                       bool developer) {
+  SetSpaceDeveloper(browser->GetProfile(), id, developer);
 }
 
 bool ShownSpaceIsDeveloper(BrowserWindowInterface* browser) {
@@ -1843,51 +1897,68 @@ void OrderSpacesFirst(BrowserWindowInterface* browser,
   }
 }
 
+std::vector<std::string> SpaceIds(BrowserWindowInterface* browser) {
+  std::vector<std::string> ids;
+  SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
+  if (spaces_store->loaded()) {
+    for (const spaces::Space& space : spaces_store->store().spaces) {
+      ids.push_back(space.id);
+    }
+  }
+  return ids;
+}
+
 void RemoveStarterSpaces(BrowserWindowInterface* browser,
+                         const std::vector<std::string>& candidates,
                          const std::vector<std::string>& keep) {
   SpaceStore* spaces_store = SpaceStore::For(browser->GetProfile());
   if (!spaces_store->loaded()) {
     return;
   }
   spaces::Store& store = spaces_store->store();
+  // Nothing worth keeping: no tab but browser pages (a new tab, a start
+  // page, about:blank). Web pages and files count.
   auto is_blank = [](const std::string& url) {
     const GURL gurl(url);
-    return url.empty() || gurl.IsAboutBlank() ||
-           (gurl.SchemeIs("chrome") && gurl.host() == "newtab");
+    return url.empty() || !gurl.is_valid() ||
+           !(gurl.SchemeIsHTTPOrHTTPS() || gurl.SchemeIsFile());
   };
-  std::vector<std::string> ids;
-  for (const spaces::Space& space : store.spaces) {
-    if (!std::ranges::contains(keep, space.name)) {
-      ids.push_back(space.id);
-    }
-  }
   bool changed = false;
-  for (const std::string& id : ids) {
+  for (const std::string& id : candidates) {
     if (store.spaces.size() <= 1) {
       break;
     }
     const spaces::Space* space = spaces::Find(store, id);
-    if (!space) {
-      continue;
+    if (!space || std::ranges::contains(keep, space->name)) {
+      continue;  // Gone, or the import added to it.
     }
     if (CurrentOf(browser, store) == id) {
-      // Shown here: its tabs are the window's. Only new-tab pages.
+      // Shown here: its tabs are the window's.
       TabStripModel* model = browser->GetTabStripModel();
       bool blank = true;
       for (int i = model->IndexOfFirstNonPinnedTab(); i < model->count(); ++i) {
-        blank = blank && is_blank(model->GetWebContentsAt(i)->GetVisibleURL().spec());
+        blank = blank &&
+                is_blank(model->GetWebContentsAt(i)->GetVisibleURL().spec());
       }
       if (!blank) {
         continue;
       }
-      const std::optional<std::string> next = spaces::NeighbourOf(store, id, 1);
+      // Show the first Space that stays (the import puts its own first).
+      std::optional<std::string> next;
+      for (const spaces::Space& other : store.spaces) {
+        if (other.id != id && !std::ranges::contains(candidates, other.id)) {
+          next = other.id;
+          break;
+        }
+      }
       if (!next) {
         continue;
       }
       Show(browser, spaces_store, *next);
-    } else if (!std::ranges::all_of(space->tabs, [&](const spaces::SavedTab& t) {
-                 return is_blank(t.url);
-               })) {
+    } else if (!std::ranges::all_of(space->tabs,
+                                    [&](const spaces::SavedTab& t) {
+                                      return is_blank(t.url);
+                                    })) {
       continue;
     }
     if (spaces::Remove(store, id)) {
@@ -1897,6 +1968,97 @@ void RemoveStarterSpaces(BrowserWindowInterface* browser,
   if (changed) {
     spaces_store->Changed();
   }
+}
+
+void PromptDeleteSpaceIn(BrowserWindowInterface* host,
+                         Profile* profile,
+                         const std::string& id) {
+  if (!host || !profile) {
+    return;
+  }
+  profile = profile->GetOriginalProfile();
+  if (host->GetProfile()->GetOriginalProfile() == profile) {
+    PromptDeleteSpace(host, id);
+    return;
+  }
+  SpaceStore* spaces_store = SpaceStore::For(profile);
+  if (!Ready(host, spaces_store)) {
+    return;
+  }
+  const spaces::Space* space = spaces::Find(spaces_store->store(), id);
+  if (!space) {
+    return;
+  }
+  if (spaces_store->store().spaces.size() <= 1) {
+    ShowToast(host, u"Each profile keeps at least one Space");
+    return;
+  }
+  ShowDialog(
+      host,
+      std::make_unique<ConfirmDialog>(
+          u"Delete “" + base::UTF8ToUTF16(space->name) + u"”?",
+          u"Its tabs and folders are closed. Favorites stay. You can undo "
+          u"this until you quit.",
+          u"Delete Space",
+          base::BindOnce(
+              [](base::WeakPtr<BrowserWindowInterface> weak,
+                 base::FilePath path, std::string id) {
+                BrowserWindowInterface* host = weak.get();
+                ProfileManager* manager =
+                    g_browser_process ? g_browser_process->profile_manager()
+                                      : nullptr;
+                Profile* profile =
+                    manager ? manager->GetProfileByPath(path) : nullptr;
+                if (!host || !profile) {
+                  return;
+                }
+                SpaceStore* spaces_store = SpaceStore::For(profile);
+                spaces::Store& store = spaces_store->store();
+                if (!spaces_store->loaded() || !spaces::Find(store, id) ||
+                    store.spaces.size() <= 1) {
+                  return;
+                }
+                // A window of that profile showing it (one a handoff hid,
+                // say) moves to a neighbour first, so its tabs are saved and
+                // then go with the Space.
+                std::vector<BrowserWindowInterface*> showing;
+                if (GlobalBrowserCollection* browsers =
+                        GlobalBrowserCollection::GetInstance()) {
+                  browsers->ForEach(
+                      [&](BrowserWindowInterface* window) {
+                        if (window->GetProfile() == profile &&
+                            window->GetType() ==
+                                BrowserWindowInterface::TYPE_NORMAL &&
+                            CurrentOf(window, store) == id) {
+                          showing.push_back(window);
+                        }
+                        return true;
+                      });
+                }
+                for (BrowserWindowInterface* window : showing) {
+                  const std::optional<std::string> next =
+                      PerWindow(profile)
+                          ? spaces::FirstUnshown(store, ShownElsewhere(window),
+                                                 id)
+                          : spaces::NeighbourOf(store, id, -1);
+                  if (!next) {
+                    return;
+                  }
+                  Show(window, spaces_store, *next);
+                }
+                const auto position =
+                    std::ranges::find(store.spaces, id, &spaces::Space::id);
+                const size_t index =
+                    static_cast<size_t>(position - store.spaces.begin());
+                if (std::optional<spaces::Space> removed =
+                        spaces::Remove(store, id)) {
+                  spaces_store->deleted =
+                      std::make_pair(std::move(*removed), index);
+                  spaces_store->Changed();
+                  ShowToast(host, u"Space deleted");
+                }
+              },
+              host->GetWeakPtr(), profile->GetPath(), id)));
 }
 
 int AddTabsToNamedSpace(BrowserWindowInterface* browser,

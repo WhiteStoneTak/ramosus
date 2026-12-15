@@ -627,6 +627,15 @@ IdentityBar IdentityBarFor(BrowserWindowInterface* browser) {
   return bar;
 }
 
+Profile* IdentityProfileForKey(BrowserWindowInterface* browser,
+                               const std::string& profile_key) {
+  Profile* own = browser ? browser->GetProfile() : nullptr;
+  if (own && own->IsRegularProfile() && IdentityKeyOf(own) == profile_key) {
+    return own->GetOriginalProfile();
+  }
+  return IdentityDirectory::Get().ProfileForKey(profile_key);
+}
+
 base::CallbackListSubscription AddIdentityBarCallback(
     base::RepeatingClosure callback) {
   return IdentityDirectory::Get().Add(std::move(callback));

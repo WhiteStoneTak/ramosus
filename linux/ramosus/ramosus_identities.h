@@ -126,6 +126,11 @@ bool TuckAwayIdentityWindow(BrowserWindowInterface* browser,
 // SwitchToIdentitySpaceSoon. Does nothing unless SpaceSearchAvailable.
 void ShowSpaceList(BrowserWindowInterface* browser);
 
+// The loaded profile a bar key's profile part names (`browser`'s own, or
+// another Identity's); null when it is not loaded.
+Profile* IdentityProfileForKey(BrowserWindowInterface* browser,
+                               const std::string& profile_key);
+
 }  // namespace mori
 
 #endif  // CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_IDENTITIES_H_
