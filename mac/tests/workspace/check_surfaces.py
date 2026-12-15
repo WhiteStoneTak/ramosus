@@ -6,8 +6,8 @@ Extensions (release 3). Mouse-free, isolated profile, synthetic extension.
   default_card     launched without --no-default-browser-check, a card with
                    "Make Default" and "Not Now" appears (no Chromium info bar)
   card_dismissed   "Not Now" closes it
-  extensions_page  the puzzle menu's "Manage extensions" opens Settings ›
-                   Extensions, which shows the synthetic extension by
+  extensions_page  Settings › Extensions (opened with
+                   --ramosus-open-settings=extensions) shows the synthetic extension by
                    name, with "Get Extensions" and "Advanced"
   toggle_off       its switch turns it off (the extension is disabled)
 Screenshots (window only): card.png, extensions.png.
@@ -138,23 +138,18 @@ def main():
             time.sleep(1.0)
             results["card_dismissed"] = not wait_for(app, "Make Default", 3)
 
-        # Ramosus › Settings… acts on the active window: bring ours to the
-        # front (another app may hold focus) and retry; then the Extensions
-        # category.
-        for attempt in range(4):
-            choose_menu(app.proc.pid, 1, "Settings")
-            time.sleep(2.0)
-            try:
-                act(app, "AXRadioButton", "Extensions", tries=2)
-            except driver.DriverError:
-                try:
-                    act(app, "AXButton", "Extensions", tries=1)
-                except driver.DriverError:
-                    print("settings not open yet", flush=True)
-                    continue
-            time.sleep(1.5)
-            if "Get Extensions" in names(app):
-                break
+        # Settings › Extensions: the app menu needs an active window, which
+        # macOS won't give a test window while the owner works in another
+        # app, so the second launch opens it with --ramosus-open-settings.
+        app.quit()
+        app = AskingApp(ROOT, "profile", 9562)
+        app.start("about:blank", extra=["--no-proxy-server",
+                                        f"--load-extension={ext}",
+                                        "--ramosus-open-settings=extensions"])
+        app.set_window_size(1280, 820)
+        end = time.time() + 20
+        while time.time() < end and "Get Extensions" not in names(app):
+            time.sleep(1)
         seen = names(app)
         results["extensions_page"] = (EXT_NAME in seen and
                                       "Get Extensions" in seen and

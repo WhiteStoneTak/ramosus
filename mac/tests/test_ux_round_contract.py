@@ -112,6 +112,15 @@ class RamosusSurfacesTest(unittest.TestCase):
         patch = (AFTER / "0019-ramosus-no-session-restore-infobar.patch").read_text()
         self.assertIn("+BASE_FEATURE(kSessionRestoreInfobar, base::FEATURE_DISABLED_BY_DEFAULT);", patch)
 
+    def test_no_pdf_viewer_infobar(self):
+        patch = (AFTER / "0020-ramosus-no-pdf-viewer-infobar.patch").read_text()
+        self.assertIn("+BASE_FEATURE(kPdfInfoBar, base::FEATURE_DISABLED_BY_DEFAULT);", patch)
+
+    def test_settings_open_switch_for_tests(self):
+        settings = read("ramosus_settings.cc")
+        self.assertIn('HasSwitch("ramosus-open-settings")', settings)
+        self.assertIn("MaybeOpenSettingsFromCommandLine(browser);", read("ramosus_tab_list.cc"))
+
     def test_settings_switches_are_named_switches(self):
         settings = read("ramosus_settings.cc")
         self.assertIn("SetRole(ax::mojom::Role::kSwitch)", settings)

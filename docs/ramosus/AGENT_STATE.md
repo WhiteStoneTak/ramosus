@@ -528,3 +528,10 @@
 - Settings switches now expose role switch, checked state and the row's name (VoiceOver).
 - Python 294 PASS; `mac/build.sh` EXIT 0. `mac/version.json` release 3; notes `release-notes/r3.md`.
 - 2026-12-15 20:35: **release 3 is live** (`ship_release.py`, owner-approved). Built from code ae9ba7a, CFBundleVersion 8103.78.3, Developer ID RLGU65PCTU, notarization 313dac33-6d65-4df8-8c3a-90b27785d22d Accepted, `verify.sh --expect-developer-id` PASS. Uploaded r3.zip (SHA-256 f384c697…f5545), r3.md, deltas from .1 and .2; verify: every served size matches, live appcast == local, offers 8103.78.3. Commits not pushed.
+
+## Checkpoint 57 — 2026-12-15 (Settings › Extensions checked in the real app)
+
+- New test aid `--ramosus-open-settings=<category>` (`MaybeOpenSettingsFromCommandLine`, called from `CreateSidebarBar`, first window only, 2 s after it is built): the app menu needs an active window, which macOS won't give the test window while the owner works in another app.
+- `check_surfaces.py` (root78 out/Default, synthetic extension via --load-extension, isolated profile) → default_card, card_dismissed, **extensions_page** (name, description, Options, Remove, switch, Get Extensions, Advanced), **toggle_off** (AXSwitch "Ramosus Test Helper" 1 → 0; Options hidden and icon dimmed when off) all true. Evidence `docs/ramosus/evidence/release-3/settings-extensions*.png`.
+- Found and fixed in the same run: the category rail cut "General"/"About" short with 11 categories (tighter padding, no gaps); Chromium's "Set Ramosus as your default PDF viewer" bar (patch 0020 turns off `kPdfInfoBar`).
+- Python 296 PASS; build EXIT 0. These fixes are after release 3 (not shipped yet).

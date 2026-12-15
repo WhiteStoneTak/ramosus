@@ -44,6 +44,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_onboarding.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_sidebar.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_search_engines.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_settings.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_style.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_studio.h"
@@ -1122,6 +1123,8 @@ std::unique_ptr<views::View> CreateSidebarBar(BrowserWindowInterface* browser) {
   StartUpdater();
   // Hosts other apps install only for Chrome (iCloud Passwords; once).
   EnsureNativeMessagingHosts();
+  // Tests only: --ramosus-open-settings=<category>.
+  MaybeOpenSettingsFromCommandLine(browser);
   // Ramosus's search engines; Google the default on a new profile.
   SetUpSearchEngines(browser->GetProfile());
   return std::make_unique<SidebarBar>(browser);

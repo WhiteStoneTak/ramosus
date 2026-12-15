@@ -21,6 +21,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_multi_source_observation.h"
+#include "base/command_line.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
@@ -456,8 +457,8 @@ class SettingsSheet : public views::View {
     // The categories, as icon tabs (Arc's settings toolbar).
     rail_ = AddChildView(std::make_unique<views::BoxLayoutView>());
     rail_->SetOrientation(views::BoxLayout::Orientation::kHorizontal);
-    rail_->SetInsideBorderInsets(gfx::Insets::VH(4, 10));
-    rail_->SetBetweenChildSpacing(2);
+    rail_->SetInsideBorderInsets(gfx::Insets::VH(4, 6));
+    rail_->SetBetweenChildSpacing(0);
     rail_->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kCenter);
     rail_->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kCenter);
 
@@ -659,8 +660,9 @@ class SettingsSheet : public views::View {
       if (active) {
         title_->SetText(info.label);
       }
+      // Eleven categories fit the 600-point panel: tight padding, no gaps.
       const int tab_width =
-          std::max(kTabWidth - 8, gfx::GetStringWidth(label, tab_font) + 14);
+          std::max(kTabWidth - 16, gfx::GetStringWidth(label, tab_font) + 10);
       rail_->AddChildView(std::make_unique<PaintedButton>(
           base::BindRepeating(&SettingsSheet::Pick, base::Unretained(this),
                               info.category),
@@ -2545,6 +2547,33 @@ void ShowThemeSettings(BrowserWindowInterface* browser) {
 
 bool ShowExtensionsSettings(BrowserWindowInterface* browser) {
   return browser && ShowSettingsSheet(browser, Category::kExtensions);
+}
+
+void MaybeOpenSettingsFromCommandLine(BrowserWindowInterface* browser) {
+  static bool done = false;
+  const base::CommandLine* command_line =
+      base::CommandLine::ForCurrentProcess();
+  if (done || !browser || !command_line->HasSwitch("ramosus-open-settings")) {
+    return;
+  }
+  done = true;
+  const std::string category =
+      command_line->GetSwitchValueASCII("ramosus-open-settings");
+  // After the window is built and shown (this runs while its bar is made).
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> browser,
+             std::string category) {
+            if (!browser) {
+              return;
+            }
+            ShowSettingsSheet(browser.get(), category == "extensions"
+                                                 ? Category::kExtensions
+                                                 : Category::kGeneral);
+          },
+          browser->GetWeakPtr(), category),
+      base::Seconds(2));
 }
 
 void CloseSettings(BrowserWindowInterface* browser) {

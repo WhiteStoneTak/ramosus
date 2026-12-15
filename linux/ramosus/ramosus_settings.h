@@ -22,6 +22,11 @@ void ShowThemeSettings(BrowserWindowInterface* browser);
 // 0018). False when `browser` isn't a Mori window (Chromium's page opens).
 bool ShowExtensionsSettings(BrowserWindowInterface* browser);
 
+// A test aid: with --ramosus-open-settings=extensions, the first window
+// opens Settings on that category once it is shown (tests can't rely on the
+// app menu, which needs an active window). Nothing without the switch.
+void MaybeOpenSettingsFromCommandLine(BrowserWindowInterface* browser);
+
 // Closes Settings in `browser`'s window, if open (the command bar opening:
 // one layer at a time).
 void CloseSettings(BrowserWindowInterface* browser);
