@@ -12,8 +12,9 @@ them, open items are tracked here.
 
 ## ICLOUD-1 — iCloud Passwords can't reach its helper (needs Apple)
 
-- **Status:** open — needs Apple; owner action to request it.
+- **Status:** open — requested from Apple (PR apple/password-manager-resources#1977, opened 2026-12-15 with the owner's approval; template check passed). Then wait for a macOS update that ships the new list.
 - **Symptom (owner, 2026-12-15):** the iCloud Passwords extension says "iCloud Passwords couldn't connect to a helper application on your Mac… using a supported web browser."
 - **Cause (public sources, see AGENT_STATE checkpoint 54):** the extension talks to the native messaging host `com.apple.passwordmanager`, a helper inside macOS. Since macOS 15.5 that helper only answers browsers listed in `apple/password-manager-resources` → `quirks/web-browser-extension-distribution-information.json` (bundle id, code signing id, team id), enforced by launch constraints shipped with macOS. Ramosus (`com.wovol.ramosus`, team `RLGU65PCTU`) is not listed.
 - **Done in Ramosus:** `ramosus_native_hosts.cc` writes the host manifest into Ramosus's own `NativeMessagingHosts` folder once per launch (only if the helper exists and no manifest is there; never overwrites), so the extension finds the helper as soon as Apple allows Ramosus.
-- **Owner action:** open a pull request (or issue) on github.com/apple/password-manager-resources adding Ramosus's entry, then wait for a macOS update. Never work around it by impersonating another browser's signature.
+- **Request:** https://github.com/apple/password-manager-resources/pull/1977 — entry `com.wovol.ramosus` / `com.wovol.ramosus` / `RLGU65PCTU`, Chrome Web Store, extensions in `Application Support/Ramosus/Default/Extensions`; signing taken from the public r2 download (notarized Developer ID, zip SHA-256 08eceda2…dc00). Fork branch `WhiteStoneTak/password-manager-resources:add-ramosus`.
+- **Check when it lands:** `codesign -d -vvvv /System/Cryptexes/App/System/Library/CoreServices/PasswordManagerBrowserExtensionHelper.app/Contents/MacOS/PasswordManagerBrowserExtensionHelper` → Launch Constraints should list `com.wovol.ramosus`. Answer reviewer questions on the PR. Never work around it by impersonating another browser's signature.

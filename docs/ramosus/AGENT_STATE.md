@@ -512,3 +512,8 @@
 - Extensions: Settings › Extensions (`BuildExtensions`: icon, name, description, Options, Remove with confirm, on/off toggle; policy-locked ones not switchable; Get Extensions → Chrome Web Store; Advanced → chrome://extensions). Patch `0018-ramosus-extensions-in-settings.patch` makes `chrome::ShowExtensions` ("Manage extensions") open it. Both patches recorded in root78 with `append-after-linux-patches.py`.
 - iCloud Passwords: research (subagent, public sources only): since macOS 15.5 Apple's helper answers only browsers on `apple/password-manager-resources` quirks list (bundle id, signing id, team id via launch constraints). Ramosus writes the host manifest into its own NativeMessagingHosts (`ramosus_native_hosts.cc`, never overwrites); it works only after Apple lists `com.wovol.ramosus` / `RLGU65PCTU`. Tracked as ICLOUD-1 in ISSUES.md (owner action).
 - Verified: unit import/spaces PASS; Python 291 PASS; objects build; full app build running. Not run: real app (owner on the Mac); the card and the Extensions page have not been seen on screen yet.
+
+## Checkpoint 55 — 2026-12-15 (iCloud Passwords: asked Apple)
+
+- Owner approved posting. Opened https://github.com/apple/password-manager-resources/pull/1977 adding Ramosus to `web-browser-extension-distribution-information.json` (18 lines, appended; ajv schema valid; the repo's template check passed). Signing verified on the public r2 zip from updates.wovol.com (Identifier com.wovol.ramosus, Team RLGU65PCTU, notarized, spctl accepted).
+- Next: watch the PR for reviewer questions; after merge, a macOS update is needed (ISSUES ICLOUD-1 has the check command).
