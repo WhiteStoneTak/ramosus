@@ -517,3 +517,13 @@
 
 - Owner approved posting. Opened https://github.com/apple/password-manager-resources/pull/1977 adding Ramosus to `web-browser-extension-distribution-information.json` (18 lines, appended; ajv schema valid; the repo's template check passed). Signing verified on the public r2 zip from updates.wovol.com (Identifier com.wovol.ramosus, Team RLGU65PCTU, notarized, spctl accepted).
 - Next: watch the PR for reviewer questions; after merge, a macOS update is needed (ISSUES ICLOUD-1 has the check command).
+
+## Checkpoint 56 — 2026-12-15 (real-app check, release 3)
+
+- Owner: "go ahead, then real-app tests, then release".
+- Real app (root78 out/Default, isolated profiles, synthetic data):
+  - `check_import_sheet.py` → sheet_choose, sheet_done, one_window, no_new_profile, reimport_same, **switch_in_place** (one window through four Space switches), gallery, delete_space, clean_quit all true. `no_starter_space` was false only because the test expected the existing Home to vanish; it holds the open "alpha" page, and `RemoveStarterSpaces` keeps non-blank Spaces by design → expectation corrected.
+  - New `check_surfaces.py`: default_card true, card_dismissed true. Found and fixed: the card stayed where it first appeared after a window resize (now a ViewObserver on the page area); Chromium's "Continue where you left off" info bar (patch 0019 turns off `kSessionRestoreInfobar`). Evidence `docs/ramosus/evidence/release-3/`.
+  - **Not verified in the real app:** Settings › Extensions. Opening Settings needs the test window active; while the owner works in another app, macOS keeps focus there (System Events' frontmost by pid even brought the owner's own /Applications/Ramosus forward — same bundle id). The test now activates by pid via NSRunningApplication; still not active. Resume when the owner is away: `RAMOSUS_APP=/Volumes/Development/ramosus-verify/root78/build/src/out/Default/Ramosus.app python3 mac/tests/workspace/check_surfaces.py /tmp/ramosus-surfaces`.
+- Settings switches now expose role switch, checked state and the row's name (VoiceOver).
+- Python 294 PASS; `mac/build.sh` EXIT 0. `mac/version.json` release 3; notes `release-notes/r3.md`.
