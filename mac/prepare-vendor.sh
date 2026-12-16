@@ -1,6 +1,6 @@
 #!/bin/bash
-# Ramosus: align the local ungoogled-chromium-mac checkout (wrapper 156) with
-# the Chromium 157 core pinned in mac/vendor.json. Idempotent and fail-fast:
+# Ramosus: align the local ungoogled-chromium-mac checkout with
+# the Chromium core pinned in mac/vendor.json. Idempotent and fail-fast:
 # it refuses to run if the wrapper or core commits are not the pinned ones.
 # Local edits to the (ignored) vendor tree are only made via mac/wrapper-overlay.
 set -euo pipefail

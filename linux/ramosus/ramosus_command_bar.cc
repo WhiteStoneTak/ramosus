@@ -921,13 +921,13 @@ class CommandBar : public views::View,
     NavigateParams params(browser, match.destination_url, match.transition);
     const bool switch_to_tab = IsTabMatch(match) && !IsLittleWindow(browser);
     if (switch_to_tab) {
-      params.disposition = WindowOpenDisposition::SWITCH_TO_TAB;
+      params.disposition = WindowOpenDisposition::kSwitchToTab;
     } else if (mode_ == CommandBarMode::kNewTab) {
-      params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+      params.disposition = WindowOpenDisposition::kNewForegroundTab;
       // New tabs go to the top of the tabs, under the favorites.
       params.tabstrip_index = IndexForNewTab(browser);
     } else {
-      params.disposition = WindowOpenDisposition::CURRENT_TAB;
+      params.disposition = WindowOpenDisposition::kCurrentTab;
     }
     params.window_action = NavigateParams::WindowAction::kShowWindow;
     Navigate(&params);

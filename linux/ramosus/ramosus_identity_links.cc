@@ -431,7 +431,7 @@ void OpenAsBefore(const base::FilePath& from_path, const GURL& url) {
     return;
   }
   NavigateParams params(from, url, ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
-  params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  params.disposition = WindowOpenDisposition::kNewForegroundTab;
   params.window_action = NavigateParams::WindowAction::kShowWindow;
   Navigate(&params);
 }
@@ -456,7 +456,7 @@ void OpenInWindow(BrowserWindowInterface* window,
     SwitchSpace(window, space_id);
   }
   NavigateParams params(window, url, ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
-  params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  params.disposition = WindowOpenDisposition::kNewForegroundTab;
   params.window_action = NavigateParams::WindowAction::kShowWindow;
   Navigate(&params);
   // Also a window a handoff ordered out comes back.

@@ -1063,7 +1063,7 @@ std::optional<tabs::TabHandle> ArchiveUnpinnedTabs(
   // A new tab stays on screen, as in Arc.
   NavigateParams params(browser, GURL(chrome::kChromeUINewTabURL),
                         ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
-  params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  params.disposition = WindowOpenDisposition::kNewForegroundTab;
   // In Today, never inside a folder or an Activity.
   params.tabstrip_index = IndexForNewTab(browser);
   Navigate(&params);

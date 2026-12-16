@@ -162,7 +162,7 @@ class PeekView : public views::View,
         u"Close"));
     open_ = AddChildView(std::make_unique<ControlButton>(
         base::BindRepeating(&PeekView::Promote, base::Unretained(this),
-                            WindowOpenDisposition::NEW_FOREGROUND_TAB),
+                            WindowOpenDisposition::kNewForegroundTab),
         "maximize-2", u"Open as Tab"));
     split_ = AddChildView(std::make_unique<ControlButton>(
         base::BindRepeating(&PeekView::Dock, base::Unretained(this),
@@ -212,7 +212,7 @@ class PeekView : public views::View,
     }
     content::WebContents* page = contents_.get();
     BrowserWindowInterface* browser = browser_view_->browser();
-    Promote(WindowOpenDisposition::NEW_SPLIT_VIEW);
+    Promote(WindowOpenDisposition::kNewSplitView);
     TabStripModel* model = browser->GetTabStripModel();
     const int index = model->GetIndexOfWebContents(page);
     if (index == TabStripModel::kNoTab) {
@@ -424,8 +424,8 @@ class PeekView : public views::View,
       base::OnceCallback<void(content::NavigationHandle&)>
           navigation_handle_callback) override {
     // Links stay in Peek; new tabs and windows open in the browser.
-    if (params.disposition == WindowOpenDisposition::CURRENT_TAB ||
-        params.disposition == WindowOpenDisposition::NEW_PICTURE_IN_PICTURE) {
+    if (params.disposition == WindowOpenDisposition::kCurrentTab ||
+        params.disposition == WindowOpenDisposition::kNewPictureInPicture) {
       source->GetController().LoadURLWithParams(
           content::NavigationController::LoadURLParams(params));
       return source;
@@ -445,7 +445,7 @@ class PeekView : public views::View,
       bool user_gesture,
       bool* was_blocked) override {
     NavigateParams nav(browser_view_->browser(), std::move(new_contents));
-    nav.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+    nav.disposition = WindowOpenDisposition::kNewForegroundTab;
     Navigate(&nav);
     return nullptr;
   }
@@ -590,7 +590,7 @@ class PeekView : public views::View,
     BrowserWindowInterface* browser = browser_view_->browser();
     NavigateParams nav(browser, std::move(contents_));
     nav.disposition = disposition;
-    if (disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB) {
+    if (disposition == WindowOpenDisposition::kNewForegroundTab) {
       nav.tabstrip_index = IndexForNewTab(browser);
     }
     promoting_ = true;

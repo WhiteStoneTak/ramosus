@@ -1,9 +1,9 @@
 #!/bin/bash
-# Ramosus: prepare the Chromium 157 macOS source tree (no build).
+# Ramosus: prepare the Chromium macOS source tree (no build).
 #
 #   mac/fetch.sh
 #
-# 1. aligns the ungoogled-chromium-mac wrapper (156 tag) with the pinned 157
+# 1. aligns the ungoogled-chromium-mac wrapper with the pinned
 #    core (mac/prepare-vendor.sh, pins in mac/vendor.json),
 # 2. downloads and unpacks the Chromium source tarball (hash-verified by
 #    ungoogled's downloader), prunes binaries, applies the core patches, the

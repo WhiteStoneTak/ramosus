@@ -16,11 +16,12 @@ from the last point as before.
  
  #include <algorithm>
  #include <memory>
-@@ -1070,6 +1071,29 @@
+@@ -1080,7 +1081,30 @@
    last_point_in_screen_ = point_in_screen;
  
-   DCHECK(attached_context_);
+   CHECK(attached_context_, base::NotFatalUntil::M162);
 +
+ 
 +  // Mori: inside their own window dragged tabs never tear off. The sidebar
 +  // lights their destination; over a header, the favorites or the page the
 +  // rows wait in place (the page offers its halves for a split).
@@ -43,10 +44,10 @@ from the last point as before.
 +      }
 +    }
 +  }
- 
    TabDragContext* target_context = source_context_;
    if (detach_behavior_ == DetachBehavior::kDetachable) {
-@@ -2072,6 +2096,14 @@
+     auto [alive, context, drop_target] = GetDragTargetForPoint(point_in_screen);
+@@ -2127,6 +2151,14 @@
  
    base::WeakPtr<TabDragController> ref(weak_factory_.GetWeakPtr());
    DragState previous_state = current_state_;

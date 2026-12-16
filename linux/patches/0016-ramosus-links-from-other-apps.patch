@@ -1,14 +1,14 @@
 --- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
-@@ -4,6 +4,8 @@
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
  
  #include "chrome/browser/ui/startup/startup_browser_creator_impl.h"
- 
-+#include "chrome/browser/ui/views/ramosus/ramosus_little.h"
 +
- #include <stddef.h>
++#include "chrome/browser/ui/views/ramosus/ramosus_little.h"
  
  #include <algorithm>
+ #include <memory>
 @@ -370,6 +372,8 @@
    CHECK(profile_);
  
@@ -39,7 +39,7 @@
      // Active tab overwrites apply only to one tab per launch, and can only
      // happen if there is already a tab open to replace
      if (first_tab && browser->GetTabStripModel()->count() &&
-@@ -478,6 +496,11 @@
+@@ -479,6 +497,11 @@
      }
    }
  

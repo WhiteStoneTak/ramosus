@@ -59,12 +59,15 @@ apply_mori_patches() {
 }
 
 # ungoogled-chromium's flags plus the macOS ones, switched from an official
-# (LTO/PGO) build to a development build.
+# (LTO/PGO) build to a development build. Ramosus builds with Chromium's own
+# Rust toolchain, which ships Crubit and a complete std, so the wrapper's
+# rust_crubit_root and added_rust_stdlib_libs (for the official nightly) are
+# left out.
 write_dev_gn_args() {
     mkdir -p "${_out}"
     {
         cat "${_main}/flags.gn" "${_root}/flags.macos.gn" \
-            | grep -v -E '^(is_official_build|symbol_level|blink_symbol_level|chrome_pgo_phase|use_thin_lto|v8_use_metagen_instance_types)='
+            | grep -v -E '^(is_official_build|symbol_level|blink_symbol_level|chrome_pgo_phase|use_thin_lto|v8_use_metagen_instance_types|v8_use_metagen|rust_crubit_root|added_rust_stdlib_libs)='
         cat <<'GN'
 # --- Ramosus development overrides ---
 v8_use_metagen=false
@@ -77,6 +80,9 @@ v8_symbol_level=0
 dcheck_always_on=false
 use_thin_lto=false
 chrome_pgo_phase=0
+# Chromium ties the real chrome://credits page (third-party licence notices)
+# to official builds; a distributed app must carry them.
+generate_about_credits=true
 # The prebuilt clang reads Chromium's precompile.h as a C++20 module
 # interface; official builds use no precompiled headers either.
 enable_precompiled_headers=false
@@ -97,7 +103,8 @@ apply_mori_patches
 write_dev_gn_args
 cd "${_src}"
 
-[ -x out/Default/gn ] || ./tools/gn/bootstrap/bootstrap.py -o out/Default/gn --skip-generate-buildfiles
+# Without CXX, GN (159+) fetches its own pinned clang through cipd.
+[ -x out/Default/gn ] || CXX=clang++ ./tools/gn/bootstrap/bootstrap.py -o out/Default/gn --skip-generate-buildfiles
 ./out/Default/gn gen out/Default --fail-on-unused-args
 
 if [ "${1:-}" = "--setup-only" ]; then

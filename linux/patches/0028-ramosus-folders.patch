@@ -6,30 +6,30 @@
  
 +#include "chrome/browser/ui/views/ramosus/ramosus_folders.h"
 +
- #include "chrome/browser/ui/layout_constants.h"
- #include "chrome/browser/ui/tabs/tab_style.h"
- #include "chrome/browser/ui/views/tabs/common/dragged_tabs_container.h"
-@@ -109,6 +111,11 @@
-   node_destroyed_subscription_ = collection_node_->RegisterWillDestroyCallback(
+ #include <optional>
+ #include <vector>
+ 
+@@ -193,6 +195,11 @@
        base::BindOnce(&UnpinnedTabContainerView::ResetCollectionNode,
                       base::Unretained(this)));
-+
+ 
 +  // Mori: folder headers among the tabs (ramosus_folders.h).
 +  if (collection_node->orientation() == TabStripOrientation::kVertical) {
 +    AddChildView(mori::CreateFolderHeaders());
 +  }
- }
- 
- UnpinnedTabContainerView::~UnpinnedTabContainerView() = default;
++
+   if (orientation_ == TabStripOrientation::kVertical) {
+     auto* state_controller =
+         collection_node_->GetController()->GetStateController();
 --- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h
 +++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h
-@@ -65,6 +65,9 @@
-   void SetAvailableSpace(views::SizeBound space) { available_space_ = space; }
-   views::SizeBound available_space() const { return available_space_; }
+@@ -100,6 +100,9 @@
+   // views::View:
+   void OnDidSchedulePaint(const gfx::Rect& rect) override;
  
 +  // Mori: the folder headers (ramosus_folders.h) read the list's rows.
 +  const TabCollectionNode* collection_node() const { return collection_node_; }
 +
   private:
-   // DraggedTabsContainer:
-   views::ScrollView* GetScrollViewForContainer() const override;
+   friend class UnpinnedTabContainerViewVerticalLayout;
+   friend class UnpinnedTabContainerViewHorizontalLayout;

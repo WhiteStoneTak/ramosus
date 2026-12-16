@@ -1,14 +1,14 @@
 --- a/ui/gfx/canvas.cc
 +++ b/ui/gfx/canvas.cc
-@@ -4,6 +4,8 @@
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
  
  #include "ui/gfx/canvas.h"
- 
-+#include "chrome/browser/ui/views/ramosus/ramosus_corners.h"
 +
++#include "chrome/browser/ui/views/ramosus/ramosus_corners.h"
+ 
  #include <cmath>
  #include <limits>
- #include <string_view>
 @@ -332,8 +334,10 @@
  void Canvas::DrawRoundRect(const RectF& rect,
                             float radius,
@@ -24,15 +24,15 @@
  void Canvas::DrawPath(const SkPath& path, const cc::PaintFlags& flags) {
 --- a/ui/views/background.cc
 +++ b/ui/views/background.cc
-@@ -4,6 +4,8 @@
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
  
  #include "ui/views/background.h"
- 
-+#include "chrome/browser/ui/views/ramosus/ramosus_corners.h"
 +
++#include "chrome/browser/ui/views/ramosus/ramosus_corners.h"
+ 
  #include <algorithm>
  #include <optional>
- #include <string>
 @@ -80,7 +82,7 @@
  
      const gfx::RoundedCornersF radii = radii_.value_or(
@@ -85,7 +85,7 @@
 @@ -43,7 +45,8 @@
    // A rounded rectangle must be supplied if using this default implementation.
    std::optional<gfx::RRectF> round_rect = GetRoundRect(view);
-   DCHECK(round_rect);
+   CHECK(round_rect, base::NotFatalUntil::M163);
 -  return SkPath::RRect(SkRRect{*round_rect});
 +  // Mori: Zen's smooth corners (ramosus_corners.h).
 +  return mori::SmoothRRectPath(SkRRect{*round_rect});
@@ -103,7 +103,7 @@
  #include <math.h>
  #include <stddef.h>
  
-@@ -1349,7 +1351,9 @@
+@@ -1416,7 +1418,9 @@
           SkIntToScalar(background_info.bottom_radius)},
      };
      background_rrect.setRectRadii(gfx::RectToSkRect(bounds), radii);
@@ -114,7 +114,7 @@
    }
    const auto& config = MenuConfig::instance();
    if (type_ == Type::kHighlighted || is_alerted_ ||
-@@ -1414,13 +1418,16 @@
+@@ -1476,13 +1480,16 @@
        // Draw a plain rect clipped to the background, so the highlight follows
        // the background's curve.
        gfx::ScopedCanvas scoped_canvas(canvas);

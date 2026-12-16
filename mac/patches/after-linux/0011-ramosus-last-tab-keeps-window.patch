@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/browser_tab_strip_model_delegate.cc
 +++ b/chrome/browser/ui/browser_tab_strip_model_delegate.cc
-@@ -464,9 +464,11 @@
+@@ -467,9 +467,11 @@
      }
    }
  
@@ -15,14 +15,14 @@
  
 --- a/chrome/browser/ui/tabs/tab_strip_model.cc
 +++ b/chrome/browser/ui/tabs/tab_strip_model.cc
-@@ -3433,8 +3433,9 @@
-   if (!tabs_to_close.empty() && !closing_all_ &&
-       static_cast<int>(tabs_to_close.size()) == count() &&
-       delegate()->IsNormalWindow() &&
-+      // Ramosus: the window stays (browser_tab_strip_model_delegate.cc).
-       base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
--          "close-window-with-last-tab") == "never") {
-+          "close-window-with-last-tab") != "always") {
-     delegate()->AddTabAt(GURL(), -1, true);
+@@ -3778,8 +3778,9 @@
+       web_contents_to_close.push_back(t->GetContents());
+     }
    }
-   ReentrancyCheck reentrancy_check(&reentrancy_guard_);
++  // Ramosus: the window stays (browser_tab_strip_model_delegate.cc).
+   if (base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+-          "close-window-with-last-tab") == "never" &&
++          "close-window-with-last-tab") != "always" &&
+       !tabs_to_close.empty() && !closing_all_ &&
+       static_cast<int>(tabs_to_close.size()) == count() &&
+       delegate()->IsNormalWindow()) {

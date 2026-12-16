@@ -171,10 +171,68 @@ source_set("ramosus") {
     ]
   }
 
-  # Like Chromium's own split targets: chrome/browser and chrome/browser/ui are
-  # one circularly dependent unit, and this group carries their generated
-  # headers (resources, strings, mojo bindings, features).
-  public_deps = [ "//chrome/browser:browser_public_dependencies" ]
+  # chrome/browser and chrome/browser/ui are one circularly dependent unit.
+  # Chromium 159 dropped its browser_public_dependencies group; these are its
+  # members (generated headers: resources, strings, mojo bindings, features)
+  # that still exist.
+  public_deps = [
+    "//chrome/browser:browser_features",
+    "//chrome/browser:shell_integration",
+    "//base",
+    "//chrome/app/vector_icons",
+    "//chrome/browser/enterprise",
+    "//chrome/browser/optimization_guide:optimization_guide_on_device_model_installer",
+    "//chrome/browser/plugins",
+    "//chrome/browser/policy",
+    "//chrome/common",
+    "//chrome/common:buildflags",
+    "//chrome/common:constants",
+    "//chrome/common/compose:mojo_bindings",
+    "//chrome/services/file_util/public/mojom",
+    "//components/account_id",
+    "//components/autofill/content/browser",
+    "//components/autofill/core/browser",
+    "//components/compose/core/browser:mojo_bindings",
+    "//components/cross_device/logging",
+    "//components/enterprise/buildflags",
+    "//components/enterprise/common:files_scan_data",
+    "//components/enterprise/common/proto:legacy_tech_events_proto",
+    "//components/input",
+    "//components/media_router/common/mojom:media_controller",
+    "//components/on_device_translation/buildflags",
+    "//components/optimization_guide/core",
+    "//components/page_info",
+    "//components/page_info/core",
+    "//components/paint_preview/buildflags",
+    "//components/payments/core",
+    "//components/payments/core:error_strings",
+    "//components/policy/proto",
+    "//components/reporting/proto:configuration_file_proto",
+    "//components/safe_browsing:buildflags",
+    "//components/saved_tab_groups/proto",
+    "//components/search_engines",
+    "//components/services/storage:storage_features",
+    "//components/services/storage/public/mojom",
+    "//components/session_proto_db",
+    "//components/sharing_message",
+    "//components/supervised_user/core/browser/proto",
+    "//components/sync",
+    "//components/sync_device_info",
+    "//components/system_cpu",
+    "//components/url_deduplication",
+    "//components/user_education/common",
+    "//components/wallet/core/common:features",
+    "//components/webapps/browser",
+    "//content/public/browser",
+    "//ipc",
+    "//pdf:buildflags",
+    "//services/data_decoder/public/mojom",
+    "//services/image_annotation/public/mojom",
+    "//services/network/public/mojom",
+    "//services/screen_ai/buildflags",
+    "//sql",
+    "//ui/lottie",
+  ]
   deps = [
     "//base",
     "//chrome/app:branded_strings",
