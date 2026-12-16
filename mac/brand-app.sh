@@ -26,6 +26,13 @@ python3 "${_mac}/tools/set_bundle_version.py" "${_app}"
 # In-app updates: Sparkle and its feed (off unless mac/updates.json has one).
 python3 "${_mac}/tools/embed_sparkle.py" "${_app}"
 
+# Licence notices that must travel with the app: Ramosus/Mori (MIT) and the
+# third-party code built into the Ramosus UI (Lucide, Feather). Chromium's own
+# notices are chrome://credits (generate_about_credits in mac/build.sh).
+_repo="$(cd "${_mac}/.." && pwd)"
+cp "${_repo}/LICENSE" "${_app}/Contents/Resources/Ramosus-LICENSE.txt"
+cp "${_repo}/THIRD_PARTY_NOTICES.md" "${_app}/Contents/Resources/THIRD_PARTY_NOTICES.md"
+
 # Resource/plist changes invalidate a previously signed bundle. Re-sign nested
 # frameworks/helpers first so strict deep verification also sees valid seals.
 /usr/bin/codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime "${_app}"

@@ -228,6 +228,48 @@ void TestFileRecovery() {
   CHECK_EQ(corrupt, 1);
 }
 
+// A file from a newer Ramosus (a rollback): its contents left as they were, no
+// corrupt- copy, and the store still works in memory (STORE-DOWNGRADE-1).
+void TestNewerVersionLeftAlone() {
+  base::ScopedTempDir dir;
+  CHECK(dir.CreateUniqueTempDir());
+  const base::FilePath path = dir.GetPath().AppendASCII("Ramosus Workspace.db");
+  {
+    sql::Database db(sql::DatabaseOptions(),
+                     sql::Database::Tag("RamosusWorkspace"));
+    CHECK(db.Open(path));
+    sql::MetaTable meta;
+    CHECK(meta.Init(&db, WorkspaceStore::kVersion + 7,
+                    WorkspaceStore::kVersion + 7));
+    CHECK(db.Execute("CREATE TABLE future (x INTEGER)"));
+  }
+  {
+    WorkspaceStore store;
+    CHECK(store.Open(path) == WorkspaceStore::OpenResult::kNewerVersion);
+    CHECK(store.is_open());
+    CHECK(store.Load()->pages.empty());
+    WriteBatch batch;
+    batch.pages.push_back(MakePage("p1", Container::kRecent, 0));
+    CHECK(store.Write(batch));
+    CHECK_EQ(store.Load()->pages.size(), 1u);
+  }
+  {
+    // Its contents are as the newer build left them.
+    sql::Database db(sql::DatabaseOptions(),
+                     sql::Database::Tag("RamosusWorkspace"));
+    CHECK(db.Open(path));
+    CHECK(db.DoesTableExist("future"));
+    CHECK(!db.DoesTableExist("page"));
+    sql::MetaTable meta;
+    CHECK(meta.Init(&db, 1, 1));
+    CHECK_EQ(meta.GetVersionNumber(), WorkspaceStore::kVersion + 7);
+  }
+  base::FileEnumerator files(dir.GetPath(), false, base::FileEnumerator::FILES);
+  for (base::FilePath f = files.Next(); !f.empty(); f = files.Next()) {
+    CHECK(f.BaseName().value().find("corrupt-") == std::string::npos);
+  }
+}
+
 // Schema v1 -> v2 (NEXT_GEN_SPEC 6.8 AU-06): a v1 file keeps its pages and
 // gains the day count.
 void TestMigrationFromV1() {
@@ -382,6 +424,7 @@ int main() {
   mori::workspace::TestFailedBatchLeavesNothing();
   mori::workspace::TestFileRecovery();
   mori::workspace::TestMigrationFromV1();
+  mori::workspace::TestNewerVersionLeftAlone();
   mori::workspace::TestEvidence();
   mori::workspace::TestTrails();
   mori::workspace::TestRecipes();

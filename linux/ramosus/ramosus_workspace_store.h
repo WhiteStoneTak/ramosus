@@ -92,7 +92,10 @@ class WorkspaceStore {
   static constexpr int kCompatibleVersion = 1;
   static constexpr char kFileName[] = "Ramosus Workspace.db";
 
-  enum class OpenResult { kOk, kRecovered, kFailed };
+  // kNewerVersion: the file was written by a newer Ramosus (a rollback). It is
+  // left exactly as it is and the store runs in memory for this session, so
+  // going forward again finds the user's data where it was.
+  enum class OpenResult { kOk, kRecovered, kFailed, kNewerVersion };
 
   WorkspaceStore();
   WorkspaceStore(const WorkspaceStore&) = delete;
@@ -145,6 +148,7 @@ class WorkspaceStore {
   std::unique_ptr<sql::Database> db_;
   std::unique_ptr<sql::MetaTable> meta_;
   bool catastrophic_ = false;
+  bool newer_version_ = false;
 };
 
 }  // namespace mori::workspace

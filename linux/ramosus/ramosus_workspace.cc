@@ -186,6 +186,9 @@ void WorkspaceService::OnOpened(WorkspaceStore::OpenResult result,
   }
   if (result == WorkspaceStore::OpenResult::kRecovered) {
     LOG(WARNING) << "Ramosus Workspace database was unreadable; kept a copy";
+  } else if (result == WorkspaceStore::OpenResult::kNewerVersion) {
+    LOG(WARNING) << "Ramosus Workspace database is from a newer Ramosus; "
+                    "left untouched, nothing is saved this session";
   }
   loaded_ = true;
   // Meta values the browser side reads (kept small; see Meta()).
