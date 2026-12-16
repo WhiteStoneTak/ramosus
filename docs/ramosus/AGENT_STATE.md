@@ -535,3 +535,10 @@
 - `check_surfaces.py` (root78 out/Default, synthetic extension via --load-extension, isolated profile) → default_card, card_dismissed, **extensions_page** (name, description, Options, Remove, switch, Get Extensions, Advanced), **toggle_off** (AXSwitch "Ramosus Test Helper" 1 → 0; Options hidden and icon dimmed when off) all true. Evidence `docs/ramosus/evidence/release-3/settings-extensions*.png`.
 - Found and fixed in the same run: the category rail cut "General"/"About" short with 11 categories (tighter padding, no gaps); Chromium's "Set Ramosus as your default PDF viewer" bar (patch 0020 turns off `kPdfInfoBar`).
 - Python 296 PASS; build EXIT 0. These fixes are after release 3 (not shipped yet).
+
+## Checkpoint 58 — 2026-12-16 (acceptance matrix brought up to date)
+
+- Owner asked what is still unbuilt; the matrix had not been updated since 2026-12-12. Statuses now follow recorded runs (no new runs): 13 PASS (new: A11, A16, B01, B02, R04), 31 PARTIAL, 8 NOT RUN (A15, B05, B07, B09, C15, R02, R05, R07), 1 FAIL (R01), 1 BLOCKED (R08).
+- R01 FAIL: engine 157.0.8103.78; Chrome Stable 159 since 2026-12-08 (secondary reports). An engine update is the main release-safety gap.
+- Not built yet: Ramosus versions of permission bubbles, chrome://settings pages and the puzzle menu; ⌘⇧E, ⌘⌥E, Evidence comparison table, per-URL Share preview, Today download glow; written update rollback strategy (R06).
+- 1a3a1fc (Settings rail, patch 0020) still local, unreleased.
