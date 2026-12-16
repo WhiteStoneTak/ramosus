@@ -14,6 +14,13 @@ The full Chromium checkout and build output are local dependencies and are not
 committed to this repository. Binary redistributions of Mori should include the
 Chromium/ungoogled-chromium notices required by the build being shipped.
 
+In the macOS app these notices are the chrome://credits page, generated at
+build time from the Chromium tree (`generate_about_credits=true` in
+`mac/build.sh`; Chromium only does this by default for official builds, so
+releases 1–3 of Ramosus carried a placeholder page instead). This file and
+`LICENSE` are copied into the app as `Contents/Resources/THIRD_PARTY_NOTICES.md`
+and `Contents/Resources/Ramosus-LICENSE.txt` by `mac/brand-app.sh`.
+
 ## Mori Assets
 
 Mori includes first-party app icons and UI assets in `mac/assets/`,

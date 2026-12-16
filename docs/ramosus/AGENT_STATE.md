@@ -542,3 +542,12 @@
 - R01 FAIL: engine 157.0.8103.78; Chrome Stable 159 since 2026-12-08 (secondary reports). An engine update is the main release-safety gap.
 - Not built yet: Ramosus versions of permission bubbles, chrome://settings pages and the puzzle menu; ⌘⇧E, ⌘⌥E, Evidence comparison table, per-URL Share preview, Today download glow; written update rollback strategy (R06).
 - 1a3a1fc (Settings rail, patch 0020) still local, unreleased.
+
+## Checkpoint 59 — 2026-12-16 (engine 159 started; security, licence, rollback reviews)
+
+- Owner approved the order: engine update first, safety checks while it builds.
+- **Engine 159** on branch `build/chromium-159` (worktree `/Volumes/Development/Projects/ramosus-159`, vendor tree `/Volumes/Development/ramosus-verify/root159`, commit 229d895): pins ungoogled 159.0.8154.58-1 + wrapper 159.0.8154.58-1.1; 157 hand-port replaced by the 159 wrapper's crashpad/clang-format/Safe Browsing patches; all 79 Ramosus patches rebased with `mac/tools/rebase_patches.py` (state in `/Volumes/Development/ramosus-verify/rebase159/`); `gn gen` OK. Full compile running: `/Volumes/Development/ramosus-verify/build159.log` (`ninja -k 0`).
+- Resume 159: when the build ends, `grep -E "^FAILED|error:" /Volumes/Development/ramosus-verify/build159.log`, fix in the worktree (Ramosus code in `linux/ramosus`, patch fixes in the tree then regenerate that patch), rebuild with `cd /Volumes/Development/ramosus-verify/root159/build/src && ninja -C out/Default -j 10 -k 0 chrome`, then `mac/brand-app.sh`, unit tests, real-app checks.
+- **Licence gap (A14/R03):** releases 1–3 carry Chromium's placeholder chrome://credits page. Fixed in build scripts (`generate_about_credits=true`; LICENSE + THIRD_PARTY_NOTICES copied into the app; test_licence_contract). Not yet verified on a built app.
+- Reviews: `docs/ramosus/SECURITY_PRIVACY_REVIEW.md` (A15 PASS, R02/R07 PARTIAL), `docs/ramosus/ROLLBACK.md` (R06). New issue STORE-DOWNGRADE-1.
+- Python 299 PASS (main branch), 296 PASS (159 branch).

@@ -77,6 +77,9 @@ v8_symbol_level=0
 dcheck_always_on=false
 use_thin_lto=false
 chrome_pgo_phase=0
+# Chromium ties the real chrome://credits page (third-party licence notices)
+# to official builds; a distributed app must carry them.
+generate_about_credits=true
 # The prebuilt clang reads Chromium's precompile.h as a C++20 module
 # interface; official builds use no precompiled headers either.
 enable_precompiled_headers=false
