@@ -7,7 +7,6 @@
 #define CHROME_BROWSER_UI_VIEWS_RAMOSUS_RAMOSUS_WINDOW_EVENTS_H_
 
 #include <memory>
-#include <set>
 
 #include "ui/events/types/event_type.h"
 
@@ -28,7 +27,7 @@ namespace mori {
 std::unique_ptr<views::EventMonitor> MonitorWindow(
     ui::EventObserver* observer,
     views::Widget* widget,
-    const std::set<ui::EventType>& types);
+    ui::EventTypeSet types);
 
 // Whether `event`, from MonitorWindow(), happened in `widget`'s window.
 // Located events from it are then in the window's coordinates.

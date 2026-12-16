@@ -16,7 +16,6 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
-#include "chrome/browser/ui/tab_helpers.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -65,15 +64,6 @@
 #include "ui/views/view_observer.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
-
-// Link Preview's name in tab_helpers.h, which lets a previewed page be
-// adopted as a tab-to-be. Peek is the same thing.
-class PreviewTab {
- public:
-  static void Adopt(content::WebContents* contents) {
-    TabHelpers::AttachTabHelpers(contents);
-  }
-};
 
 namespace mori {
 namespace {
@@ -256,7 +246,10 @@ class PeekView : public views::View,
     content::WebContents::CreateParams params(
         browser_view_->browser()->GetProfile());
     contents_ = content::WebContents::Create(params);
-    PreviewTab::Adopt(contents_.get());
+    // Chromium 159 attaches the per-tab helpers (TabFeatures) when a page
+    // becomes a tab; a peeked page gets them once promoted. Until then it
+    // has none: permission requests from it show no prompt and are not
+    // granted (PermissionContextBase answers ASK without a request manager).
     contents_->SetDelegate(this);
     web_view_->SetWebContents(contents_.get());
     content::NavigationController::LoadURLParams load(url);

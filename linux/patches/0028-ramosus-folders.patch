@@ -23,13 +23,12 @@
          collection_node_->GetController()->GetStateController();
 --- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h
 +++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h
-@@ -100,6 +100,9 @@
-   // views::View:
-   void OnDidSchedulePaint(const gfx::Rect& rect) override;
+@@ -95,5 +95,8 @@
+   // Runs `callback` when horizontal paint is scheduled in the leading overlap.
+   base::CallbackListSubscription RegisterLeadingEdgePaintScheduledCallback(
+       base::RepeatingClosure callback);
  
 +  // Mori: the folder headers (ramosus_folders.h) read the list's rows.
 +  const TabCollectionNode* collection_node() const { return collection_node_; }
 +
-  private:
-   friend class UnpinnedTabContainerViewVerticalLayout;
-   friend class UnpinnedTabContainerViewHorizontalLayout;
+  protected:

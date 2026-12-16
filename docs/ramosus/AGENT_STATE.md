@@ -551,3 +551,12 @@
 - **Licence gap (A14/R03):** releases 1–3 carry Chromium's placeholder chrome://credits page. Fixed in build scripts (`generate_about_credits=true`; LICENSE + THIRD_PARTY_NOTICES copied into the app; test_licence_contract). Not yet verified on a built app.
 - Reviews: `docs/ramosus/SECURITY_PRIVACY_REVIEW.md` (A15 PASS, R02/R07 PARTIAL), `docs/ramosus/ROLLBACK.md` (R06). New issue STORE-DOWNGRADE-1.
 - Python 299 PASS (main branch), 296 PASS (159 branch).
+
+## Checkpoint 60 — 2026-12-16 (Chromium 159 compiles, unit tests pass)
+
+- Branch `build/chromium-159`, worktree `/Volumes/Development/Projects/ramosus-159`, vendor `/Volumes/Development/ramosus-verify/root159`.
+- First full compile: 4 failures, all fixed — `0007`/`0028` (folder rows read the container through `UnpinnedTabContainerView()`; `collection_node()` moved to public), `ramosus_window_events` (`ui::EventTypeSet`), `ramosus_peek.cc` (159 removed `TabHelpers`/`PreviewTab`; Peek pages get helpers only when promoted — ISSUES PEEK-159-HELPERS). Edited patches round-trip against the tree; marker `root159/build/mori-patches.sha256` updated.
+- Rebuild: `ninja chrome` EXIT 0 (`build159b.log`). `brand-app.sh`: CFBundleVersion 8154.58.3, licence files in `Contents/Resources`, chrome://credits real (`gen/components/resources/about_credits.html`, 475 entries, no placeholder).
+- Unit tests: `out/Tests` (`gn gen --root-target=//chrome/browser/ui/views/ramosus/tests`, build the 17 executables by name — `tests:all` pulls base_unittests data and fails). 17/17 PASS. Python 299 PASS.
+- Not done: real-app run of the 159 app (paused while the owner uses the Mac), Sparkle (`mac/fetch-sparkle.sh` not run in this tree), release.
+- Next: when the Mac is free, launch `root159/build/src/out/Default/Ramosus.app` with a fresh `--user-data-dir` and run the e2e set + PEEK-159-HELPERS checks; then owner decides on release 4 on 159.

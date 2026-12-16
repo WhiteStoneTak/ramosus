@@ -14,7 +14,7 @@ namespace mori {
 std::unique_ptr<views::EventMonitor> MonitorWindow(
     ui::EventObserver* observer,
     views::Widget* widget,
-    const std::set<ui::EventType>& types) {
+    ui::EventTypeSet types) {
 #if defined(USE_AURA)
   // A window monitor misses events over the page, a window of its own.
   return views::EventMonitor::CreateApplicationMonitor(

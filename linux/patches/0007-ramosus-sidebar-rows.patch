@@ -196,8 +196,8 @@
 +  // Mori: a depth-first folder tree, then Add Tab, then ordinary tabs.
 +  std::vector<mori::FolderRow> rows;
 +  if (collapse_state == tabs::VerticalTabStripCollapseState::kExpanded) {
-+    rows = mori::GetFolderRows(tab_container_view,
-+                                tab_container_view->collection_node_);
++    rows = mori::GetFolderRows(&UnpinnedTabContainerView(),
++                                UnpinnedTabContainerView().collection_node_);
 +  } else {
 +    for (auto* child : children) {
 +      rows.push_back({child, false, 0});
@@ -230,7 +230,7 @@
    }
  
 +  for (views::View* header :
-+       mori::GetUnplacedFolderHeaders(tab_container_view, rows)) {
++       mori::GetUnplacedFolderHeaders(&UnpinnedTabContainerView(), rows)) {
 +    layouts.child_layouts.emplace_back(header, false, gfx::Rect());
 +  }
 +

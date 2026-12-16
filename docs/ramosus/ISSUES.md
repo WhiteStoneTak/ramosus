@@ -24,3 +24,11 @@ them, open items are tracked here.
 - **Status:** fixed in code 2026-12-16 (not in a release yet): `OpenResult::kNewerVersion` leaves the file as it is and runs the store in memory for that session; unit test `TestNewerVersionLeftAlone` in `ramosus_workspace_store_tests` PASS. Releases 1–3 still have the old behaviour.
 - **What happens:** `WorkspaceStore::Open` treats a store with a newer compatible version like a damaged file: it moves it to `Ramosus Workspace.db.corrupt-<seconds>` and creates an empty one. Nothing is deleted, but after a rollback the user's Activities, Later, Archive and Rewind are gone from view, and upgrading again opens the new empty store, not the kept one.
 - **Fix to make:** return a distinct result for "newer version" and run without the store (in memory, read-only UI) instead of moving the file; keep the move only for real corruption. Add a unit test in `ramosus_workspace_store_tests`.
+
+## PEEK-159-HELPERS — a peeked page has no per-tab helpers on Chromium 159
+
+- **Status:** open — 159 branch only (`build/chromium-159`); needs a real-app check.
+- **What changed:** Chromium 159 removed `TabHelpers::AttachTabHelpers` (and Link Preview's `PreviewTab`, which Peek borrowed). Per-tab helpers are now created by `TabFeatures::Init` when a page becomes a tab. Peek's page is not a tab, so until it is promoted ("Open as tab", docking) it has none.
+- **Effect (from source, not yet seen in the app):** no permission prompt in Peek; `PermissionContextBase` answers ASK when there is no `PermissionRequestManager`, so nothing is granted. Also no autofill/passwords, translate, find-in-page helpers or zoom controller in Peek. Promoting the page creates all of them.
+- **To check in the real app:** a page opens and navigates in Peek; a permission request from it is not granted and nothing crashes; `alert()` in Peek; promote to a tab, then the permission prompt works.
+- **Possible follow-up:** attach a short, safe list of helpers (content settings, zoom) in `PeekView::Open` if the check shows a page that misbehaves.
