@@ -21,6 +21,6 @@ them, open items are tracked here.
 
 ## STORE-DOWNGRADE-1 — an older build sets the workspace store aside
 
-- **Status:** open (found 2026-12-16 while writing ROLLBACK.md).
+- **Status:** fixed in code 2026-12-16 (not in a release yet): `OpenResult::kNewerVersion` leaves the file as it is and runs the store in memory for that session; unit test `TestNewerVersionLeftAlone` in `ramosus_workspace_store_tests` PASS. Releases 1–3 still have the old behaviour.
 - **What happens:** `WorkspaceStore::Open` treats a store with a newer compatible version like a damaged file: it moves it to `Ramosus Workspace.db.corrupt-<seconds>` and creates an empty one. Nothing is deleted, but after a rollback the user's Activities, Later, Archive and Rewind are gone from view, and upgrading again opens the new empty store, not the kept one.
 - **Fix to make:** return a distinct result for "newer version" and run without the store (in memory, read-only UI) instead of moving the file; keep the move only for real corruption. Add a unit test in `ramosus_workspace_store_tests`.

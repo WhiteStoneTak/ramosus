@@ -189,6 +189,7 @@ void WorkspaceStore::OnError(int error, sql::Statement* statement) {
 WorkspaceStore::OpenResult WorkspaceStore::Open(const base::FilePath& path) {
   auto try_open = [&]() {
     catastrophic_ = false;
+    newer_version_ = false;
     meta_.reset();
     db_ = std::make_unique<sql::Database>(
         sql::DatabaseOptions().set_wal_mode(true),
@@ -199,6 +200,12 @@ WorkspaceStore::OpenResult WorkspaceStore::Open(const base::FilePath& path) {
   };
   if (try_open()) {
     return OpenResult::kOk;
+  }
+  if (newer_version_) {
+    // Not damaged, just newer: never move or write it (STORE-DOWNGRADE-1).
+    db_.reset();
+    meta_.reset();
+    return OpenInMemory() ? OpenResult::kNewerVersion : OpenResult::kFailed;
   }
   // Keep what could not be read; never delete it.
   db_.reset();
@@ -240,6 +247,7 @@ bool WorkspaceStore::InitSchema() {
   if (meta_->GetCompatibleVersionNumber() > kVersion) {
     // Written by a newer Ramosus: do not touch it.
     LOG(ERROR) << "Ramosus Workspace database is from a newer version";
+    newer_version_ = true;
     return false;
   }
   // v1 -> v2: the page table gains the AU-06 day count. A new file gets the

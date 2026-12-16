@@ -47,12 +47,13 @@ Fix forward, or rebuild the last good code, as a new release:
 A newer release may have written data an older build does not read:
 
 - Ramosus's own store (`Ramosus Workspace.db`): an older build that finds a
-  newer schema logs "Ramosus Workspace database is from a newer version",
-  treats the file like an unreadable one, moves it aside as
-  `Ramosus Workspace.db.corrupt-<seconds>` (never deleted) and starts with an
-  empty store (`WorkspaceStore::Open`). The data survives on disk, but the
-  user no longer sees their Activities, Later, Archive and Rewind, and going
-  forward again does not bring them back automatically (ISSUES: STORE-DOWNGRADE-1).
+  newer schema leaves the file untouched and runs the store in memory for that
+  session (`OpenResult::kNewerVersion`): the user sees no Activities, Later,
+  Archive or Rewind while on the older build, nothing they do there is saved
+  to the store, and going forward again finds their data where it was. This
+  is fixed after release 3 (STORE-DOWNGRADE-1): releases 1–3 instead move the
+  file aside as `Ramosus Workspace.db.corrupt-<seconds>` and start empty, so a
+  rollback to them hides the data until the file is put back by hand.
   Spaces also live in `Ramosus Spaces.json`, which older builds read (they
   ignore fields they do not know).
 - Chromium's profile: Chromium's own handling applies when an older build opens
