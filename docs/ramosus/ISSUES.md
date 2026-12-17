@@ -27,8 +27,15 @@ them, open items are tracked here.
 
 ## PEEK-159-HELPERS — a peeked page has no per-tab helpers on Chromium 159
 
-- **Status:** open — 159 branch only (`build/chromium-159`); needs a real-app check.
+- **Status:** checked in the real app 2026-12-17 (e2e `test_peek_page_gets_no_permission_until_promoted` PASS): no prompt and nothing granted in Peek, no crash; after Open as Tab the prompt appears and Never allow delivers `denied`. Kept open as a behaviour change from 157 (157 prompted in Peek); `alert()` in Peek not checked.
 - **What changed:** Chromium 159 removed `TabHelpers::AttachTabHelpers` (and Link Preview's `PreviewTab`, which Peek borrowed). Per-tab helpers are now created by `TabFeatures::Init` when a page becomes a tab. Peek's page is not a tab, so until it is promoted ("Open as tab", docking) it has none.
 - **Effect (from source, not yet seen in the app):** no permission prompt in Peek; `PermissionContextBase` answers ASK when there is no `PermissionRequestManager`, so nothing is granted. Also no autofill/passwords, translate, find-in-page helpers or zoom controller in Peek. Promoting the page creates all of them.
 - **To check in the real app:** a page opens and navigates in Peek; a permission request from it is not granted and nothing crashes; `alert()` in Peek; promote to a tab, then the permission prompt works.
 - **Possible follow-up:** attach a short, safe list of helpers (content settings, zoom) in `PeekView::Open` if the check shows a page that misbehaves.
+
+## CHECK-SEVERITY-1 — non-fatal Chromium checks crash Ramosus builds
+
+- **Status:** fixed on `build/chromium-159` 2026-12-17 (patch `mac/patches/after-linux/0021-ramosus-not-fatal-checks-as-official.patch`); releases 1–3 (157) still have the old behaviour.
+- **Cause:** Ramosus builds use `is_official_build=false`. There, `base/check.cc` makes `DUMP_WILL_BE_CHECK` and `CHECK(..., base::NotFatalUntil::Mxxx)` fatal; in Chrome's official builds they only log. Chromium 159 turned a `Label` DCHECK (subpixel text must sit on an opaque layer) into `CHECK(..., NotFatalUntil::M163)`, and every Ramosus page sheet (Space name dialog, import preview, folders…) crashed the browser on open. Seen in the real app: `FATAL:ui/views/controls/label.cc:1009`, 14 of 30 e2e tests failed (16/30 passed).
+- **Fix:** patch 0021 gives release builds (DCHECK off) official-build severity, an ERROR in the log; real `CHECK`s without a milestone stay fatal. The e2e runner fails a test whose browser log has `Check failed`, so such paths are still found. Root cause in Ramosus: page sheets paint to a transparent layer; `ramosus_overlay.cc` now turns off subpixel text for every label in a sheet (`SheetHost`).
+- **Releases 1–3:** the same code is there (`root78/base/check.cc`), so any such check a user reaches crashes the browser. Not known to be reached on 157 (24/24 e2e there).

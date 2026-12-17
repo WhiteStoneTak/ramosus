@@ -158,6 +158,9 @@ class Fixture:
                 elif name == "peeklink":
                     body = (b'<!doctype html><title>peeklink</title><a id="l" href="/target.html" '
                             b'style="display:block;position:absolute;left:10px;top:10px;width:300px;height:100px">open</a>')
+                elif name == "peekperm":
+                    body = (b'<!doctype html><title>peekperm</title><a id="l" href="/perm.html" '
+                            b'style="display:block;position:absolute;left:10px;top:10px;width:300px;height:100px">open</a>')
                 elif name == "cookie":
                     body = b"<!doctype html><title>cookie</title><script>document.cookie='k=v; path=/'</script>"
                 else:

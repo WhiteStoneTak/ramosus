@@ -50,6 +50,17 @@ class Context:
         self.fixture.stop()
 
 
+def check_failures(ctx) -> list[str]:
+    found = []
+    for app in ctx._apps:
+        try:
+            text = Path(app.log).read_text(errors="replace")
+        except OSError:
+            continue
+        found += [l.strip() for l in text.splitlines() if "Check failed" in l or "DUMP_WILL_BE_CHECK" in l]
+    return found
+
+
 def discover():
     tests = []
     for path in sorted(HERE.glob("test_*.py")):
@@ -89,6 +100,12 @@ def main() -> int:
             verdict, detail = "FAIL", str(e) or traceback.format_exc(limit=2)
         except Exception:
             verdict, detail = "FAIL", traceback.format_exc(limit=4)
+        # A failed CHECK that release builds only log (base/check.cc, patch
+        # after-linux/0021) is still a bug: fail the test and show it.
+        if verdict == "PASS":
+            checks = check_failures(ctx)
+            if checks:
+                verdict, detail = "FAIL", "browser logged: " + " | ".join(checks[:3])
         if verdict != "PASS":
             failed += 1
             for app in ctx._apps:

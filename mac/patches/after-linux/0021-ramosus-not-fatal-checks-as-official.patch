@@ -1,0 +1,19 @@
+Ramosus: DUMP_WILL_BE_CHECK and NotFatalUntil checks log instead of crashing in
+release builds, as in Chrome official builds. Chromium 159 turned a Label
+DCHECK into CHECK(..., NotFatalUntil::M163), which crashes non-official builds
+when a Ramosus dialog opens. mac/tests/e2e fails on any "Check failed" line.
+
+--- a/base/check.cc
++++ b/base/check.cc
+@@ -60,7 +60,10 @@
+     ;
+ 
+ LogSeverity GetDumpSeverity() {
+-#if defined(OFFICIAL_BUILD)
++#if defined(OFFICIAL_BUILD) || !DCHECK_IS_ON()
++  // Ramosus: release builds are not OFFICIAL_BUILD, but users run them. Treat
++  // DUMP_WILL_BE_CHECK and NotFatalUntil checks as Chrome's official builds do
++  // (an error in the log, no crash). The e2e suite fails on any such line.
+   return DCHECK_IS_ON() ? LOGGING_DCHECK : LOGGING_ERROR;
+ #else
+   // Crash outside official builds (outside user-facing builds) to detect

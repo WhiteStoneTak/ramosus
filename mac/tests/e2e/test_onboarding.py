@@ -72,6 +72,14 @@ def diagnostic(app, label):
         (app.profile.parent / f"{label}-capture-error.txt").write_text(str(error))
 
 
+def evidence(app, label):
+    """A window capture for the record; a missing capture is not a failure."""
+    try:
+        app.screenshot(app.profile.parent / f"{label}.png")
+    except Exception as error:
+        (app.profile.parent / f"{label}-capture-error.txt").write_text(str(error))
+
+
 def bring(app):
     diagnostic(app, "before-get-started")
     try:
@@ -129,10 +137,10 @@ def test_welcome_back_and_start_fresh(ctx):
     app.press("AXRadioButton", "Teal")
     app.press("AXButton", "Continue")
     app.press("AXRadioButton", "Peek")
-    app.screenshot(app.profile.parent / "three-ideas-peek-teal.png")
+    evidence(app, "three-ideas-peek-teal")
     app.press("AXButton", "Continue")
     app.press("AXRadioButton", "Start fresh")
-    app.screenshot(app.profile.parent / "bring.png")
+    evidence(app, "bring")
     app.press("AXButton", "Continue")
     app.wait(lambda: "Open Ramosus" in names(app, "AXButton"), 10, "all set")
     app.press("AXButton", "Open Ramosus")
@@ -167,7 +175,7 @@ def test_welcome_continue_imports_arc_with_preview(ctx):
     app.press("AXButton", "Continue")
     app.wait(lambda: "Open Ramosus" in names(app, "AXButton"), 10, "all set")
     app.press("AXButton", "Open Ramosus")
-    app.wait(lambda: "2 Spaces, 4 tabs" in dialog_text(app), 15,
+    app.wait(lambda: "2 Spaces · 4 tabs" in dialog_text(app), 15,
              "import preview")
     record = outcome(app)
     assert record["completed"] is True

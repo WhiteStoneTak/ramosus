@@ -319,9 +319,13 @@ class ImportCard : public views::Button {
  private:
   void Toggle();
   void UpdateAccessibility() {
-    GetViewAccessibility().SetName(card_.title + u", " +
-                                   DestinationText(card_) + u", " +
-                                   Summary(card_));
+    // The Space chips are drawn, not views: their names go in the card's.
+    std::u16string name = card_.title + u", " + DestinationText(card_) +
+                          u", " + Summary(card_);
+    for (size_t i = 0; i < card_.spaces.size(); ++i) {
+      name += (i == 0 ? u": " : u", ") + card_.spaces[i].name;
+    }
+    GetViewAccessibility().SetName(name);
     if (toggles_ && choosing_) {
       GetViewAccessibility().SetRole(ax::mojom::Role::kCheckBox);
       GetViewAccessibility().SetCheckedState(
@@ -430,6 +434,10 @@ class ImportSheetView : public views::View, public ImportSheetController {
         opened_(base::TimeTicks::Now()) {
     GetViewAccessibility().SetRole(ax::mojom::Role::kDialog);
     GetViewAccessibility().SetName(spec_.title);
+    // The explanation under the title is painted; VoiceOver reads it here.
+    if (!spec_.subtitle.empty()) {
+      GetViewAccessibility().SetDescription(spec_.subtitle);
+    }
     ramosus_icon_ = RamosusAppIcon();
     title_ = spec_.title;
     subtitle_ = spec_.subtitle;
@@ -518,6 +526,7 @@ class ImportSheetView : public views::View, public ImportSheetController {
     title_ = title;
     subtitle_ = message;
     GetViewAccessibility().SetName(title_);
+    GetViewAccessibility().SetDescription(subtitle_);
     primary_->SetLabel(u"Done");
     primary_->SetEnabled(true);
     cancel_->SetVisible(false);

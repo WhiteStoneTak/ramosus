@@ -28,7 +28,17 @@ def arc_export(fixture):
 
 
 def dialog_text(app):
-    return " ".join((n or d) for _, r, n, d, v in app.ax() if r == "AXStaticText")
+    """Text the import sheet exposes: it paints its text, so it is in the
+    names and descriptions of the dialog and its cards (and any static text)."""
+    return " | ".join(" ".join(x for x in (n, d) if x) for _, r, n, d, v in app.ax()
+                      if r in ("AXStaticText", "AXGroup") and (n or d))
+
+
+def preview_open(app):
+    return "Import from Arc" in dialog_text(app) and "Import" in app.ax_names("AXButton")
+
+
+PREVIEW = "2 Spaces · 4 tabs · 2 folders: Work, Play"
 
 
 def start_with_export(ctx, name="profile", content=None):
@@ -40,21 +50,30 @@ def start_with_export(ctx, name="profile", content=None):
     return app
 
 
+def close_finished_sheet(app):
+    """After an import the sheet shows the result with a Done button."""
+    app.wait(lambda: "Done" in app.ax_names("AXButton"), 20, "import finished")
+    app.press("AXButton", "Done")
+    app.wait(lambda: "Done" not in app.ax_names("AXButton"), 10, "sheet closed")
+
+
 def test_arc_import_preview_spaces_and_rerun(ctx):
     app = start_with_export(ctx)
     app.command("import tabs from arc")
-    app.wait(lambda: "Import from Arc?" in dialog_text(app) or "Spaces," in dialog_text(app), 15, "preview dialog")
+    app.wait(lambda: preview_open(app), 15, "preview dialog")
     text = dialog_text(app)
-    assert "2 Spaces, 4 tabs, 2 folders and 0 favorites from Arc" in text, text
+    assert PREVIEW in text, text
     # Cancel changes nothing.
     app.key("escape")
-    app.wait(lambda: "Spaces," not in dialog_text(app), 5, "dialog closed")
+    app.wait(lambda: not preview_open(app), 5, "dialog closed")
     assert app.spaces() == ["Home"], app.spaces()
     # Confirm: two new Spaces, named after the source's.
     app.command("import tabs from arc")
-    app.wait(lambda: "Spaces," in dialog_text(app), 15, "preview dialog again")
-    app.key("return")
-    app.wait(lambda: app.spaces() == ["Home", "Work", "Play"], 15, "imported Spaces")
+    app.wait(lambda: preview_open(app), 15, "preview dialog again")
+    app.press("AXButton", "Import")
+    # Imported Spaces come first, in Arc's order (the sheet says so).
+    app.wait(lambda: app.spaces() == ["Work", "Play", "Home"], 15, "imported Spaces")
+    close_finished_sheet(app)
     store = read_store(app)
     work = next(s for s in store["spaces"] if s["name"] == "Work")
     play = next(s for s in store["spaces"] if s["name"] == "Play")
@@ -72,11 +91,11 @@ def test_arc_import_preview_spaces_and_rerun(ctx):
     app.press_space("Home")
     app.wait(lambda: app.titles() == ["one"], 15, "back on Home")
     app.command("import tabs from arc")
-    app.wait(lambda: "Spaces," in dialog_text(app), 15, "preview dialog third time")
-    app.key("return")
-    app.wait(lambda: "Spaces," not in dialog_text(app), 10, "dialog closed")
+    app.wait(lambda: preview_open(app), 15, "preview dialog third time")
+    app.press("AXButton", "Import")
+    close_finished_sheet(app)
     names = [s["name"] for s in read_store(app)["spaces"]]
-    assert names == ["Home", "Work", "Play"], names
+    assert names == ["Work", "Play", "Home"], names
     after = json.dumps(read_store(app)["spaces"], sort_keys=True)
     assert [len(s["tabs"]) for s in json.loads(after)] == [len(s["tabs"]) for s in json.loads(before)]
 
@@ -86,7 +105,7 @@ def test_arc_import_rejects_damaged_input(ctx):
     app.command("import tabs from arc")
     import time
     time.sleep(3)
-    assert "Spaces," not in dialog_text(app)           # No preview for nothing.
+    assert not preview_open(app)                       # No preview for nothing.
     assert app.spaces() == ["Home"]
     assert app.titles() == ["one"]                     # The window is untouched.
     # And a well-formed file with nothing in it.
@@ -94,5 +113,5 @@ def test_arc_import_rejects_damaged_input(ctx):
     app = start_with_export(ctx, name="profile2", content='{"sidebar":{"containers":[]}}')
     app.command("import tabs from arc")
     time.sleep(3)
-    assert "Spaces," not in dialog_text(app)
+    assert not preview_open(app)
     assert app.spaces() == ["Home"]

@@ -184,7 +184,7 @@
  }
  
  }  // namespace
-@@ -269,12 +272,13 @@
+@@ -269,18 +272,21 @@
        // the outline thickness on both sides of the FocusRing.
        paint.setStrokeWidth(halo_thickness_ + 2 * kOutlineThickness);
        paint.setColor(GetCascadingBackgroundColor(this));
@@ -200,7 +200,16 @@
  }
  
  SkRRect FocusRing::GetRingRoundRect() const {
-@@ -298,7 +302,23 @@
+   const SkPath path = GetPath();
+ 
+-  CHECK(IsPathUsable(path), base::NotFatalUntil::M163);
++  // Mori: a smooth-cornered path (ramosus_corners.h) is neither a rect, an
++  // oval nor a round rect; the !isRRect() branch below handles it.
++  CHECK(!path.isEmpty(), base::NotFatalUntil::M163);
+   CHECK_EQ(GetFlipCanvasOnPaintForRTLUI(),
+            parent()->GetFlipCanvasOnPaintForRTLUI(), base::NotFatalUntil::M163);
+ 
+@@ -298,7 +304,23 @@
      return SkRRect::MakeOval(gfx::RectFToSkRect(rect));
    }
  

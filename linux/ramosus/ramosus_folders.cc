@@ -535,6 +535,12 @@ class FolderNameLabel : public views::Label {
   METADATA_HEADER(FolderNameLabel, views::Label)
 
  public:
+  FolderNameLabel() {
+    // The sidebar is glass and folder rows move on transparent layers: no
+    // opaque pixels under the text, so no subpixel text (label.cc checks it).
+    SetSubpixelRenderingEnabled(false);
+  }
+
   bool IsOverText(const gfx::Point& point) const {
     gfx::Rect text = GetTextBounds();
     text.Intersect(GetLocalBounds());

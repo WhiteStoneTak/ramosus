@@ -560,3 +560,12 @@
 - Unit tests: `out/Tests` (`gn gen --root-target=//chrome/browser/ui/views/ramosus/tests`, build the 17 executables by name — `tests:all` pulls base_unittests data and fails). 17/17 PASS. Python 299 PASS.
 - Not done: real-app run of the 159 app (paused while the owner uses the Mac), Sparkle (`mac/fetch-sparkle.sh` not run in this tree), release.
 - Next: when the Mac is free, launch `root159/build/src/out/Default/Ramosus.app` with a fresh `--user-data-dir` and run the e2e set + PEEK-159-HELPERS checks; then owner decides on release 4 on 159.
+
+## Checkpoint 61 — 2026-12-17 (159 build checked in the real app: e2e 31/31)
+
+- First real-app run of the 159 build: 16/30. The same failing test passed on the 157 build, so it was a regression: the browser crashed on opening any page sheet — `FATAL:ui/views/controls/label.cc:1009` (a 157 DCHECK became `CHECK(..., NotFatalUntil::M163)`, fatal in non-official builds).
+- Fixes: `mac/patches/after-linux/0021-ramosus-not-fatal-checks-as-official.patch` (DUMP_WILL_BE_CHECK / NotFatalUntil log like official builds when DCHECKs are off; ISSUES CHECK-SEVERITY-1 — releases 1–3 have the fatal behaviour); `mac/tests/e2e/run.py` fails any test whose browser log has `Check failed`; `ramosus_overlay.cc` `SheetHost` turns off subpixel text in page sheets; `FolderNameLabel` the same; patch 0029 accepts smooth-corner focus-ring paths (`CHECK(!path.isEmpty())`).
+- Stale tests (failed on 157 too): import sheet redesign (text in AX names/descriptions, `·` summary, Done button, imported Spaces before Home in Arc's order) and two onboarding screenshots made best-effort. Import sheet now exposes its subtitle and the Space names to VoiceOver.
+- New e2e: `test_peek_page_gets_no_permission_until_promoted`, `test_licence.test_credits_page_is_the_real_one`.
+- Results: e2e 31/31 PASS (`/Volumes/Development/ramosus-verify/e2e159d.log`) + `test_licence` PASS; Python 302 PASS; C++ unit tests 17/17 (checkpoint 60, no change to their code).
+- Not done: Sparkle in the 159 build (`mac/fetch-sparkle.sh`), notarized release 4 (owner decision), merging `build/chromium-159` into the release branch, invalid-certificate page check.

@@ -7,6 +7,8 @@
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/theme_copying_widget.h"
+#include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
 #include "ui/compositor/layer.h"
@@ -15,14 +17,45 @@
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/shadow_value.h"
 #include "ui/gfx/skia_paint_util.h"
+#include "ui/views/controls/label.h"
 #include "ui/views/layout/fill_layout.h"
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
+#include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 
 namespace mori {
 namespace {
 DEFINE_UI_CLASS_PROPERTY_KEY(int, kPageOverlayLayerKey, 0)
+
+void NoSubpixelText(views::View* view) {
+  if (auto* label = views::AsViewClass<views::Label>(view)) {
+    label->SetSubpixelRenderingEnabled(false);
+  }
+  for (views::View* child : view->children()) {
+    NoSubpixelText(child);
+  }
+}
+
+// A page sheet's host paints to a transparent layer, so text in it has no
+// opaque pixels under it: subpixel (LCD) text would sample wrong colours, and
+// Chromium 159 checks for it (label.cc, NotFatalUntil::M163). Every label in
+// the sheet, including ones added later, draws grayscale text instead.
+class SheetHost : public views::View {
+  METADATA_HEADER(SheetHost, views::View)
+
+ public:
+  void ViewHierarchyChanged(
+      const views::ViewHierarchyChangedDetails& details) override {
+    views::View::ViewHierarchyChanged(details);
+    if (details.is_add) {
+      NoSubpixelText(details.child);
+    }
+  }
+};
+
+BEGIN_METADATA(SheetHost)
+END_METADATA
 }  // namespace
 
 void PlaceChildWidget(BrowserView* browser_view,
@@ -63,7 +96,7 @@ Overlay::Overlay(BrowserView* browser_view,
                static_cast<int>(layer)) {
       ++index;
     }
-    auto host = std::make_unique<views::View>();
+    auto host = std::make_unique<SheetHost>();
     host->SetProperty(kPageOverlayLayerKey, static_cast<int>(layer));
     host->SetProperty(views::kViewIgnoredByLayoutKey, true);
     host->SetLayoutManager(std::make_unique<views::FillLayout>());

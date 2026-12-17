@@ -56,3 +56,27 @@ def test_peek_open_dismiss_promote_split(ctx):
 
 def test_peek_with_reduced_motion(ctx):
     exercise(ctx, ["--force-prefers-reduced-motion"])
+
+
+def test_peek_page_gets_no_permission_until_promoted(ctx):
+    """PEEK-159-HELPERS: on Chromium 159 a peeked page has no per-tab helpers.
+    It must not be granted anything, must not crash the browser, and once
+    promoted to a tab its permission request is asked as usual."""
+    app = ctx.app()
+    app.start(ctx.fixture.url("peekperm"))
+    app.wait(lambda: app.titles() == ["peekperm"], 15, "page")
+    app.click_in_page("peekperm", 60, 40, alt=True)
+    app.wait(lambda: peek_open(app), 10, "the Peek card")
+    app.wait(lambda: any(t["title"] == "perm" for t in app.tabs()), 10, "the peeked page loaded")
+    time.sleep(3)
+    assert app.proc.poll() is None, "browser exited"
+    assert app.evaluate("perm", "window.result") in ("pending", "denied:1"), "nothing granted in Peek"
+    # Reported, not asserted: 157 showed a prompt in Peek, 159 is expected not to.
+    print("prompt shown in Peek:", "Never allow" in app.ax_names("AXButton"))
+    app.press("AXButton", "Open as Tab")
+    app.wait(lambda: "perm" in app.sidebar_tabs(), 10, "perm is a tab")
+    app.evaluate("perm", "window.result='pending';navigator.geolocation.getCurrentPosition("
+                 "function(){window.result='granted'},function(e){window.result='denied:'+e.code});1")
+    app.wait(lambda: "Never allow" in app.ax_names("AXButton"), 15, "a permission prompt for the tab")
+    app.press("AXButton", "Never allow")
+    app.wait(lambda: str(app.evaluate("perm", "window.result")).startswith("denied"), 10, "page told: denied")
