@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Nightly next-engine trial (docs/ramosus/ENGINE_UPDATES.md). Installed only
+     by the owner: mac/tools/install-next-engine-trial.sh. @REPO@ and @VENDOR@ are
+     filled in by that script. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.wovol.ramosus.next-engine-trial</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/nice</string><string>-n</string><string>15</string>
+    <string>/usr/bin/python3</string>
+    <string>@REPO@/mac/tools/next_engine_trial.py</string>
+    <string>--vendor-root</string><string>@VENDOR@</string>
+    <string>--build</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>30</integer></dict>
+  <key>LowPriorityIO</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>@LOG@</string>
+  <key>StandardErrorPath</key><string>@LOG@</string>
+</dict>
+</plist>

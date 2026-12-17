@@ -15,14 +15,16 @@ a reverse dry run proves that. Run through mac/tools/with-build-lock.py.
       python3 mac/tools/append-after-linux-patches.py <root>
 """
 import argparse
-import hashlib
 import os
 from pathlib import Path
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import patch_set  # noqa: E402
 
 
-def digest(paths):
-    return hashlib.sha256(b"".join(p.read_bytes() for p in paths)).hexdigest()
+digest = patch_set.digest
 
 
 def patch_cmd(src, *extra):
@@ -47,15 +49,15 @@ def main():
         raise SystemExit("Run through mac/tools/with-build-lock.py for this checkout.")
     repo = Path(__file__).resolve().parents[2]
     src = args.root / "build/src"
-    linux = sorted((repo / "linux/patches").glob("*.patch"))
-    after = sorted((repo / "mac/patches/after-linux").glob("*.patch"))
-    rebrand = repo / "mac/tools/rebrand.py"
+    linux = patch_set.linux_patches(repo)
+    after = patch_set.after_linux_patches(repo)
+    rewriters = patch_set.rewriters(repo)
     marker = args.root / "build/mori-patches.sha256"
     recorded = marker.read_text().strip()
 
     applied = None
     for count in range(len(after), -1, -1):
-        if digest(linux + after[:count] + [rebrand]) == recorded:
+        if digest(linux + after[:count] + rewriters) == recorded:
             applied = count
             break
     if applied is None:

@@ -34,7 +34,7 @@ apply_mori_patches() {
     # of the applied set is recorded; a changed set needs a fresh mac/fetch.sh tree.
     local marker="${_root}/build/mori-patches.sha256"
     local want
-    want="$(cat "${_mori}"/linux/patches/*.patch "${_mori}"/mac/patches/after-linux/*.patch "${_mori}/mac/tools/rebrand.py" | shasum -a 256 | cut -d' ' -f1)"
+    want="$(python3 "${_mori}/mac/tools/patch_set.py" --digest)"
     if [ -f "${marker}" ]; then
         if [ "$(cat "${marker}")" = "${want}" ]; then
             return
@@ -53,7 +53,8 @@ apply_mori_patches() {
         [ -e "${p}" ] || continue
         patch -d "${_src}" -p1 -N -s --no-backup-if-mismatch < "${p}"
     done
-    # Ramosus identity (names, profile directory, bundle id) on top of Mori's.
+    # Ramosus identity (names, profile directory, bundle id) on top of Mori's,
+    # and the product name in Chromium's strings (linux/tools/product_strings.py).
     python3 "${_mori}/mac/tools/rebrand.py" "${_src}"
     echo "${want}" > "${marker}"
 }

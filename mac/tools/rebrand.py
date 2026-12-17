@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Ramosus identity for the macOS tree, applied after Mori's patches.
 
-Replaces the word "Mori" in the Chromium-side strings/plists the Mori patches
+Puts the product name into Chromium's strings (linux/tools/product_strings.py),
+replaces the word "Mori" in the Chromium-side strings/plists the Mori patches
 set, switches the profile directory and bundle identifier, and leaves
 copyright/licence notices untouched (they live in LICENSE and
 THIRD_PARTY_NOTICES.md, not in these files). Idempotent.
@@ -27,9 +28,22 @@ def rewrite(path, fn):
     return 0
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "linux/tools"))
+import product_strings  # noqa: E402
+
+# The product name in Chromium's own strings, by rule (was patch 0023).
+report = product_strings.apply(src, NAME)
+print("rebrand: product strings in %d files; %d listed messages not found"
+      % (report["files_changed"], len(report["missing_messages"])))
+for item in report["missing_files"] + report["missing_messages"]:
+    print("  not found: " + item)
+
 changed = 0
 # User-visible strings (grd/grdp messages, crash bubble) and the app plist.
-for pattern in ("chrome/app/*.grd", "chrome/app/*.grdp", "chrome/app/app-Info.plist"):
+# components/ is included for trees patched before product_strings.py, whose
+# patch 0023 wrote "Mori" there (releases 1-4 showed it: STRINGS-MORI-1).
+for pattern in ("chrome/app/*.grd", "chrome/app/*.grdp", "chrome/app/app-Info.plist",
+                "components/*.grd", "components/*.grdp"):
     for p in sorted(src.glob(pattern)):
         changed += rewrite(p, lambda t: word.sub(NAME, t))
 changed += rewrite(src / "chrome/browser/ui/views/session_crashed_bubble_view.cc",

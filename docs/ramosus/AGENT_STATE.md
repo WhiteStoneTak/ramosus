@@ -575,3 +575,11 @@
 - `release` 4 (d3522bf), notes `docs/ramosus/release-notes/r4.md`. Built from root159 via `RAMOSUS_RELEASE_SETTINGS=<copy of ~/.config/ramosus/release.json with vendor_root=root159>`; stages build, package, notarize done: `dist/Ramosus.app` CFBundleVersion 8154.58.4, Sparkle feed set, Developer ID, notarized + stapled, `verify.sh --expect-developer-id` all PASS.
 - e2e on the signed app was started and stopped by the owner (they are using the Mac); no result recorded.
 - Next when the Mac is free: `RAMOSUS_APP=$PWD/dist/Ramosus.app python3 mac/tests/e2e/run.py`; then back up `~/ramosus-releases/appcast.xml` and run `--only publish` (local only); `upload` only with the owner's explicit go-ahead.
+
+## Checkpoint 63 — 2026-12-17 (release 4 live; engine-update cost work started)
+
+- 2026-12-17 ~19:15: **release 4 is live** (owner asked "リリース4をアップロードして"). `--only publish` (appcast backed up as `~/ramosus-releases/appcast.xml.before-r4`), `--only upload`, `--only verify`: every served size matches, live appcast == local, offers 8154.58.4. r4.zip SHA-256 5caabeac…6d76f837 (201,393,076 bytes); deltas from 8103.78.1/.2/.3 (~65 MB each, ~20 min to generate). The signed-app e2e was **not** run (owner paused real-app tests); the unsigned 159 build passed 31/31 + licence. Commits not pushed.
+- Owner's Mac mini: installed app replaced by release 3 from the update server (signature + notarization checked), old data moved to Trash and Trash emptied at the owner's request; owner re-imported from Arc themselves.
+- Chromium Stable is **160.0.8195.45**, Beta 161.0.8219.4 (chromiumdash, 2026-12-17); ungoogled-chromium newest tag 159.0.8154.58-1 (PR #4095 → 159.0.8154.107). Release 4 is one major behind Stable until ungoogled ships 160.
+- Engine-update work (`docs/ramosus/ENGINE_UPDATES.md`): patch 0023 replaced by `linux/tools/product_strings.py` (+ JSON, 1,029 messages, 2 hand texts), byte-identical on the 159 tree except the STRINGS-MORI-1 fix; `mac/tools/patch_set.py` is the one manifest list; root159 re-recorded (`mori-patches.before-product-strings.sha256` kept). Nightly trial `mac/tools/next_engine_trial.py` + LaunchAgent template/installer (not installed; owner decision). Python suite 312 PASS.
+- Not yet: incremental build of root159 with the new strings (release 5 material), first `--build` trial night.

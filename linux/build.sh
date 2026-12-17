@@ -123,6 +123,8 @@ apply_mori_patches() {
         patch -d "${_src_dir}" -p1 -N -s < "${p}"
         echo "${hash}" >> "${stamp}"
     done
+    # The product name in Chromium's strings, by rule (was patch 0023). Idempotent.
+    python3 "${_mori_linux}/tools/product_strings.py" "${_src_dir}" --name Mori
 }
 
 setup_toolchain_mori "${1:-}"

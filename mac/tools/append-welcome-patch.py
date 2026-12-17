@@ -6,10 +6,13 @@ builds (caller must hold the normal build lock), and unexpected source context.
 Use a fresh fetch tree instead for any other patch-set change.
 """
 import argparse
-import hashlib
 import os
 from pathlib import Path
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import patch_set  # noqa: E402
 
 
 def main():
@@ -21,10 +24,8 @@ def main():
         raise SystemExit("Run through mac/tools/with-build-lock.py for this checkout.")
     repo = Path(__file__).resolve().parents[2]
     patch = repo / "mac/patches/after-linux/0004-ramosus-welcome-before-browser.patch"
-    files = (sorted((repo / "linux/patches").glob("*.patch")) +
-             sorted((repo / "mac/patches/after-linux").glob("*.patch")) +
-             [repo / "mac/tools/rebrand.py"])
-    digest = lambda paths: hashlib.sha256(b"".join(p.read_bytes() for p in paths)).hexdigest()
+    files = patch_set.files(repo)
+    digest = patch_set.digest
     marker = args.root / "build/mori-patches.sha256"
     before = digest([p for p in files if p != patch])
     after = digest(files)

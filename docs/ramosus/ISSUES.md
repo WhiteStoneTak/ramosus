@@ -39,3 +39,11 @@ them, open items are tracked here.
 - **Cause:** Ramosus builds use `is_official_build=false`. There, `base/check.cc` makes `DUMP_WILL_BE_CHECK` and `CHECK(..., base::NotFatalUntil::Mxxx)` fatal; in Chrome's official builds they only log. Chromium 159 turned a `Label` DCHECK (subpixel text must sit on an opaque layer) into `CHECK(..., NotFatalUntil::M163)`, and every Ramosus page sheet (Space name dialog, import preview, folders…) crashed the browser on open. Seen in the real app: `FATAL:ui/views/controls/label.cc:1009`, 14 of 30 e2e tests failed (16/30 passed).
 - **Fix:** patch 0021 gives release builds (DCHECK off) official-build severity, an ERROR in the log; real `CHECK`s without a milestone stay fatal. The e2e runner fails a test whose browser log has `Check failed`, so such paths are still found. Root cause in Ramosus: page sheets paint to a transparent layer; `ramosus_overlay.cc` now turns off subpixel text for every label in a sheet (`SheetHost`).
 - **Releases 1–3:** the same code is there (`root78/base/check.cc`), so any such check a user reaches crashes the browser. Not known to be reached on 157 (24/24 e2e there).
+
+## STRINGS-MORI-1 — component strings still say "Mori"
+
+- **Status:** fixed on `build/chromium-159` 2026-12-17 (`linux/tools/product_strings.py`, `mac/tools/rebrand.py`); releases 1–4 have it.
+- **Cause:** patch 0023 wrote "Mori" into Chromium's strings; `rebrand.py` renamed it to "Ramosus" only under `chrome/app`. 29 `components/*.grdp`/`.grd` files kept "Mori": autofill and password prompts, page info, security interstitials, policy, permissions and others.
+- **Seen in release 4:** `en.lproj/locale.pak` of the shipped app contains "This page has been blocked by Mori", "Allow Mori to access the network", "Mori is made possible by" (grep, 2026-12-17).
+- **Fix:** strings now get the product name by rule (`docs/ramosus/ENGINE_UPDATES.md`), and `rebrand.py` also renames `components/`. Verified on the 159 tree: no `components/*.grd*` file has the word "Mori"; the rest is byte-identical to the old result. Ships with the next build (release 5); not yet checked in the running app.
+

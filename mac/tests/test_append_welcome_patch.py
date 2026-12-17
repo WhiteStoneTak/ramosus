@@ -11,7 +11,9 @@ SCRIPT = REPO / "mac/tools/append-welcome-patch.py"
 PATCH = REPO / "mac/patches/after-linux/0004-ramosus-welcome-before-browser.patch"
 FILES = (sorted((REPO / "linux/patches").glob("*.patch")) +
          sorted((REPO / "mac/patches/after-linux").glob("*.patch")) +
-         [REPO / "mac/tools/rebrand.py"])
+         [REPO / "mac/tools/rebrand.py",
+          REPO / "linux/tools/product_strings.py",
+          REPO / "linux/tools/product_strings.json"])
 
 
 def digest(files):
