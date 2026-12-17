@@ -569,3 +569,9 @@
 - New e2e: `test_peek_page_gets_no_permission_until_promoted`, `test_licence.test_credits_page_is_the_real_one`.
 - Results: e2e 31/31 PASS (`/Volumes/Development/ramosus-verify/e2e159d.log`) + `test_licence` PASS; Python 302 PASS; C++ unit tests 17/17 (checkpoint 60, no change to their code).
 - Not done: Sparkle in the 159 build (`mac/fetch-sparkle.sh`), notarized release 4 (owner decision), merging `build/chromium-159` into the release branch, invalid-certificate page check.
+
+## Checkpoint 62 — 2026-12-17 (release 4 built, signed, notarized; paused)
+
+- `release` 4 (d3522bf), notes `docs/ramosus/release-notes/r4.md`. Built from root159 via `RAMOSUS_RELEASE_SETTINGS=<copy of ~/.config/ramosus/release.json with vendor_root=root159>`; stages build, package, notarize done: `dist/Ramosus.app` CFBundleVersion 8154.58.4, Sparkle feed set, Developer ID, notarized + stapled, `verify.sh --expect-developer-id` all PASS.
+- e2e on the signed app was started and stopped by the owner (they are using the Mac); no result recorded.
+- Next when the Mac is free: `RAMOSUS_APP=$PWD/dist/Ramosus.app python3 mac/tests/e2e/run.py`; then back up `~/ramosus-releases/appcast.xml` and run `--only publish` (local only); `upload` only with the owner's explicit go-ahead.
