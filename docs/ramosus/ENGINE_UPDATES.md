@@ -100,3 +100,20 @@ the first `--build` night.
   `--delta-compression` (`lzfse`). Both options were checked in `--help` for
   Sparkle 2.10.1. Keep a git index in the vendor tree so a changed patch
   needs no fresh fetch.
+
+## First trial: Chromium 161.0.8219.4 (Beta), 2026-12-17, no build
+
+| Group | Apply | Note |
+| --- | --- | --- |
+| ungoogled (159 patches) | 54 of 107 | expected: they target 159 |
+| wrapper | 13 of 15 | `fix-disabling-safebrowsing`, `use-system-python` fail |
+| Ramosus | 50 of 77 | the 27 failures are in `chrome/browser/ui/views` (frame layout, omnibox, tabs, drag), sessions, profiles and favicon |
+| product strings | 91 of 1,029 messages not found | spot-checked: `IDS_INSTALLING_UPDATE`, `IDS_HATS_BUBBLE_TITLE` and `IDS_APP_MENU_YOUR_CHROME_HEADER` are gone from every `.grd*` file in 161, so these are removals, not misses |
+
+Limit: with half of ungoogled's patches missing, some Ramosus failures may only
+be the context those patches would have set. Which of the 27 are real can't be
+told from this run. It gets clearer when ungoogled-chromium publishes a newer
+tag. A useful next step would be a second pass of the Ramosus patches on an
+ungoogled-free tree, to separate the two.
+
+The tree is about 8.4 GB, at `/Volumes/Development/ramosus-verify/next/161.0.8219.4`.
