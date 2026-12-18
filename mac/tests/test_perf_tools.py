@@ -86,6 +86,26 @@ class Speedometer(unittest.TestCase):
                               "--min-idle", "60"])
 
 
+class QuietGateTest(unittest.TestCase):
+    def wait(self, screen, screens):
+        why = iter(screens)
+        slept = []
+        ok = perfkit.wait_until_quiet(600, 3.0, None, say=lambda m: None, screen=screen,
+                                      idle=lambda: 700.0, load=lambda: 1.0,
+                                      unavailable=lambda: next(why), sleep=slept.append)
+        return ok, slept
+
+    def test_windowed_runs_wait_for_an_unlocked_awake_screen(self):
+        ok, slept = self.wait(True, ["screen locked", "display asleep", None])
+        self.assertTrue(ok)
+        self.assertEqual(slept, [15, 15])
+
+    def test_headless_runs_do_not_look_at_the_screen(self):
+        ok, slept = self.wait(False, [])
+        self.assertTrue(ok)
+        self.assertEqual(slept, [])
+
+
 class TabSwitchTest(unittest.TestCase):
     def test_bucket_percentiles(self):
         import launch

@@ -96,7 +96,8 @@ def main(argv=None) -> int:
             order.reverse()
         for index, app in order:
             perfkit.wait_until_quiet(args.min_idle, args.max_load, None,
-                                     say=lambda m: print(m, flush=True))
+                                     say=lambda m: print(m, flush=True),
+                                     screen=args.windowed)
             port += 1
             r = run_once(app, args.root, f"speedo-{index}-{round_}", port, args.iterations,
                          not args.windowed, args.timeout)

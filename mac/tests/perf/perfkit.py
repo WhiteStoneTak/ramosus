@@ -184,23 +184,62 @@ def hid_idle_seconds() -> float:
     return int(match.group(1)) / 1e9 if match else 0.0
 
 
+def screen_locked() -> bool:
+    """The lock screen is up: other apps' windows are hidden behind it, and
+    System Events sees none of them."""
+    out = subprocess.run(["ioreg", "-n", "Root", "-d1"], capture_output=True, text=True).stdout
+    return '"CGSSessionScreenIsLocked"=Yes' in out
+
+
+def main_display_asleep() -> bool:
+    """The main display is asleep: nothing is presented, so Chromium records
+    no frame timings (tab switches) either."""
+    out = subprocess.run(["system_profiler", "-json", "SPDisplaysDataType"],
+                         capture_output=True, text=True).stdout
+    try:
+        gpus = json.loads(out).get("SPDisplaysDataType", [])
+    except ValueError:
+        return False
+    for gpu in gpus:
+        for display in gpu.get("spdisplays_ndrvs", []):
+            if display.get("spdisplays_main") == "spdisplays_yes":
+                return display.get("spdisplays_asleep") == "spdisplays_yes"
+    return False
+
+
+def screen_unavailable() -> str | None:
+    """Why windows on screen cannot be measured or driven now, or None.
+    (2026-12-18: windowed runs started 21 min after the owner left, on a
+    locked screen with the display off, and measured nothing on screen.)"""
+    if screen_locked():
+        return "screen locked"
+    if main_display_asleep():
+        return "display asleep"
+    return None
+
+
 def wait_until_quiet(min_idle: float, max_load: float | None, deadline: float | None,
-                     say=print) -> bool:
+                     say=print, screen: bool = False, idle=hid_idle_seconds,
+                     load=lambda: os.getloadavg()[0], unavailable=screen_unavailable,
+                     sleep=time.sleep) -> bool:
     """Wait until nobody has touched the Mac for `min_idle` seconds and (if set)
-    the 1-minute load average is under `max_load`. False at the deadline."""
-    told = False
+    the 1-minute load average is under `max_load`; with `screen` (windowed
+    runs), also until the screen is unlocked and the display awake. False at
+    the deadline."""
+    told = set()
     while True:
-        idle = hid_idle_seconds()
-        load = os.getloadavg()[0]
-        if idle >= min_idle and (max_load is None or load < max_load):
+        quiet_for, load_now = idle(), load()
+        why = unavailable() if screen else None
+        if quiet_for >= min_idle and (max_load is None or load_now < max_load) and why is None:
             return True
         if deadline is not None and time.time() > deadline:
             return False
-        if not told:
-            say(f"waiting: idle {idle:.0f}s (need {min_idle:.0f}s), load {load:.1f}"
-                + (f" (need < {max_load})" if max_load is not None else ""))
-            told = True
-        time.sleep(15)
+        if why not in told:
+            say(f"waiting: idle {quiet_for:.0f}s (need {min_idle:.0f}s), load {load_now:.1f}"
+                + (f" (need < {max_load})" if max_load is not None else "")
+                + (f", {why}" if why else ""))
+            told.add(why)
+        sleep(15)
 
 
 # ---- windows (by pid) ------------------------------------------------------

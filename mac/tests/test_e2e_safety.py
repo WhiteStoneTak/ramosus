@@ -53,11 +53,13 @@ class KeysGoOnlyToTheTestBrowser(unittest.TestCase):
 
 
 class WaitIdleGate(unittest.TestCase):
-    def run_gate(self, n, idles):
+    def run_gate(self, n, idles, screens=None):
         clock = iter(idles)
+        screen = iter(screens) if screens is not None else None
         slept = []
         run.gate(n, 600, idle=lambda: next(clock), sleep=slept.append,
-                 say=lambda *a, **k: None)
+                 say=lambda *a, **k: None,
+                 unavailable=(lambda: next(screen)) if screen else (lambda: None))
         return slept
 
     def test_first_test_waits_for_ten_quiet_minutes(self):
@@ -71,6 +73,16 @@ class WaitIdleGate(unittest.TestCase):
         slept = self.run_gate(1, [0.4, 0.5, 700])
         self.assertEqual(slept[0], 3.0)
         self.assertEqual(len(slept), 2)
+
+    def test_a_locked_screen_is_waited_out(self):
+        # Ten quiet minutes, but the owner locked the Mac when leaving: the
+        # run waits until the screen can show windows again.
+        slept = self.run_gate(0, [700, 760, 820], ["screen locked", "display asleep", None])
+        self.assertEqual(slept, [30.0, 30.0])
+
+    def test_next_test_waits_if_the_screen_locked_meanwhile(self):
+        slept = self.run_gate(1, [3.0, 700, 760], ["screen locked", "screen locked", None])
+        self.assertEqual(slept, [3.0, 30.0])
 
     def test_less_than_ten_minutes_is_refused(self):
         with self.assertRaises(SystemExit):

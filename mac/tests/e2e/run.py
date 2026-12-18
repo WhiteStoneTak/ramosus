@@ -27,7 +27,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "perf"))
 import driver  # noqa: E402
+import perfkit  # noqa: E402  (screen_unavailable)
 
 
 class Context:
@@ -71,26 +73,38 @@ def hid_idle_seconds() -> float:
     return int(m.group(1)) / 1e9 if m else 0.0
 
 
-def wait_for_idle(seconds: float, idle=hid_idle_seconds, sleep=time.sleep, say=print):
-    told = False
-    while (now := idle()) < seconds:
-        if not told:
-            say(f"waiting until nobody has used the Mac for {seconds:.0f} s (now {now:.0f} s)", flush=True)
-            told = True
-        sleep(min(30.0, max(1.0, seconds - now)))
+def wait_for_idle(seconds: float, idle=hid_idle_seconds, sleep=time.sleep, say=print,
+                  unavailable=perfkit.screen_unavailable):
+    """Until nobody has used the Mac for `seconds` and its screen can show the
+    test windows: System Events sees no windows behind the lock screen, and a
+    sleeping display presents nothing."""
+    told = set()
+    while True:
+        now = idle()
+        why = unavailable() if now >= seconds else None
+        if now >= seconds and why is None:
+            return
+        if why not in told:
+            say(f"waiting: {why}" if why else
+                f"waiting until nobody has used the Mac for {seconds:.0f} s (now {now:.0f} s)",
+                flush=True)
+            told.add(why)
+        sleep(30.0 if why else min(30.0, max(1.0, seconds - now)))
 
 
-def gate(n: int, seconds: float, idle=hid_idle_seconds, sleep=time.sleep, say=print):
+def gate(n: int, seconds: float, idle=hid_idle_seconds, sleep=time.sleep, say=print,
+         unavailable=perfkit.screen_unavailable):
     """Before test n with --wait-idle: the first waits for `seconds` without
     input. The tests' own keys and clicks may restart that clock, so later
     ones look at a quiet moment after the previous test instead: input during
-    it is someone at the Mac, and the run waits for them to leave again."""
+    it is someone at the Mac, and the run waits for them to leave again. Every
+    test also waits while the screen is locked or the display asleep."""
     if n == 0:
-        wait_for_idle(seconds, idle, sleep, say)
+        wait_for_idle(seconds, idle, sleep, say, unavailable)
         return
     sleep(3.0)
-    if idle() < 2.5:
-        wait_for_idle(seconds, idle, sleep, say)
+    if idle() < 2.5 or unavailable():
+        wait_for_idle(seconds, idle, sleep, say, unavailable)
 
 
 def discover():
