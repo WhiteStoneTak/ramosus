@@ -4,6 +4,8 @@
     python3 mac/tests/perf/launch.py --app A.app --app B.app --runs 5 \\
         --root /tmp/launch [--tabs 10] [--min-idle 600] [--json out.json]
 
+An --app may carry flags: --app 'A.app::--disable-stack-profiler'.
+
 Each run starts a fresh isolated profile with --tabs local pages (served on
 127.0.0.1), and records:
   devtools_s   launch -> the browser process answers on its DevTools port
@@ -13,6 +15,8 @@ Each run starts a fresh isolated profile with --tabs local pages (served on
                seconds after loading (Activity Monitor's "Memory"), by kind
   idle         CPU %, wakeups/s and instructions/s over --idle seconds with
                nobody touching it
+  startup      Chromium's own startup histograms (ms from process creation),
+               read through DevTools (Browser.getHistograms; nothing is sent)
 Windows appear on screen, so every run first waits until nobody has used the
 Mac for --min-idle seconds (at least 600) and the load is low. Builds alternate
 within a round and the order flips every round.
@@ -28,9 +32,30 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import perfkit  # noqa: E402
-from driver import Fixture  # noqa: E402
+from driver import CDP, Fixture  # noqa: E402
 
 MB = 1 << 20
+# Chromium's startup histograms (chrome/browser/metrics/startup_metric_utils),
+# ms from the browser process's creation unless noted.
+STARTUP_HISTOGRAMS = (
+    "Startup.BrowserMessageLoopStartTime",
+    "Startup.BrowserWindow.FirstPaint",
+    "Startup.FirstWebContents.MainNavigationStart",
+    "Startup.FirstWebContents.NonEmptyPaint3",
+    "Startup.BrowserMessageLoopFirstIdle",
+    "Startup.BrowserMainRunnerImplInitializeLongTime",  # a duration
+    "Startup.BrowserMessageLoopStartHardFaultCount",    # page faults
+)
+
+
+def startup_histograms(inst) -> dict:
+    ws = CDP(inst.json("/json/version")["webSocketDebuggerUrl"])
+    try:
+        found = ws.call("Browser.getHistograms", {"query": "Startup."})["histograms"]
+    finally:
+        ws.close()
+    means = {h["name"]: h["sum"] / h["count"] for h in found if h.get("count")}
+    return {name: means.get(name) for name in STARTUP_HISTOGRAMS}
 
 
 def windows(tool: Path, pid: int) -> int:
@@ -38,15 +63,27 @@ def windows(tool: Path, pid: int) -> int:
     return int(out) if out.isdigit() else 0
 
 
-def run_once(app: Path, root: Path, name: str, port: int, urls: list[str], titles: set[str],
+def run_once(spec: str, root: Path, name: str, port: int, urls: list[str], titles: set[str],
              tool: Path | None, settle: float, idle: float) -> dict:
-    inst = perfkit.Instance(app=app, root=root, name=name, port=port, headless=tool is None)
-    result = {"app": str(app), "name": name}
+    app, flags = perfkit.parse_variant(spec)
+    inst = perfkit.Instance(app=app, root=root, name=name, port=port, headless=tool is None,
+                            extra=flags)
+    result = {"app": spec, "name": name}
     try:
         # Headless Chromium takes one URL on the command line; the rest open
         # through DevTools there (windowed runs pass all, like a session).
         result["devtools_s"] = round(inst.start(*(urls[:1] if tool is None else urls)), 3)
         if tool is None:
+            # After the first page has its title, so that Chromium's
+            # first-page startup metrics are not abandoned by a new tab.
+            first = sorted(titles)[0]
+            while time.monotonic() - inst.started < 60:
+                try:
+                    if first in {p.get("title") for p in inst.pages()}:
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.02)
             for url in urls[1:]:
                 inst.open_tab(url)
         window_s = loaded_s = None
@@ -65,6 +102,13 @@ def run_once(app: Path, root: Path, name: str, port: int, urls: list[str], title
         result["loaded_s"] = round(loaded_s, 3) if loaded_s else None
 
         time.sleep(settle)
+        try:
+            result["startup"] = startup_histograms(inst)
+        except Exception as e:  # recorded once the first page has painted
+            result["startup"] = {"error": str(e)}
+        # What else runs: WebUI and extension targets (test profile only).
+        result["other_targets"] = sorted(f"{t.get('type')} {t.get('url', '').split('?')[0]}"
+                                         for t in inst.json("/json/list") if t.get("type") != "page")
         total, by_kind = perfkit.instance_usage(inst.proc.pid)
         result["processes"] = total.processes
         result["footprint_mb"] = round(total.footprint / MB, 1)
@@ -88,7 +132,8 @@ def run_once(app: Path, root: Path, name: str, port: int, urls: list[str], title
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--app", action="append", type=Path, required=True)
+    parser.add_argument("--app", action="append", required=True,
+                        help="Ramosus.app, optionally with flags: 'A.app::--flag'")
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--tabs", type=int, default=10)
@@ -132,12 +177,15 @@ def main(argv=None) -> int:
 
     print()
     for index, app in enumerate(args.app):
-        mine = [r for r in results if r["app"] == str(app)]
+        mine = [r for r in results if r["app"] == app]
         print(f"[{index}] {app}")
         for key in ("devtools_s", "window_s", "loaded_s", "processes", "footprint_mb",
                     "idle_cpu_percent", "idle_wakeups_per_s", "idle_instructions_per_s"):
             s = perfkit.summary([r.get(key) for r in mine])
             print(f"    {key:24} median {s.get('median')}  min {s.get('min')}  max {s.get('max')}  n={s['n']}")
+        for name in STARTUP_HISTOGRAMS:
+            s = perfkit.summary([(r.get("startup") or {}).get(name) for r in mine])
+            print(f"    {name:48} median {s.get('median')}  n={s['n']}")
     return 0
 
 

@@ -16,6 +16,7 @@ import ctypes
 import json
 import os
 import re
+import shlex
 import signal
 import statistics
 import subprocess
@@ -146,9 +147,8 @@ def kind_of(command: str) -> str:
     return "browser"
 
 
-def instance_usage(root_pid: int) -> tuple[Usage, dict[str, Usage]]:
-    """Total usage of a browser and its helpers, and the same by process kind."""
-    pids = descendants(root_pid, process_table())
+def command_lines(pids: list[int]) -> dict[int, str]:
+    """Full command lines (with arguments) of these processes."""
     commands = {}
     out = subprocess.run(["ps", "-o", "pid=,args=", "-p", ",".join(map(str, pids))],
                          capture_output=True, text=True).stdout
@@ -156,6 +156,13 @@ def instance_usage(root_pid: int) -> tuple[Usage, dict[str, Usage]]:
         pid, _, args = line.strip().partition(" ")
         if pid.isdigit():
             commands[int(pid)] = args
+    return commands
+
+
+def instance_usage(root_pid: int) -> tuple[Usage, dict[str, Usage]]:
+    """Total usage of a browser and its helpers, and the same by process kind."""
+    pids = descendants(root_pid, process_table())
+    commands = command_lines(pids)
     total, by_kind = Usage(), {}
     for pid in pids:
         u = usage_of(pid)
@@ -304,6 +311,14 @@ class Instance:
         except subprocess.TimeoutExpired:
             os.kill(self.proc.pid, signal.SIGKILL)
             self.proc.wait(10)
+
+
+def parse_variant(spec: str) -> tuple[Path, list[str]]:
+    """'A.app' or 'A.app::--flag --other=x': an app and the flags it runs with.
+    The whole spec labels the results, so one app can be measured with and
+    without a switch."""
+    app, _, flags = spec.partition("::")
+    return Path(app), shlex.split(flags)
 
 
 # ---- numbers ---------------------------------------------------------------

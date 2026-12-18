@@ -86,5 +86,25 @@ class Speedometer(unittest.TestCase):
                               "--min-idle", "60"])
 
 
+class WasteCheckTest(unittest.TestCase):
+    def test_finds_each_kind_of_waste(self):
+        import waste_check
+        targets = [{"url": "chrome://omnibox-popup.top-chrome/"},
+                   {"url": "chrome-extension://admccjkmockfdflocgggjfgdacdodkdf/background.js"},
+                   {"url": "http://127.0.0.1:1/page0.html"}]
+        commands = ["/A/Ramosus Helper --type=gpu-process --start-stack-profiler",
+                    "/A/Ramosus Helper (Renderer) --type=renderer"]
+        self.assertEqual(len(waste_check.problems(targets, commands)), 3)
+        self.assertEqual(waste_check.problems(targets[2:], commands[1:]), [])
+
+
+class VariantTest(unittest.TestCase):
+    def test_app_alone_and_with_flags(self):
+        self.assertEqual(perfkit.parse_variant("/a/Ramosus.app"), (Path("/a/Ramosus.app"), []))
+        self.assertEqual(
+            perfkit.parse_variant("/a b/Ramosus.app::--disable-stack-profiler --disable-features=X,Y"),
+            (Path("/a b/Ramosus.app"), ["--disable-stack-profiler", "--disable-features=X,Y"]))
+
+
 if __name__ == "__main__":
     unittest.main()

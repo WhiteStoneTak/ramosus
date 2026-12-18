@@ -45,9 +45,11 @@ def parse_score(text: str) -> float | None:
         return None
 
 
-def run_once(app: Path, root: Path, name: str, port: int, iterations: int,
+def run_once(spec: str, root: Path, name: str, port: int, iterations: int,
              headless: bool, timeout: float) -> dict:
-    inst = perfkit.Instance(app=app, root=root, name=name, port=port, headless=headless)
+    app, flags = perfkit.parse_variant(spec)
+    inst = perfkit.Instance(app=app, root=root, name=name, port=port, headless=headless,
+                            extra=flags)
     try:
         inst.start("about:blank")
         url = f"{URL}?startAutomatically=true&iterationCount={iterations}"
@@ -63,7 +65,7 @@ def run_once(app: Path, root: Path, name: str, port: int, iterations: int,
             if finished(state):
                 break
         score = parse_score(state.get("score")) if finished(state) and state.get("state") == "valid" else None
-        return {"app": str(app), "name": name, "score": score, "delta": state.get("delta"),
+        return {"app": spec, "name": name, "score": score, "delta": state.get("delta"),
                 "state": state.get("state"), "seconds": round(time.monotonic() - began, 1)}
     finally:
         inst.quit()
@@ -71,7 +73,8 @@ def run_once(app: Path, root: Path, name: str, port: int, iterations: int,
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--app", action="append", type=Path, required=True)
+    parser.add_argument("--app", action="append", required=True,
+                        help="Ramosus.app, optionally with flags: 'A.app::--flag'")
     parser.add_argument("--root", type=Path, required=True, help="scratch directory for profiles and logs")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--iterations", type=int, default=10, help="Speedometer iterationCount")
@@ -106,7 +109,7 @@ def main(argv=None) -> int:
     print("\nSpeedometer 3.1 (" + ("windowed" if args.windowed else "headless") + ")")
     medians = []
     for index, app in enumerate(args.app):
-        s = perfkit.summary([r["score"] for r in results if r["app"] == str(app)])
+        s = perfkit.summary([r["score"] for r in results if r["app"] == app])
         medians.append(s.get("median"))
         print(f"  [{index}] {app}: median {s.get('median')} min {s.get('min')} max {s.get('max')} n={s['n']}")
     if len(medians) == 2 and all(medians):
