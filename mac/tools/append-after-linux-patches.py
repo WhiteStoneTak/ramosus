@@ -85,7 +85,7 @@ def main():
         if action == "apply":
             subprocess.run(patch_cmd(src, "--forward"), input=patch.read_bytes(),
                            check=True)
-    marker.write_text(digest(linux + after + [rebrand]) + "\n")
+    marker.write_text(digest(linux + after + rewriters) + "\n")
     print("Recorded", ", ".join(p.name for p in new), "- previous manifest in", backup.name)
 
 
