@@ -152,4 +152,4 @@ Command or interaction: `mac/tests/perf/launch.py --min-idle 600 --max-load 3 --
 Result: windowed launch numbers recorded (PERFORMANCE.md); tab switches not recorded; e2e 1/32 PASS, 31 "timed out waiting for: no window" — NOT a product result
 Evidence path (logs/screenshots/checksums): `/Volumes/Development/ramosus-verify/perf/windowed.log`, `launch-windowed.json`, `e2e/ramosus-e2e-20261218-222012/`; `pmset -g log`: display off from 21:32:31; `ioreg` CGSSessionScreenIsLocked=Yes at 22:33
 Failures/limitations: the screen was locked and the display off for the whole run (display sleep 10 min = the idle wait), so System Events saw no windows and nothing was presented. Fixed in the tools: windowed runs and `--wait-idle` now also wait for an unlocked screen and an awake display. e2e on the release build still to run on an unlocked screen
-Fix commit (if relevant): see the commit after abf71dc ("windowed runs wait for a visible screen")
+Fix commit (if relevant): a0e896c (tools); rerun tracked as Plane RAMOS-12
