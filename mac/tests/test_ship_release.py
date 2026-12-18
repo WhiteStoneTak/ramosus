@@ -89,6 +89,36 @@ class HelpersTest(unittest.TestCase):
         self.assertFalse(str(sr.SETTINGS).startswith(str(ROOT)))
         json.dumps({"ok": True})
 
+    def test_symbols_kept_only_for_the_apps_own_binaries(self):
+        out = Path("/out/Release")
+        app = Path("/dist/Ramosus.app/Contents")
+        fw = app / "Frameworks/Ramosus Framework.framework/Versions/159/Ramosus Framework"
+        main = app / "MacOS/Ramosus"
+        uuids = {out / "Ramosus Framework.unstripped": {"A"}, fw: {"A"},
+                 out / "Ramosus.unstripped": {"B"}, main: {"B"},
+                 out / "protoc.unstripped": {"C"},              # a build tool
+                 out / "Ramosus Helper.unstripped": {"OLD"},    # an older link
+                 app / "Frameworks/x/Helpers/Ramosus Helper": {"D"}}
+        plan = sr.symbol_plan(
+            [p for p in uuids if p.name.endswith(".unstripped")],
+            [p for p in uuids if not p.name.endswith(".unstripped")],
+            lambda p: frozenset(uuids[p]))
+        self.assertEqual(plan, [(out / "Ramosus Framework.unstripped", fw),
+                                (out / "Ramosus.unstripped", main)])
+
+    def test_symbols_must_include_the_framework(self):
+        out = Path("/out/Release")
+        fw = Path("/dist/Ramosus.app/Contents/Frameworks/F/Ramosus Framework")
+        uuids = {out / "Ramosus Framework.unstripped": {"NEW"}, fw: {"SHIPPED"}}
+        with self.assertRaises(sr.ShipError):
+            sr.symbol_plan([out / "Ramosus Framework.unstripped"], [fw],
+                           lambda p: frozenset(uuids[p]))
+
+    def test_symbols_stay_out_of_the_upload_folder(self):
+        self.assertNotEqual(sr.SYMBOLS, sr.RELEASES)
+        self.assertFalse(str(sr.SYMBOLS).startswith(str(sr.RELEASES) + "/"))
+        self.assertFalse(str(sr.SYMBOLS).startswith(str(ROOT)))
+
 
 if __name__ == "__main__":
     unittest.main()

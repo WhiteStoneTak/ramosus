@@ -70,8 +70,11 @@ private key; Sparkle's own tools use it from your login Keychain (account
       `8103.78.3`. Chromium's own `8103.78` would make every Ramosus release
       on the same Chromium look identical to Sparkle. The visible version
       (`157.0.8103.78`) stays Chromium's.
-   2. Build, then sign with your Developer ID
-      (`RAMOSUS_SIGN_IDENTITY=… mac/package.sh`).
+   2. Build the release kind, then sign with your Developer ID
+      (`RAMOSUS_BUILD=release mac/build.sh`, then
+      `RAMOSUS_BUILD=release RAMOSUS_SIGN_IDENTITY=… mac/package.sh`;
+      `mac/release/ship_release.py` does both and keeps the unstripped
+      binaries in `~/ramosus-symbols/<version>`).
    3. Notarize and staple (`mac/release/notarize.sh`).
    4. Make the update:
       ```bash

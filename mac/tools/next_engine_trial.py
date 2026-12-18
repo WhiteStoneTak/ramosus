@@ -202,7 +202,9 @@ def dev_gn_args(vendor_root):
     """mac/build.sh's arguments: ungoogled flags minus official-build ones, plus its overrides."""
     build_sh = (REPO / "mac/build.sh").read_text()
     drop = re.search(r"grep -v -E '\^\(([^)]*)\)='", build_sh).group(1).split("|")
-    overrides = build_sh.split("<<'GN'\n", 1)[1].split("\nGN\n", 1)[0]
+    # The development kind's heredoc (build.sh also has the release kind's).
+    start = build_sh.index("# --- Ramosus development overrides ---")
+    overrides = build_sh[start:].split("\nGN\n", 1)[0]
     base = ""
     for f in (Path(vendor_root) / "ungoogled-chromium/flags.gn", Path(vendor_root) / "flags.macos.gn"):
         base += f.read_text()

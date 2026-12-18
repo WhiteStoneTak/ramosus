@@ -13,8 +13,9 @@ Distribution: outside the Mac App Store (Developer ID), e.g. GitHub Releases. Ap
 | Public release | owner publishes the DMG/ZIP + checksums | Owner decision |
 
 ## Steps
-1. Build: `mac/fetch.sh && JOBS=… mac/build.sh` (pins in `mac/vendor.json`). Test: `mac/tests/e2e/run.py` + unit tests.
-2. Package: `mac/package.sh` (ad-hoc) — or with `RAMOSUS_SIGN_IDENTITY` set, signs inside-out via `mac/release/sign.sh`
+1. Build: `mac/fetch.sh && RAMOSUS_BUILD=release JOBS=… mac/build.sh` (pins in `mac/vendor.json`; the release kind is
+   the official ThinLTO + PGO build, see BUILDING.md). Test: `mac/tests/e2e/run.py` + unit tests.
+2. Package: `RAMOSUS_BUILD=release mac/package.sh` (ad-hoc) — or with `RAMOSUS_SIGN_IDENTITY` set, signs inside-out via `mac/release/sign.sh`
    (`--options runtime --timestamp`; `allow-jit` only on Renderer/GPU helpers; main app gets the device entitlements in
    `mac/release/entitlements/app.plist`).
 3. Verify: `mac/release/verify.sh <app> --expect-developer-id` (identifiers all `com.wovol.ramosus*`, hardened runtime on every bundle,

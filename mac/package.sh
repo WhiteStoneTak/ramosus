@@ -6,7 +6,13 @@ _root="$(cd "${RAMOSUS_VENDOR_ROOT:-${_mac}/../ungoogled-chromium-mac}" && pwd -
 if [ "${RAMOSUS_LOCKED_ROOT:-}" != "${_root}" ]; then
     exec python3 "${_mac}/tools/with-build-lock.py" "${_root}" /bin/bash "$0" "$@"
 fi
-_source="${_root}/build/src/out/Default/Ramosus.app"
+# RAMOSUS_BUILD=release packages the official build (out/Release, see build.sh);
+# the default is the development build in out/Default.
+case "${RAMOSUS_BUILD:-dev}" in
+    dev) _source="${_root}/build/src/out/Default/Ramosus.app" ;;
+    release) _source="${_root}/build/src/out/Release/Ramosus.app" ;;
+    *) echo "RAMOSUS_BUILD must be dev or release, not ${RAMOSUS_BUILD}" >&2; exit 2 ;;
+esac
 _destination="${1:-${_mac}/../dist/Ramosus.app}"
 if [[ "${_destination##*/}" != Ramosus.app ]]; then
     echo 'Destination must end in Ramosus.app so Finder and the Dock use Ramosus.' >&2

@@ -9,8 +9,9 @@ Before running: raise `release` in mac/version.json and write
 docs/ramosus/release-notes/r<release>.md.
 
 Stages (docs/ramosus/UPDATER.md, "Each release"):
-  build      mac/build.sh in the release checkout
-  package    mac/package.sh with your Developer ID (from the Keychain's list)
+  build      mac/build.sh in the release checkout (RAMOSUS_BUILD=release: out/Release)
+  package    mac/package.sh with your Developer ID (from the Keychain's list);
+             the unstripped binaries go to ~/ramosus-symbols/<version>
   notarize   mac/release/notarize.sh --submit (notarytool keychain profile),
              then verify.sh --expect-developer-id
   publish    mac/release/publish_update.py (Sparkle EdDSA key in the Keychain)
@@ -37,6 +38,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -55,6 +57,9 @@ import updater_setup  # noqa: E402
 STAGES = ["build", "package", "notarize", "publish", "upload", "verify"]
 APP = REPO / "dist/Ramosus.app"
 RELEASES = Path(os.environ.get("RAMOSUS_RELEASES", Path.home() / "ramosus-releases"))
+# Releases are stripped; their unstripped binaries are kept here, per version,
+# to symbolicate crash logs (never uploaded).
+SYMBOLS = Path(os.environ.get("RAMOSUS_SYMBOLS", Path.home() / "ramosus-symbols"))
 SETTINGS = Path(os.environ.get("RAMOSUS_RELEASE_SETTINGS",
                                Path.home() / ".config/ramosus/release.json"))
 NOTARY_PROFILE = os.environ.get("RAMOSUS_NOTARY_PROFILE", "ramosus-notary")
@@ -123,6 +128,26 @@ def release_of(bundle_version):
     return int(parts[2]) if len(parts) == 3 and parts[2].isdigit() else None
 
 
+def symbol_plan(unstripped, app_files, uuid_of):
+    """The build's unstripped copies (out/Release/<name>.unstripped) that
+    belong to binaries in the packaged app: same name, same LC_UUID. The
+    framework must be among them, or no browser crash could be symbolicated."""
+    by_name = {}
+    for f in app_files:
+        by_name.setdefault(f.name, []).append(f)
+    plan = []
+    for copy in sorted(unstripped):
+        name = copy.name[:-len(".unstripped")]
+        uuids = uuid_of(copy)
+        match = [f for f in by_name.get(name, []) if uuids and uuid_of(f) == uuids]
+        if match:
+            plan.append((copy, match[0]))
+    if not any(f.name == "Ramosus Framework" for _, f in plan):
+        raise ShipError("no unstripped Ramosus Framework matches the packaged app: "
+                        "package the build that was just made")
+    return plan
+
+
 def settings_problems(settings, stages):
     problems = []
     if {"build", "package"} & set(stages) and not settings.get("vendor_root"):
@@ -175,7 +200,8 @@ def aws_base(settings):
 
 
 def vendor_env(settings):
-    return {"RAMOSUS_VENDOR_ROOT": settings["vendor_root"]}
+    # Releases are the official build (ThinLTO, PGO, stripped): mac/build.sh.
+    return {"RAMOSUS_VENDOR_ROOT": settings["vendor_root"], "RAMOSUS_BUILD": "release"}
 
 
 def preflight(feed_url, release, stages, settings):
@@ -228,18 +254,43 @@ def stage_build(settings):
     run(["bash", MAC / "build.sh"], env=vendor_env(settings))
 
 
+def bundle_version(app):
+    return subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Print CFBundleVersion",
+                           app / "Contents/Info.plist"],
+                          capture_output=True, text=True).stdout.strip()
+
+
+def macho_uuids(path):
+    out = subprocess.run(["dwarfdump", "--uuid", str(path)],
+                         capture_output=True, text=True).stdout
+    return frozenset(re.findall(r"^UUID: ([0-9A-F-]{36}) ", out, re.M))
+
+
+def keep_symbols(settings):
+    out = Path(settings["vendor_root"]) / "build/src/out/Release"
+    files = [p for p in APP.rglob("*") if p.is_file() and not p.is_symlink()]
+    plan = symbol_plan(out.glob("*.unstripped"), files, macho_uuids)
+    version = bundle_version(APP)
+    if not version:
+        raise ShipError(f"{APP} has no CFBundleVersion; symbols not kept")
+    folder = SYMBOLS / version
+    folder.mkdir(parents=True, exist_ok=True)
+    for copy, _ in plan:
+        shutil.copy2(copy, folder / copy.name)
+    print(f"Symbols: {len(plan)} unstripped binaries in {folder}", flush=True)
+
+
 def stage_package(settings):
     identity = os.environ.get("RAMOSUS_SIGN_IDENTITY") or developer_identity(
         subprocess.run(["security", "find-identity", "-v", "-p", "codesigning"],
                        capture_output=True, text=True).stdout)
     run(["bash", MAC / "package.sh"],
         env={**vendor_env(settings), "RAMOSUS_SIGN_IDENTITY": identity})
+    keep_symbols(settings)
 
 
 def stage_notarize(release):
-    version = subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Print CFBundleVersion",
-                              APP / "Contents/Info.plist"],
-                             capture_output=True, text=True).stdout.strip()
+    version = bundle_version(APP)
     if release_of(version) != release:
         raise ShipError(f"dist/Ramosus.app is {version}, not release {release}: "
                         "run the build and package stages")

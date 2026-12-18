@@ -210,6 +210,21 @@ mac/package.sh                # dist/Ramosus.app, ad-hoc signed (not notarized)
 open -n dist/Ramosus.app --args --user-data-dir="$TMPDIR/RamosusTest" --no-first-run
 ```
 
+Two kinds of build share one tree. The default is the development build (`out/Default`: no LTO or PGO, quick
+incremental rebuilds). Releases ship the release build, ungoogled-chromium's official macOS configuration:
+
+```sh
+RAMOSUS_BUILD=release JOBS=12 mac/build.sh   # out/Release: official build, ThinLTO, PGO, stripped
+RAMOSUS_BUILD=release mac/package.sh         # packages out/Release/Ramosus.app
+```
+
+It fetches Chromium's PGO profile for mac-arm once (`mac/tools/fetch_pgo_profile.py`, about 89 MB from Chromium's
+public `chromium-optimization-profiles` bucket, checked against the bucket's MD5 and the SHA-1 in its name). Its
+binaries are stripped of local symbols; the unstripped copies stay in `out/Release/*.unstripped`, and
+`mac/release/ship_release.py` keeps them per release in `~/ramosus-symbols/<version>` for symbolicating crash logs.
+The first release build takes several hours and every change relinks with ThinLTO; build times and the measured
+gains are in `docs/ramosus/PERFORMANCE.md`.
+
 `mac/build.sh --setup-only` stops after `gn gen`. Mori's patches and Ramosus's `after-linux` patches are applied once per tree and
 their hash is recorded in `build/mori-patches.sha256`; a changed patch set needs a fresh `mac/fetch.sh` tree
 (`RAMOSUS_VENDOR_ROOT=/other/dir` builds one elsewhere). Existing bundles go to the trash.
