@@ -1,0 +1,35 @@
+Ramosus: the omnibox's WebUI suggestion popup is made only once the omnibox
+is focused, as Chromium's own kOmniboxWebUIPopupDeferCreation +
+create_on_focus does on request (on by default only on ChromeOS). Ramosus
+opens its command bar for a click on the address, Cmd+L and Focus Location,
+so a normal window's omnibox is never focused: the popup's WebContents and
+its renderer (27 MB in a headless run of release 4) were made at every
+launch and never shown.
+
+--- a/components/omnibox/common/omnibox_features.cc
++++ b/components/omnibox/common/omnibox_features.cc
+@@ -250,7 +250,10 @@
+ // presentation, or earlier if the popup is shown. See `OmniboxPopupPresenter`
+ // and `kOmniboxWebUIPopupCreateOnFocus`.
+ // Enabled on ChromeOS, like `kOmniboxAimPopupDeferCreation`.
+-BASE_FEATURE(kOmniboxWebUIPopupDeferCreation, enable_if(IS_CHROMEOS));
++// Ramosus: on everywhere, with `create_on_focus`. Ramosus edits addresses in
++// its command bar, so the omnibox of a normal window is never focused and its
++// popup's WebContents and renderer were made at every launch for nothing.
++BASE_FEATURE(kOmniboxWebUIPopupDeferCreation, base::FEATURE_ENABLED_BY_DEFAULT);
+ // When enabled, the Omnibox WebUI popup will defer showing until the WebUI has
+ // painted a clean frame, avoiding the issue of the popup being shown with a
+ // stale frame.
+--- a/components/omnibox/common/omnibox_features.h
++++ b/components/omnibox/common/omnibox_features.h
+@@ -100,8 +100,9 @@
+ // browser window's first presentation, only once the omnibox has been focused
+ // and the window has presented (or when the popup opens), so windows whose
+ // omnibox is never focused never create it.
++// Ramosus: true (see kOmniboxWebUIPopupDeferCreation).
+ inline constexpr base::FeatureParam<bool> kOmniboxWebUIPopupCreateOnFocus{
+-    &kOmniboxWebUIPopupDeferCreation, "create_on_focus", false};
++    &kOmniboxWebUIPopupDeferCreation, "create_on_focus", true};
+ BASE_DECLARE_FEATURE(kOmniboxWebUIDebounceResize);
+ BASE_DECLARE_FEATURE(kOmniboxAimDebounceResize);
+ BASE_DECLARE_FEATURE(kOmniboxFullWebUIDebounceResize);

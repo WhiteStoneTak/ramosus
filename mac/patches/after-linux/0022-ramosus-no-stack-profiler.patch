@@ -1,0 +1,24 @@
+Ramosus: no stack-sampling profiler. Its profiles only feed UMA uploads, which
+builds without Google's Chrome branding never make; Chromium still treats such
+builds as local developer builds and samples every session (100 ms interval,
+30 s at startup, then 30 s about every 25 minutes) in the browser, GPU and
+network processes and a fifth of the renderers.
+
+--- a/chrome/common/profiler/thread_profiler_configuration.cc
++++ b/chrome/common/profiler/thread_profiler_configuration.cc
+@@ -230,6 +230,15 @@
+   }
+ #endif
+ 
++  // Ramosus: no build without Google's Chrome branding uploads these profiles
++  // (the same case as Chrome for Testing above), so the profiler would only
++  // stop threads ten times a second for nothing: for 30 s at startup, then for
++  // 30 s about every 25 minutes, in the browser, GPU and network processes and
++  // a fifth of the renderers.
++  if (!GetReleaseChannel().has_value() && !::IsBrowserTestModeEnabled()) {
++    return {std::nullopt, std::nullopt};
++  }
++
+   const std::optional<version_info::Channel> release_channel =
+       GetReleaseChannel();
+ 

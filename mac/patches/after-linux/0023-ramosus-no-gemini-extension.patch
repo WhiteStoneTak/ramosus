@@ -1,0 +1,19 @@
+Ramosus: no "Gemini in Chrome" component extension. kApiGlicPrivate loads it
+for every profile, and its service worker starts in a renderer of its own at
+launch, only to answer messages from Gemini pages (unreachable after domain
+substitution). Ramosus has no AI features.
+
+--- a/extensions/common/extension_features.cc
++++ b/extensions/common/extension_features.cc
+@@ -33,7 +33,10 @@
+ 
+ BASE_FEATURE(kApiContextualTasksPrivateAba, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+-BASE_FEATURE(kApiGlicPrivate, base::FEATURE_ENABLED_BY_DEFAULT);
++// Ramosus: off. It loads the "Gemini in Chrome" component extension, whose
++// service worker starts in a renderer of its own at launch only to answer
++// messages from Gemini pages. Ramosus has no AI features.
++BASE_FEATURE(kApiGlicPrivate, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE(kApiEnterpriseReportingPrivateOnDataMaskingRulesTriggered,
+              base::FEATURE_ENABLED_BY_DEFAULT);
