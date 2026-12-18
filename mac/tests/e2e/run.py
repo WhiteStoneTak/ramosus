@@ -5,6 +5,7 @@
     mac/tests/e2e/run.py -k spaces       # tests whose id contains "spaces"
     mac/tests/e2e/run.py --list
     RAMOSUS_APP=/path/to/Ramosus.app mac/tests/e2e/run.py
+    mac/tests/e2e/run.py --wait-idle 600 # start (and go on) only while nobody uses the Mac
 
 Each test gets a fresh run directory (profiles, logs, failure screenshots) under
 $RAMOSUS_E2E_ROOT or the system temp dir. Exit status: 0 all passed, 1 a test
@@ -15,7 +16,9 @@ import importlib.util
 import inspect
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -61,6 +64,35 @@ def check_failures(ctx) -> list[str]:
     return found
 
 
+def hid_idle_seconds() -> float:
+    """Seconds since the last keyboard or mouse input on this Mac."""
+    out = subprocess.run(["ioreg", "-c", "IOHIDSystem"], capture_output=True, text=True).stdout
+    m = re.search(r'"HIDIdleTime" = (\d+)', out)
+    return int(m.group(1)) / 1e9 if m else 0.0
+
+
+def wait_for_idle(seconds: float, idle=hid_idle_seconds, sleep=time.sleep, say=print):
+    told = False
+    while (now := idle()) < seconds:
+        if not told:
+            say(f"waiting until nobody has used the Mac for {seconds:.0f} s (now {now:.0f} s)", flush=True)
+            told = True
+        sleep(min(30.0, max(1.0, seconds - now)))
+
+
+def gate(n: int, seconds: float, idle=hid_idle_seconds, sleep=time.sleep, say=print):
+    """Before test n with --wait-idle: the first waits for `seconds` without
+    input. The tests' own keys and clicks may restart that clock, so later
+    ones look at a quiet moment after the previous test instead: input during
+    it is someone at the Mac, and the run waits for them to leave again."""
+    if n == 0:
+        wait_for_idle(seconds, idle, sleep, say)
+        return
+    sleep(3.0)
+    if idle() < 2.5:
+        wait_for_idle(seconds, idle, sleep, say)
+
+
 def discover():
     tests = []
     for path in sorted(HERE.glob("test_*.py")):
@@ -77,7 +109,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("-k", action="append", default=[], help="substring of the test id (OR)")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--wait-idle", type=float, default=0, metavar="SECONDS",
+                        help="run only while nobody has used the Mac for SECONDS (600 or more)")
     args = parser.parse_args()
+    if 0 < args.wait_idle < 600:
+        parser.error("--wait-idle: 600 seconds or more")
     tests = [(i, f) for i, f in discover() if not args.k or any(k in i for k in args.k)]
     if args.list:
         print("\n".join(i for i, _ in tests))
@@ -87,6 +123,8 @@ def main() -> int:
     results = []
     failed = 0
     for n, (test_id, fn) in enumerate(tests):
+        if args.wait_idle:
+            gate(n, args.wait_idle)
         root = base / test_id
         root.mkdir()
         ctx = Context(root, 9400 + n * 5)

@@ -385,15 +385,25 @@ class App:
         raise DriverError(f"no {role} named {label!r}")
 
     # input
+    def send_keys(self, *actions: str):
+        """System Events actions (`key code 36`, `keystroke "a"`, `delay 0.1`).
+        System Events types into whatever app is in front, so nothing is sent
+        unless this test browser is the frontmost app: never into the owner's
+        own apps if they come back to the Mac during a run."""
+        osa('tell application "System Events"\n'
+            f'if (unix id of (first process whose frontmost is true)) is not {self.proc.pid} then '
+            'error "the test browser is not the frontmost app; no key sent"\n'
+            + "\n".join(actions) + "\nend tell")
+
     def key(self, name: str, *modifiers: str):
         """Press a key. Punctuation goes by character (physical key codes differ
         between keyboard layouts, e.g. JIS); letters, digits and named keys by code."""
         mods = ", ".join(f"{m} down" for m in modifiers)
         using = f" using {{{mods}}}" if mods else ""
         if name in PUNCTUATION:
-            osa(f'tell application "System Events" to keystroke "{name}"{using}')
+            self.send_keys(f'keystroke "{name}"{using}')
         else:
-            osa(f'tell application "System Events" to key code {KEY[name]}{using}')
+            self.send_keys(f"key code {KEY[name]}{using}")
         time.sleep(0.4)
 
     def type(self, text: str):
@@ -401,12 +411,11 @@ class App:
         # composed (kana) and a typed space is dropped. Send one character at a
         # time, direct-input (Eisu) before each, and the space bar by key code.
         for ch in text:
-            osa(f'tell application "System Events" to key code {EISU}')
-            time.sleep(0.1)
             if ch == " ":
-                osa('tell application "System Events" to key code 49')
+                char = "key code 49"
             else:
-                osa('tell application "System Events" to keystroke "' + ch.replace('\\', '\\\\').replace('"', '\\"') + '"')
+                char = 'keystroke "' + ch.replace('\\', '\\\\').replace('"', '\\"') + '"'
+            self.send_keys(f"key code {EISU}", "delay 0.1", char)
             time.sleep(0.1)
         time.sleep(0.3)
 

@@ -1,0 +1,82 @@
+"""The e2e driver never types into someone else's app, and --wait-idle runs
+tests only while nobody uses the Mac (owner's rule, 2026-12-18)."""
+import importlib.util
+import re
+import sys
+import types
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests/e2e"))
+import driver  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("e2e_run", ROOT / "tests/e2e/run.py")
+run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run)
+
+
+class KeysGoOnlyToTheTestBrowser(unittest.TestCase):
+    def setUp(self):
+        self.scripts = []
+        self.saved = driver.osa
+        driver.osa = lambda script, **kw: self.scripts.append(script) or ""
+        self.app = driver.App.__new__(driver.App)
+        self.app.proc = types.SimpleNamespace(pid=4242)
+        self.saved_sleep = driver.time.sleep
+        driver.time.sleep = lambda s: None
+
+    def tearDown(self):
+        driver.osa = self.saved
+        driver.time.sleep = self.saved_sleep
+
+    def guarded(self, script):
+        return script.startswith('tell application "System Events"\nif (unix id of (first '
+                                 'process whose frontmost is true)) is not 4242 then error')
+
+    def test_key_and_type_check_the_frontmost_app_first(self):
+        self.app.key("t", "command")
+        self.app.key(".")
+        self.app.type("a b")
+        self.assertEqual(len(self.scripts), 5)
+        for script in self.scripts:
+            self.assertTrue(self.guarded(script), script)
+        self.assertIn("key code 17 using {command down}", self.scripts[0])
+        self.assertIn('keystroke "."', self.scripts[1])
+        self.assertIn("key code 49", self.scripts[3])
+
+    def test_no_other_unguarded_system_events_keys(self):
+        for path in (ROOT / "tests/e2e").glob("*.py"):
+            for line in path.read_text().splitlines():
+                if re.search(r'System Events" to (keystroke|key code)', line):
+                    self.fail(f"{path.name}: keys sent without the frontmost check: {line.strip()}")
+
+
+class WaitIdleGate(unittest.TestCase):
+    def run_gate(self, n, idles):
+        clock = iter(idles)
+        slept = []
+        run.gate(n, 600, idle=lambda: next(clock), sleep=slept.append,
+                 say=lambda *a, **k: None)
+        return slept
+
+    def test_first_test_waits_for_ten_quiet_minutes(self):
+        slept = self.run_gate(0, [5, 300, 601])
+        self.assertEqual(len(slept), 2)
+
+    def test_next_test_goes_on_after_a_quiet_moment(self):
+        self.assertEqual(self.run_gate(1, [3.0]), [3.0])
+
+    def test_input_after_a_test_means_someone_is_back(self):
+        slept = self.run_gate(1, [0.4, 0.5, 700])
+        self.assertEqual(slept[0], 3.0)
+        self.assertEqual(len(slept), 2)
+
+    def test_less_than_ten_minutes_is_refused(self):
+        with self.assertRaises(SystemExit):
+            sys.argv = ["run.py", "--wait-idle", "60", "--list"]
+            run.main()
+
+
+if __name__ == "__main__":
+    unittest.main()
