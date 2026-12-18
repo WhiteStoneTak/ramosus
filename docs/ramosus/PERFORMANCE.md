@@ -98,6 +98,12 @@ quick incremental builds, function names in stack traces.
 
 ## Results
 
+In short, the release build against release 4 (details below): Speedometer
+3.1 1.38× (41.5 → 57.2); app bundle 0.65× (604.0 → 394.8 MB); update zip
+0.86× (201.4 → 173.7 MB); background CPU 0.48× and wakeups 0.51× with
+10 tabs; one process and 25 MB less; tab switches 0.83× (mean); launch time
+unchanged.
+
 ### Each patch, measured on release 4 with the matching Chromium switch
 
 `mac/tests/perf/launch.py --headless`, fresh profile, 3 local pages, 3 runs
@@ -120,6 +126,11 @@ Footprint is phys_footprint of the browser and all its helpers.
 | release 4 | 9 | 197.6 MB | 0.19% | 8.0 |
 | + omnibox popup on focus (0024) | 8 | 173.8 MB | 0.11% | 5.9 |
 | + all three | 8 | 174.6 MB | 0.10% | 4.7 |
+
+The profiler again on a quiet Mac (1-minute load under 3; 3 runs each,
+3 pages, about 10–30 s after they loaded; 2026-12-18 15:56–16:39): release 4
+1.42% CPU and 58.8 wakeups/s, with `--disable-stack-profiler` 0.27% and
+2.7/s; footprint the same (220 MB).
 
 So: the profiler is nearly all of the background CPU and wakeups in its
 30 s windows; the Gemini extension is one more process and 17 MB for the
@@ -168,8 +179,44 @@ itself 7.6% smaller. Development builds also carry two pseudo-locales
 (`ar_XB`, `en_XA`: `enable_pseudolocales = !is_official_build` in
 `build/config/locales.gni`).
 
-Speed, memory and idle cost: pending. The headless A/B (`launch.py`,
-`speedometer.py`) waits for a quiet Mac (1-minute load under 3).
+Speed, memory and idle cost: headless, the two apps alternating, each run
+started only when the Mac was quiet (1-minute load under 3).
+
+Speedometer 3.1 (`speedometer.py`, 5 runs of 10 iterations each,
+2026-12-18 20:08–21:53):
+
+| | release 4 | release build | Change |
+| --- | --- | --- | --- |
+| Score, median (range) | 41.5 (40.8–41.7) | 57.2 (57.0–57.4) | +37.8% |
+
+Launch, memory, idle cost and tab switches (`launch.py --headless`, fresh
+profile, 10 local pages, 5 runs each, medians; idle window 45–105 s after
+the pages loaded; 2026-12-18 16:39–20:08):
+
+| | release 4 | release build | Change |
+| --- | --- | --- | --- |
+| Processes | 16 | 15 | −1 (no omnibox popup page) |
+| Footprint, all processes | 318.0 MB | 292.9 MB | −25.1 MB (−7.9%) |
+| Background CPU | 0.67% | 0.32% | −52% |
+| Wakeups | 14.3/s | 7.3/s | −49% |
+| Tab switch, mean (`Browser.Tabs.TotalSwitchDuration3`, 30 a run) | 16.6 ms | 13.8 ms | −17% |
+| Tab switch, 95th percentile (histogram bucket bound) | 32 ms | 20 ms | |
+| Main loop start (`Startup.BrowserMessageLoopStartTime`) | 680 ms | 685 ms | same |
+| First window paint (`Startup.BrowserWindow.FirstPaint`) | 727 ms | 714 ms | same |
+| Hard page faults until the main loop starts | 7,113 | 5,038 | −29% |
+
+So: page work is about 38% faster. The three patches change no page code
+(the profiler sampled at most a fifth of the renderers, at 10 Hz), so that
+gain is the official build's (ThinLTO, PGO, official optimisation settings);
+inferred, not measured apart. Launch time is unchanged: the smaller binary
+shows only as fewer page faults. Background CPU and wakeups halve, and with
+10 tabs there is one process and 25 MB less. Tab switches are a little
+faster.
+
+Limits: headless (no window on screen); the windowed rerun waits until
+nobody has used the Mac for 10 minutes. One release 4 run recorded no tab
+switches (cause not found), so its tab-switch medians are over 4 runs.
+`Startup.FirstWebContents.NonEmptyPaint3` is not recorded headless.
 
 ## How to measure
 

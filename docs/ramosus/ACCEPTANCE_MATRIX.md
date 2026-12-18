@@ -42,7 +42,7 @@
 | B04 | Resizing and multiple window sizes | Screenshot series, no clipping | PARTIAL — captures at three window sizes in light and dark (`evidence/ui/main-*-{small,medium,large}.png`, 2026-11-15); AX resize clamp on the sidebar edge (B12, 2026-11-18). **No screenshot series on the current UI checked for clipping** (Settings category clipping found and fixed 2026-12-15, 1a3a1fc) |
 | B05 | macOS keyboard and focus parity | Keyboard-only walkthrough and conflicts audit | NOT RUN |
 | B06 | VoiceOver labels, contrast and reduced motion | Accessibility checklist with manual gaps recorded | PARTIAL — `test_accessibility.py` (interactive elements labelled; Spaces switcher is a labelled group with checked state, 2026-11-15); reduced-motion runs (B01, B11, B12); Settings switches exposed as AXSwitch named after their row/extension (2026-12-15). **VoiceOver walkthrough and contrast measurement not done** |
-| B07 | UI responsiveness no material regression | Instrumented measurements and baseline comparison | NOT RUN |
+| B07 | UI responsiveness no material regression | Instrumented measurements and baseline comparison | PASS (headless) — release build (root159, ThinLTO + PGO + patches 0022–0024) vs release 4, alternating runs on a quiet Mac, 2026-12-18 (`mac/tests/perf/launch.py --headless`, `speedometer.py`): tab switch mean 16.6 → 13.8 ms, p95 32 → 20 ms (Chromium's `Browser.Tabs.TotalSwitchDuration3`); main-loop start 680 → 685 ms and first window paint 727 → 714 ms (unchanged); Speedometer 3.1 41.5 → 57.2; background CPU 0.67% → 0.32%. Details `docs/ramosus/PERFORMANCE.md`. **Windowed rerun queued** (runs only after 10 min without input) |
 | B08 | Error states and import failures understandable | Malformed input and permission-denied screenshots | PARTIAL — damaged Arc export refused with a message (`test_arc_import_rejects_damaged_input`, 2026-11-15); denied location permission delivers `denied` (A10). **No screenshots of these error states recorded** |
 | B09 | Coexistence with other browsers; rollback | Fresh test profiles and documented instructions | NOT RUN |
 | B10 | Clean checkout build docs are repeatable | Independent rerun / script idempotence test | PARTIAL — a fresh tree from `mac/fetch.sh && mac/build.sh` built in full on 2026-11-15 (57,826/57,826 steps, A01) and is the tree every release since was built from. **No independent rerun from a clean checkout, no idempotence test** |
@@ -135,3 +135,12 @@ Date: 2026-12-16
 Build: no new run; statuses brought up to date from recorded runs (AGENT_STATE checkpoints 2, 8, 42, 49, 56, 57; e2e suite 2026-11-15; real-app scripts 2026-12-11 to 2026-12-15) and a read-only look at `dist/Ramosus.app` 8103.78.3
 Result: A11, A16, B01, B02, R04 PASS; A08, A14, B03, B04, B06, B08, B10, R03, R06 PARTIAL; R01 FAIL (Chromium 157 vs Chrome Stable 159 on 2026-12-08, secondary sources)
 Failures/limitations: nothing rerun for this review; the 2026-11-15 e2e runs predate later UI changes
+
+Test ID(s): B07 (UI responsiveness), with size and idle cost
+Date: 2026-12-18
+Build: root159 `RAMOSUS_BUILD=release mac/build.sh` exit 0 (Chromium 159.0.8154.58, ThinLTO, PGO, stripped, after-linux 0001–0024), packaged ad-hoc to a scratch folder; baseline `dist/Ramosus.app` = release 4 (8154.58.4, development build)
+Command or interaction: `mac/tests/perf/launch.py --headless --min-idle 0 --max-load 3 --runs 5 --tabs 10 --settle 45 --idle 60`; `mac/tests/perf/speedometer.py --runs 5 --iterations 10 --max-load 3`; `app_size.py`; `waste_check.py`; fresh scratch profiles, synthetic pages on 127.0.0.1
+Result: PASS (headless) — no regression: tab switches faster (mean 16.6 → 13.8 ms), launch unchanged, Speedometer 1.38×, background CPU 0.48×, app 604.0 → 394.8 MB
+Evidence path (logs/screenshots/checksums): `/Volumes/Development/ramosus-verify/perf/` (`after_build.log`, `launch-headless.json`, `speedometer.json`, `size.json`); summary in `docs/ramosus/PERFORMANCE.md`
+Failures/limitations: headless only (windowed rerun waits for an idle Mac); one release 4 run recorded no tab switches; build not notarized (ad-hoc), CFBundleVersion 8154.58.4 reused for measurement
+Fix commit (if relevant): 054a53b, 5f037d5
