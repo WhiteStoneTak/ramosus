@@ -101,8 +101,9 @@ quick incremental builds, function names in stack traces.
 In short, the release build against release 4 (details below): Speedometer
 3.1 1.38× (41.5 → 57.2); app bundle 0.65× (604.0 → 394.8 MB); update zip
 0.86× (201.4 → 173.7 MB); background CPU 0.48× and wakeups 0.51× with
-10 tabs; one process and 25 MB less; tab switches 0.83× (mean); launch time
-unchanged.
+10 tabs; one process and 25 MB less; tab switches 0.83× (mean); launch the
+same headless and 15–20% quicker to the first window in windowed runs (on a
+locked screen, see below).
 
 ### Each patch, measured on release 4 with the matching Chromium switch
 
@@ -213,10 +214,40 @@ shows only as fewer page faults. Background CPU and wakeups halve, and with
 10 tabs there is one process and 25 MB less. Tab switches are a little
 faster.
 
-Limits: headless (no window on screen); the windowed rerun waits until
-nobody has used the Mac for 10 minutes. One release 4 run recorded no tab
+Limits: headless (no window on screen). One release 4 run recorded no tab
 switches (cause not found), so its tab-switch medians are over 4 runs.
 `Startup.FirstWebContents.NonEmptyPaint3` is not recorded headless.
+
+Windowed, but on a locked screen (`launch.py --min-idle 600`, 5 runs each,
+10 pages, 2026-12-18 21:53–22:20). The idle-only run started 21 minutes after
+the owner left, when the screen was already locked and the display off
+(display sleep is 10 minutes, the same as the idle wait). Windows were made
+and Chromium recorded its startup metrics, but nothing was presented, so no
+tab switches were recorded. `wait_until_quiet` and the e2e `--wait-idle` gate
+now also wait for an unlocked screen and an awake display.
+
+| | release 4 | release build | Change |
+| --- | --- | --- | --- |
+| Window up (`window_s`) | 0.63 s | 0.54 s | −15% |
+| Main loop start | 493 ms | 393 ms | −20% |
+| First window paint | 532 ms | 452 ms | −15% |
+| First page's first paint (`NonEmptyPaint3`) | 821 ms | 540 ms | −34% |
+| Hard page faults until the main loop starts | 891 | 845 | |
+| Footprint, all processes | 352.2 MB | 327.5 MB | −24.7 MB (−7.0%) |
+| Background CPU | 0.62% | 0.36% | −42% |
+| Wakeups | 12.2/s | 7.7/s | −37% |
+
+Here launch is faster; headless it was the same. These runs came back to back
+on a quiet night with about 850 hard page faults before the main loop; the
+headless runs, spread over an afternoon of other work, had 5,000–7,000 and
+waited on the disk. Likely (inferred, not tested): with the files already in
+memory, launch is CPU work, and the official build does it faster.
+
+The e2e suite on the release build ran on the same locked screen: 1 of 32
+passed (bundle identity) and 31 found no window, because System Events sees no
+windows behind the lock screen. The browser started in every test (DevTools
+listening; no crash or failed CHECK in its logs). This is not a result: the suite has to be run
+again on an unlocked screen.
 
 ## How to measure
 
