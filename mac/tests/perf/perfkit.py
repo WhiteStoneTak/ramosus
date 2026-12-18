@@ -270,6 +270,12 @@ class Instance:
     def pages(self) -> list[dict]:
         return [t for t in self.json("/json") if t.get("type") == "page"]
 
+    def activate(self, target_id: str):
+        """Bring a tab to front as a click on it would: DevTools' activate runs
+        WebContents::Activate -> TabStripModel::ActivateTabAt."""
+        urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json/activate/{target_id}",
+                               timeout=5).read()
+
     def open_tab(self, url: str):
         request = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/json/new?{url}", method="PUT")

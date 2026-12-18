@@ -86,6 +86,17 @@ class Speedometer(unittest.TestCase):
                               "--min-idle", "60"])
 
 
+class TabSwitchTest(unittest.TestCase):
+    def test_bucket_percentiles(self):
+        import launch
+        buckets = [{"low": 20, "high": 30, "count": 6}, {"low": 10, "high": 20, "count": 3},
+                   {"low": 30, "high": 50, "count": 1}]
+        self.assertEqual(launch.bucket_percentile(buckets, 0.3), 20)
+        self.assertEqual(launch.bucket_percentile(buckets, 0.5), 30)
+        self.assertEqual(launch.bucket_percentile(buckets, 0.95), 50)
+        self.assertIsNone(launch.bucket_percentile([], 0.5))
+
+
 class WasteCheckTest(unittest.TestCase):
     def test_finds_each_kind_of_waste(self):
         import waste_check

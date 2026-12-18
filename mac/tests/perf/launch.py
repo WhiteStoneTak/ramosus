@@ -17,6 +17,11 @@ Each run starts a fresh isolated profile with --tabs local pages (served on
                nobody touching it
   startup      Chromium's own startup histograms (ms from process creation),
                read through DevTools (Browser.getHistograms; nothing is sent)
+  tab_switch   after the idle window, switch through the tabs --switch-rounds
+               times and read Chromium's own tab-switch latency
+               (Browser.Tabs.TotalSwitchDuration3: the switch -> the new tab's
+               frame presented; mean exact, p50/p95 from its buckets). Headless
+               runs present frames too, off screen: compare like with like.
 Windows appear on screen, so every run first waits until nobody has used the
 Mac for --min-idle seconds (at least 600) and the load is low. Builds alternate
 within a round and the order flips every round.
@@ -58,13 +63,53 @@ def startup_histograms(inst) -> dict:
     return {name: means.get(name) for name in STARTUP_HISTOGRAMS}
 
 
+SWITCH_HISTOGRAM = "Browser.Tabs.TotalSwitchDuration3"
+
+
+def bucket_percentile(buckets: list[dict], q: float) -> int | None:
+    """Upper bound (exclusive) of the bucket that holds the q-quantile sample."""
+    total = sum(b["count"] for b in buckets)
+    seen = 0
+    for b in sorted(buckets, key=lambda b: b["low"]):
+        seen += b["count"]
+        if total and seen >= q * total:
+            return b["high"]
+    return None
+
+
+def histogram(inst, name: str) -> dict | None:
+    ws = CDP(inst.json("/json/version")["webSocketDebuggerUrl"])
+    try:
+        found = ws.call("Browser.getHistograms", {"query": name})["histograms"]
+    finally:
+        ws.close()
+    for h in found:
+        if h["name"] == name and h.get("count"):
+            return {"count": h["count"], "mean_ms": round(h["sum"] / h["count"], 1),
+                    "p50_ms": bucket_percentile(h["buckets"], 0.5),
+                    "p95_ms": bucket_percentile(h["buckets"], 0.95)}
+    return None
+
+
+def tab_switches(inst, titles: set[str], rounds: int, pause: float = 0.3) -> dict | None:
+    """Switch through the test tabs and read Chromium's own latency."""
+    ids = [p["id"] for p in sorted(inst.pages(), key=lambda p: p.get("title", ""))
+           if p.get("title") in titles]
+    for _ in range(rounds):
+        for target in ids:
+            inst.activate(target)
+            time.sleep(pause)
+    time.sleep(1)
+    return histogram(inst, SWITCH_HISTOGRAM)
+
+
 def windows(tool: Path, pid: int) -> int:
     out = subprocess.run([str(tool), str(pid)], capture_output=True, text=True).stdout.strip()
     return int(out) if out.isdigit() else 0
 
 
 def run_once(spec: str, root: Path, name: str, port: int, urls: list[str], titles: set[str],
-             tool: Path | None, settle: float, idle: float) -> dict:
+             tool: Path | None, settle: float, idle: float, switch_rounds: int = 0) -> dict:
     app, flags = perfkit.parse_variant(spec)
     inst = perfkit.Instance(app=app, root=root, name=name, port=port, headless=tool is None,
                             extra=flags)
@@ -125,6 +170,8 @@ def run_once(spec: str, root: Path, name: str, port: int, urls: list[str], title
         # Package idle wakeups stay 0 on Apple Silicon; interrupt wakeups count.
         result["idle_wakeups_per_s"] = round((delta.idle_wakeups + delta.interrupt_wakeups) / span, 1)
         result["idle_instructions_per_s"] = round(delta.instructions / span)
+        if switch_rounds:
+            result["tab_switch"] = tab_switches(inst, titles, switch_rounds)
     finally:
         inst.quit()
     return result
@@ -144,6 +191,8 @@ def main(argv=None) -> int:
     parser.add_argument("--max-load", type=float, default=3.0)
     parser.add_argument("--headless", action="store_true",
                         help="no window (window_s is not measured); --min-idle may be 0")
+    parser.add_argument("--switch-rounds", type=int, default=3,
+                        help="times to switch through all tabs after the idle window (0: none)")
     parser.add_argument("--json", type=Path)
     args = parser.parse_args(argv)
     if not args.headless and args.min_idle < 600:
@@ -166,7 +215,7 @@ def main(argv=None) -> int:
                                          say=lambda m: print(m, flush=True))
                 port += 1
                 r = run_once(app, args.root, f"launch-{index}-{round_}", port, urls, set(names),
-                             tool, args.settle, args.idle)
+                             tool, args.settle, args.idle, args.switch_rounds)
                 r["round"] = round_
                 results.append(r)
                 print(json.dumps(r), flush=True)
@@ -186,6 +235,10 @@ def main(argv=None) -> int:
         for name in STARTUP_HISTOGRAMS:
             s = perfkit.summary([(r.get("startup") or {}).get(name) for r in mine])
             print(f"    {name:48} median {s.get('median')}  n={s['n']}")
+        for key in ("mean_ms", "p50_ms", "p95_ms"):
+            s = perfkit.summary([(r.get("tab_switch") or {}).get(key) for r in mine])
+            if s["n"]:
+                print(f"    tab switch {key:13} median {s.get('median')}  n={s['n']}")
     return 0
 
 
