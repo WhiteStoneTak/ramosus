@@ -623,3 +623,6 @@
 - e2e: owner chose to start it later (needs ~50 min, Mac unlocked and untouched). Resume when the owner says so:
   `cd /Volumes/Development/Projects/ramosus-159 && RAMOSUS_RELEASE_SETTINGS=/Volumes/Development/ramosus-verify/release159.json python3 mac/release/ship_release.py --from e2e > /Volumes/Development/ramosus-verify/r5-e2e.log 2>&1`
   (e2e → notarize → publish → upload → verify). The test app shares the `com.wovol.ramosus` defaults with the installed copy, so Sparkle's last-check time may move.
+- 19:02 owner: "今から始めて". e2e stage (`r5-e2e.log`): **32/32 PASS** on the signed `dist/Ramosus.app` 8154.58.5, 19:02:11–20:04:51 (62.7 min), run dir `/var/folders/9x/k_q448_d391_mqnzhbt9wl5m0000gn/T/ramosus-e2e-20261219-190211`; no caffeinate/run.py left afterwards.
+- notarize stage (`r5-notarize.log`, 20:05:24–20:06:45): notarytool **Accepted**, submission 9f254081-fe0c-4cc3-99ea-28ec71815d9f; stapled; `verify.sh --expect-developer-id` all PASS (Gatekeeper "Notarized Developer ID", ticket stapled).
+- publish stage started 20:07 (`r5-publish.log`); appcast backed up first: `~/ramosus-releases/appcast.xml.before-r5` (5190 bytes, sha256 e6796e60…6891611). Then `--only upload`, `--only verify`.
