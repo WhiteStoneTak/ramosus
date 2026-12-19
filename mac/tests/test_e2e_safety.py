@@ -1,8 +1,12 @@
 """The e2e driver never types into someone else's app, and --wait-idle runs
 tests only while nobody uses the Mac (owner's rule, 2026-12-18)."""
+import contextlib
 import importlib.util
+import io
+import os
 import re
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -88,6 +92,44 @@ class WaitIdleGate(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sys.argv = ["run.py", "--wait-idle", "60", "--list"]
             run.main()
+
+
+class LockedScreenRun(unittest.TestCase):
+    """Without --wait-idle (as in ship_release.py's e2e stage) a locked screen
+    stops the run before any test, instead of 31 failures that test nothing."""
+
+    def setUp(self):
+        self.saved = (sys.argv, run.discover, run.perfkit.screen_unavailable,
+                      os.environ.get("RAMOSUS_E2E_ROOT"))
+        self.root = tempfile.TemporaryDirectory()
+        os.environ["RAMOSUS_E2E_ROOT"] = self.root.name
+        self.ran = []
+        run.discover = lambda: [("test_fake.test_one", lambda ctx: self.ran.append(ctx))]
+
+    def tearDown(self):
+        sys.argv, run.discover, run.perfkit.screen_unavailable, root = self.saved
+        if root is None:
+            os.environ.pop("RAMOSUS_E2E_ROOT", None)
+        else:
+            os.environ["RAMOSUS_E2E_ROOT"] = root
+        self.root.cleanup()
+
+    def test_a_locked_screen_stops_the_run_before_any_test(self):
+        for why in ("screen locked", "display asleep"):
+            run.perfkit.screen_unavailable = lambda: why
+            sys.argv = ["run.py"]
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(run.main(), 2)
+            self.assertIn(why, err.getvalue())
+        self.assertEqual(self.ran, [])
+        self.assertEqual(os.listdir(self.root.name), [])
+
+    def test_listing_needs_no_screen(self):
+        run.perfkit.screen_unavailable = lambda: self.fail("--list looked at the screen")
+        sys.argv = ["run.py", "--list"]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(run.main(), 0)
+        self.assertEqual(out.getvalue().strip(), "test_fake.test_one")
 
 
 if __name__ == "__main__":

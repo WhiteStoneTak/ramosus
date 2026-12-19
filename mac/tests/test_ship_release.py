@@ -1,5 +1,8 @@
-"""mac/release/ship_release.py: the one-command release. Pure helpers only;
-nothing is built, sent to Apple or uploaded here."""
+"""mac/release/ship_release.py: the one-command release. Pure helpers, and
+stages with their commands captured instead of run: nothing is built, tested,
+sent to Apple or uploaded here."""
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -76,14 +79,40 @@ class HelpersTest(unittest.TestCase):
         self.assertTrue(sr.settings_problems(dict(ok, endpoint="http://a.test"), ["upload"]))
 
     def test_stage_order_matches_the_runbook(self):
-        self.assertEqual(sr.STAGES, ["build", "package", "notarize", "publish",
+        self.assertEqual(sr.STAGES, ["build", "package", "e2e", "notarize", "publish",
                                      "upload", "verify"])
+        runbook = (ROOT / "docs/ramosus/UPDATER.md").read_text()
+        self.assertIn(" → ".join(sr.STAGES), runbook)
         source = (ROOT / "mac/release/ship_release.py").read_text()
         # No secret handling of its own: tools read the Keychain / ~/.aws.
         for word in ("find-generic-password", "aws_secret_access_key", "-x "):
             self.assertNotIn(word, source)
         self.assertIn('"--cache-control", "no-cache"', source)
         self.assertIn('"User-Agent": "ramosus-release/1"', source)
+
+    def test_e2e_tests_the_signed_release_before_it_goes_to_apple(self):
+        # Releases are the official build, which nobody runs day to day: the
+        # end-to-end tests run on the very app that is then notarized.
+        self.assertLess(sr.STAGES.index("package"), sr.STAGES.index("e2e"))
+        self.assertLess(sr.STAGES.index("e2e"), sr.STAGES.index("notarize"))
+        calls = []
+        saved = sr.run, sr.bundle_version
+        sr.run = lambda cmd, env=None: calls.append((cmd, env))
+        try:
+            for version in ("8154.58.4", ""):  # the previous release; no app
+                sr.bundle_version = lambda app: version
+                with self.assertRaises(sr.ShipError):
+                    sr.stage_e2e(5)
+            self.assertEqual(calls, [])
+            sr.bundle_version = lambda app: "8154.58.5"
+            with contextlib.redirect_stdout(io.StringIO()):
+                sr.stage_e2e(5)
+        finally:
+            sr.run, sr.bundle_version = saved
+        (cmd, env), = calls
+        self.assertEqual([str(c) for c in cmd],
+                         [sys.executable, str(ROOT / "mac/tests/e2e/run.py")])
+        self.assertEqual(env, {"RAMOSUS_APP": str(sr.APP)})
 
     def test_settings_live_outside_the_repo(self):
         self.assertFalse(str(sr.SETTINGS).startswith(str(ROOT)))

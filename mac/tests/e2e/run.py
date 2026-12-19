@@ -9,7 +9,9 @@
 
 Each test gets a fresh run directory (profiles, logs, failure screenshots) under
 $RAMOSUS_E2E_ROOT or the system temp dir. Exit status: 0 all passed, 1 a test
-failed or errored. Results are also written to results.json in the run directory.
+failed or errored, 2 nothing ran because the screen was locked or the display
+asleep (only without --wait-idle, which waits for the screen instead). Results
+are also written to results.json in the run directory.
 """
 import argparse
 import importlib.util
@@ -132,6 +134,13 @@ def main() -> int:
     if args.list:
         print("\n".join(i for i, _ in tests))
         return 0
+    # Behind the lock screen System Events sees no windows, so every test
+    # would fail without testing anything (31 of 32 on 2026-12-18).
+    why = None if args.wait_idle else perfkit.screen_unavailable()
+    if why:
+        print(f"run.py: {why}. The tests need an unlocked screen with the display on: "
+              "unlock it and run again, or wait for it with --wait-idle 600.", file=sys.stderr)
+        return 2
     base = Path(os.environ.get("RAMOSUS_E2E_ROOT") or tempfile.gettempdir()) / f"ramosus-e2e-{time.strftime('%Y%m%d-%H%M%S')}"
     base.mkdir(parents=True)
     results = []

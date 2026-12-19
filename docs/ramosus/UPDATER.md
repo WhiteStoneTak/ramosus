@@ -75,8 +75,16 @@ private key; Sparkle's own tools use it from your login Keychain (account
       `RAMOSUS_BUILD=release RAMOSUS_SIGN_IDENTITY=… mac/package.sh`;
       `mac/release/ship_release.py` does both and keeps the unstripped
       binaries in `~/ramosus-symbols/<version>`).
-   3. Notarize and staple (`mac/release/notarize.sh`).
-   4. Make the update:
+   3. Run the end-to-end tests on that signed app:
+      `RAMOSUS_APP=dist/Ramosus.app python3 mac/tests/e2e/run.py`. The release
+      kind (official, ThinLTO, PGO) is not the build anyone runs day to day,
+      so this is the one end-to-end check of what ships. It takes about
+      50 minutes (31/31 took 50.7 min on 2026-12-17) and opens test windows:
+      keep the Mac unlocked, leave the keyboard and mouse alone, and give the
+      terminal Accessibility permission. On a locked screen it stops at once
+      (exit 2) rather than failing every test.
+   4. Notarize and staple (`mac/release/notarize.sh`).
+   5. Make the update:
       ```bash
       python3 mac/release/publish_update.py dist/Ramosus.app <release folder> --notes notes.md
       ```
@@ -86,7 +94,7 @@ private key; Sparkle's own tools use it from your login Keychain (account
       zips the app, runs `generate_appcast` (EdDSA signatures and deltas),
       verifies the new entry, and lists the files to upload. Keep the
       release folder between releases.
-   5. Upload the listed files, `appcast.xml` last.
+   6. Upload the listed files, `appcast.xml` last.
 
    Every release must be signed with the same Developer ID, and its archive
    with the same EdDSA key.
@@ -103,9 +111,13 @@ The steps of "Each release" above, end to end:
 
 ```bash
 python3 mac/release/ship_release.py --check        # preflight, changes nothing
-python3 mac/release/ship_release.py                # build → package → notarize → publish → upload → verify
+python3 mac/release/ship_release.py                # build → package → e2e → notarize → publish → upload → verify
 python3 mac/release/ship_release.py --from upload  # resume after a failure
 ```
+
+A failed end-to-end test stops the release before anything goes to Apple; fix
+it and resume with `--from e2e`. Skipping the stage takes a deliberate
+`--from notarize` after the package stage.
 
 Before it: raise `release` in `mac/version.json` and write
 `docs/ramosus/release-notes/r<release>.md`. The release owner runs it (it uses

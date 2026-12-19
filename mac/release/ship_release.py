@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ship one Ramosus update: build, sign, notarize, appcast, upload, check.
+"""Ship one Ramosus update: build, sign, test, notarize, appcast, upload, check.
 
   python3 mac/release/ship_release.py --check         # preflight only, changes nothing
   python3 mac/release/ship_release.py                 # the whole release
@@ -12,6 +12,10 @@ Stages (docs/ramosus/UPDATER.md, "Each release"):
   build      mac/build.sh in the release checkout (RAMOSUS_BUILD=release: out/Release)
   package    mac/package.sh with your Developer ID (from the Keychain's list);
              the unstripped binaries go to ~/ramosus-symbols/<version>
+  e2e        mac/tests/e2e/run.py on that signed app, the build that ships:
+             about 50 minutes of test windows, so keep the Mac unlocked and
+             leave the keyboard and mouse alone (the terminal needs
+             Accessibility permission)
   notarize   mac/release/notarize.sh --submit (notarytool keychain profile),
              then verify.sh --expect-developer-id
   publish    mac/release/publish_update.py (Sparkle EdDSA key in the Keychain)
@@ -54,7 +58,7 @@ sys.path.insert(0, str(HERE))
 import publish_update  # noqa: E402
 import updater_setup  # noqa: E402
 
-STAGES = ["build", "package", "notarize", "publish", "upload", "verify"]
+STAGES = ["build", "package", "e2e", "notarize", "publish", "upload", "verify"]
 APP = REPO / "dist/Ramosus.app"
 RELEASES = Path(os.environ.get("RAMOSUS_RELEASES", Path.home() / "ramosus-releases"))
 # Releases are stripped; their unstripped binaries are kept here, per version,
@@ -289,11 +293,24 @@ def stage_package(settings):
     keep_symbols(settings)
 
 
-def stage_notarize(release):
+def require_packaged(release):
     version = bundle_version(APP)
     if release_of(version) != release:
-        raise ShipError(f"dist/Ramosus.app is {version}, not release {release}: "
-                        "run the build and package stages")
+        raise ShipError(f"dist/Ramosus.app is {version or 'missing'}, not release "
+                        f"{release}: run the build and package stages")
+
+
+def stage_e2e(release):
+    # Releases are the official build (ThinLTO, PGO), which nobody runs day to
+    # day: this is the one end-to-end check of the app that ships.
+    require_packaged(release)
+    print("End-to-end tests on the signed app: about 50 minutes of test windows. "
+          "Keep the Mac unlocked and leave the keyboard and mouse alone.", flush=True)
+    run([sys.executable, MAC / "tests/e2e/run.py"], env={"RAMOSUS_APP": str(APP)})
+
+
+def stage_notarize(release):
+    require_packaged(release)
     run(["bash", HERE / "notarize.sh", APP, "--submit"],
         env={"RAMOSUS_NOTARY_PROFILE": NOTARY_PROFILE})
     run(["bash", HERE / "verify.sh", APP, "--expect-developer-id"])
@@ -371,6 +388,8 @@ def main(argv=None):
                 stage_build(settings)
             elif stage == "package":
                 stage_package(settings)
+            elif stage == "e2e":
+                stage_e2e(release)
             elif stage == "notarize":
                 stage_notarize(release)
             elif stage == "publish":
