@@ -15,7 +15,7 @@ Distribution: outside the Mac App Store (Developer ID), e.g. GitHub Releases. Ap
 ## Steps
 1. Build: `mac/fetch.sh && RAMOSUS_BUILD=release JOBS=… mac/build.sh` (pins in `mac/vendor.json`; the release kind is
    the official ThinLTO + PGO build, see BUILDING.md). Test: unit tests here; the end-to-end tests
-   (`mac/tests/e2e/run.py`, about 50 minutes, Mac unlocked and left alone) run on the signed app after step 2 —
+   (`mac/tests/e2e/run.py`, about an hour, Mac unlocked and left alone) run on the signed app after step 2 —
    `ship_release.py`'s e2e stage, before anything goes to Apple.
 2. Package: `RAMOSUS_BUILD=release mac/package.sh` (ad-hoc) — or with `RAMOSUS_SIGN_IDENTITY` set, signs inside-out via `mac/release/sign.sh`
    (`--options runtime --timestamp`; `allow-jit` only on Renderer/GPU helpers; main app gets the device entitlements in

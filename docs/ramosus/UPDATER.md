@@ -79,11 +79,11 @@ private key; Sparkle's own tools use it from your login Keychain (account
       `RAMOSUS_APP=dist/Ramosus.app caffeinate -d python3 mac/tests/e2e/run.py`.
       The release kind (official, ThinLTO, PGO) is not the build anyone runs
       day to day, so this is the one end-to-end check of what ships. It takes
-      about 50 minutes (31/31 took 50.7 min on 2026-12-17) and opens test
+      about an hour (32/32 took 63 min for release 5) and opens test
       windows: keep the Mac unlocked, leave the keyboard and mouse alone, and
       give the terminal Accessibility permission. `caffeinate -d` keeps the
       display on until the tests end (asleep, it hides the windows and the
-      screen locks; that 50-minute run had a display-sleep assertion from
+      screen locks; the 50-minute run of 2026-12-17 had a display-sleep assertion from
       another `caffeinate`). On a locked screen it stops at once (exit 2)
       rather than failing every test.
    4. Notarize and staple (`mac/release/notarize.sh`).

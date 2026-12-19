@@ -13,7 +13,7 @@ Stages (docs/ramosus/UPDATER.md, "Each release"):
   package    mac/package.sh with your Developer ID (from the Keychain's list);
              the unstripped binaries go to ~/ramosus-symbols/<version>
   e2e        mac/tests/e2e/run.py on that signed app, the build that ships:
-             about 50 minutes of test windows, so keep the Mac unlocked and
+             about an hour of test windows, so keep the Mac unlocked and
              leave the keyboard and mouse alone (the terminal needs
              Accessibility permission); caffeinate -d keeps the display on
              until the tests end
@@ -308,7 +308,7 @@ def stage_e2e(release):
     # that sleeps (10 minutes without input) hides the windows and locks the
     # screen, and the tests' own input is not known to prevent that.
     require_packaged(release)
-    print("End-to-end tests on the signed app: about 50 minutes of test windows. "
+    print("End-to-end tests on the signed app: about an hour of test windows. "
           "Keep the Mac unlocked and leave the keyboard and mouse alone; the "
           "display stays on until the tests end.", flush=True)
     run(["caffeinate", "-d", sys.executable, MAC / "tests/e2e/run.py"],
