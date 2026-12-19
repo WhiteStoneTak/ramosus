@@ -15,7 +15,8 @@ Stages (docs/ramosus/UPDATER.md, "Each release"):
   e2e        mac/tests/e2e/run.py on that signed app, the build that ships:
              about 50 minutes of test windows, so keep the Mac unlocked and
              leave the keyboard and mouse alone (the terminal needs
-             Accessibility permission)
+             Accessibility permission); caffeinate -d keeps the display on
+             until the tests end
   notarize   mac/release/notarize.sh --submit (notarytool keychain profile),
              then verify.sh --expect-developer-id
   publish    mac/release/publish_update.py (Sparkle EdDSA key in the Keychain)
@@ -303,10 +304,15 @@ def require_packaged(release):
 def stage_e2e(release):
     # Releases are the official build (ThinLTO, PGO), which nobody runs day to
     # day: this is the one end-to-end check of the app that ships.
+    # caffeinate -d keeps the display awake for the run and no longer: a display
+    # that sleeps (10 minutes without input) hides the windows and locks the
+    # screen, and the tests' own input is not known to prevent that.
     require_packaged(release)
     print("End-to-end tests on the signed app: about 50 minutes of test windows. "
-          "Keep the Mac unlocked and leave the keyboard and mouse alone.", flush=True)
-    run([sys.executable, MAC / "tests/e2e/run.py"], env={"RAMOSUS_APP": str(APP)})
+          "Keep the Mac unlocked and leave the keyboard and mouse alone; the "
+          "display stays on until the tests end.", flush=True)
+    run(["caffeinate", "-d", sys.executable, MAC / "tests/e2e/run.py"],
+        env={"RAMOSUS_APP": str(APP)})
 
 
 def stage_notarize(release):

@@ -6,8 +6,9 @@ or `$RAMOSUS_APP`). Page state via the DevTools port, browser chrome via the acc
 Requirements: the terminal needs **Accessibility** permission; the Mac must be unlocked with the display on; the app
 window must be able to come to the front. Do not use the keyboard/mouse while a run is in progress. A run on a locked
 screen or with the display asleep stops before the first test (exit 2); with `--wait-idle 600` it waits instead. A full
-run takes about 50 minutes (31/31 in 50.7 min on 2026-12-17). Releases run it on the signed app (`ship_release.py`'s
-e2e stage).
+run takes about 50 minutes (31/31 in 50.7 min on 2026-12-17), longer than the 10-minute display sleep: a run someone
+is attending can keep the display on with `caffeinate -d python3 mac/tests/e2e/run.py` (releases do this in
+`ship_release.py`'s e2e stage). Never with `--wait-idle`: that run is unattended, and the Mac must lock as usual.
 
 Safety: each test uses its own `--user-data-dir` under a run directory ($RAMOSUS_E2E_ROOT or the temp dir), a localhost fixture
 server, and only signals processes it started. Downloads go to a run-local folder. The Arc importer is pointed at a synthetic file

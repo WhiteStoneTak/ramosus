@@ -110,8 +110,10 @@ class HelpersTest(unittest.TestCase):
         finally:
             sr.run, sr.bundle_version = saved
         (cmd, env), = calls
+        # The display stays awake for the run only (it locks when it sleeps).
         self.assertEqual([str(c) for c in cmd],
-                         [sys.executable, str(ROOT / "mac/tests/e2e/run.py")])
+                         ["caffeinate", "-d", sys.executable,
+                          str(ROOT / "mac/tests/e2e/run.py")])
         self.assertEqual(env, {"RAMOSUS_APP": str(sr.APP)})
 
     def test_settings_live_outside_the_repo(self):
