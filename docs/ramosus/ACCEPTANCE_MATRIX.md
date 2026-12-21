@@ -162,3 +162,12 @@ Result: PASS — e2e 32/32 (19:02–20:04 JST, 62.7 min); notarytool Accepted 9f
 Evidence path (logs/screenshots/checksums): `/Volumes/Development/ramosus-verify/r5-{build,package,e2e,notarize,publish,upload,verify}.log`; e2e run dir `/var/folders/9x/k_q448_d391_mqnzhbt9wl5m0000gn/T/ramosus-e2e-20261219-190211`; `Ramosus-159.0.8154.58-r5.zip` 173,790,020 bytes sha256 be50725a81572b64eb91f1d92ba42808878f4f06008da46542896f480af1afdc; appcast.xml sha256 06ec8a6f091e8fd987749c600f30df2753f78afe665083b3d56baffbaeb2af3a
 Failures/limitations: windowed tab switches still not measured (RAMOS-12); verify compares served sizes and the appcast bytes, not the archives' hashes (clients check each archive's EdDSA signature); an update from an installed copy to release 5 was not exercised on this Mac
 Fix commit (if relevant): f72924b, 6072e15 (e2e stage)
+
+Test ID(s): Spaces — two-finger horizontal swipe over the sidebar switches Space
+Date: 2026-12-21
+Build: root159 dev build (`RAMOSUS_VENDOR_ROOT=/Volumes/Development/ramosus-verify/root159 JOBS=10 bash mac/build.sh`) → `out/Default/Ramosus.app`, commit 3209d46
+Command or interaction: `out/Tests/ramosus_space_swipe_tests`; `python3 -m unittest discover -s mac/tests -p "test_*.py"`
+Result: PARTIAL — unit tests 10/10, contract test 4/4, Python 370 PASS, build EXIT 0; not exercised in the real app
+Evidence path (logs/screenshots/checksums): `/Volumes/Development/ramosus-verify/swipe-build.log`
+Failures/limitations: screen locked, so no windowed check; real trackpad phases on the sidebar untested (Plane RAMOS-14)
+Fix commit (if relevant): 3209d46
