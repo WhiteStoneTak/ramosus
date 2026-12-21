@@ -123,7 +123,10 @@ it and resume with `--from e2e`. Skipping the stage takes a deliberate
 `--from notarize` after the package stage.
 
 Before it: raise `release` in `mac/version.json` and write
-`docs/ramosus/release-notes/r<release>.md`. The release owner runs it (it uses
+`docs/ramosus/release-notes/r<release>.md` (users read it in the update
+window: head it `# Ramosus <Chromium version>` only, with no internal release
+number, and mention no internal numbers in the text; owner's rule from release
+6 on). The release owner runs it (it uses
 the Developer ID, the `ramosus-notary` profile, the Sparkle key and the R2
 credentials; it sends the app to Apple and the files to the bucket). It reads
 no secret itself.
