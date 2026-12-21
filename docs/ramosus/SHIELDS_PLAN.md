@@ -110,3 +110,49 @@ Each new or changed patch means a fresh vendor tree and a full rebuild
 - Shipping GPL-3.0 list data and scriptlets inside the app.
 - Default on, and which lists are on by default.
 - The machine time: one fresh vendor tree + full rebuild per patch round.
+
+## Status (2026-12-21)
+
+The owner approved the plan as written ("計画どおり始めて": the downloads,
+GPL list data and scriptlets in the app, default on, Brave's default lists).
+
+| Phase | State | Evidence |
+| --- | --- | --- |
+| S0 | Done (57e7d8e) | adblock-rust 0.13.11 and 14 crates in `linux/shields/vendor` (more than the 7 planned: Chromium's regex, aho-corasick and bitflags builds could not be reused); `ramosus_shields_engine_tests` |
+| S1 | Done (3b4012d) | network blocking, uBO stand-ins, per-site off (tab menu, command bar), Settings section; `shields_check.py` |
+| S2 | Done (3b4012d) | site selectors, generic class/id rules, generichide, scriptlets at document start (patch 0026: Blink forbids script in DidCreateDocumentElement) |
+| S3 | Done (f509f49) | daily updates, checks, trial engine, rollback; `shields_check.py` update and rollback phases |
+| S4 | Partly | engine: 177k rules compile in 76 ms, cache loads in 1 ms, ~4 µs per check (`ramosus_shields_engine_tests` with `RAMOSUS_SHIELDS_SNAPSHOT`); memory: browser process +13 MB with Shields on, renderer unchanged (two headless runs); Speedometer with Shields on and idle cost not measured; real sites (YouTube) for the owner |
+
+Patches: 0025 (the hooks) and 0026 (document start) were appended to the
+verification tree with `append-after-linux-patches.py`, so no fresh vendor
+tree was needed.
+
+How to check it:
+
+```
+python3 mac/tools/fetch_shields_lists.py          # RAMOSUS_VENDOR_ROOT set
+bash mac/build.sh                                  # embeds the lists
+python3 mac/tests/shields/shields_check.py out/Default/Ramosus.app
+RAMOSUS_SHIELDS_SNAPSHOT=<vendor>/../shields/current out/Tests/ramosus_shields_engine_tests
+```
+
+`shields_check.py` runs a headless instance with its own profile; every host
+resolves to a synthetic local HTTPS server, so nothing leaves the machine.
+
+Known gaps:
+
+- Procedural cosmetic filters (`:has-text()`, `:upward()` and the like) are
+  not applied; Brave runs them in its content script. Brave's safeguard that
+  unhides first-party elements a generic rule caught is not built either.
+- Lists are not signed: they come over HTTPS from their publishers and must
+  pass the checks above. Brave ships them as signed component-updater CRXs.
+- Scriptlets and stand-ins update only with the app (resources.json is
+  bundled); a list rule naming a newer scriptlet does nothing until then.
+- A URL with a non-default port escapes `||host/path` rules (blocked only by
+  broader ones); ordinary sites do not use one.
+- The blocked count shows only in the tab menu's Shields item; there is no
+  toolbar badge or per-page "what was blocked" list yet
+  (`ShieldsBlockedUrls` keeps the last 200 for one).
+- Only the development build (out/Default) has been built and checked; the
+  Release build and a signed package have not.
