@@ -45,6 +45,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_sidebar.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_search_engines.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_settings.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_space_swipe.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_style.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_studio.h"
@@ -1127,7 +1128,10 @@ std::unique_ptr<views::View> CreateSidebarBar(BrowserWindowInterface* browser) {
   MaybeOpenSettingsFromCommandLine(browser);
   // Ramosus's search engines; Google the default on a new profile.
   SetUpSearchEngines(browser->GetProfile());
-  return std::make_unique<SidebarBar>(browser);
+  auto bar = std::make_unique<SidebarBar>(browser);
+  // Arc's two-finger swipe across the sidebar switches Spaces.
+  AttachSpaceSwipe(bar.get(), browser);
+  return bar;
 }
 
 }  // namespace mori

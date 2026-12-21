@@ -21,6 +21,7 @@ group("all") {
     ":ramosus_studio_handoff_tests",
     ":ramosus_identity_tests",
     ":ramosus_link_routing_tests",
+    ":ramosus_space_swipe_tests",
   ]
 }
 
@@ -185,4 +186,10 @@ executable("ramosus_identity_tests") {
     "//base",
     "//url",
   ]
+}
+
+executable("ramosus_space_swipe_tests") {
+  testonly = true
+  sources = [ "ramosus_space_swipe_test.cc" ]
+  deps = [ "//base" ]
 }
