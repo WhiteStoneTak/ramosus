@@ -1,0 +1,19 @@
+{
+  "comment": "Ramosus Shields filter lists (docs/ramosus/SHIELDS_PLAN.md). mac/tools/fetch_shields_lists.py downloads them next to the vendor root; mac/tools/embed_shields_lists.py ships the snapshot in the app; the browser refreshes them daily from the same URLs.",
+  "ublock_origin": {
+    "version": "1.78.0",
+    "url": "https://codeload.github.com/gorhill/uBlock/tar.gz/refs/tags/1.78.0",
+    "sha256": "32473701fcd5dd16e3e1c8f9d19fec375a9350f374310afb06de584d985d562c",
+    "license": "GPL-3.0-or-later"
+  },
+  "lists": [
+    {"id": "ublock-filters", "title": "uBlock filters – Ads", "url": "https://ublockorigin.github.io/uAssets/filters/filters.txt", "trusted": true, "license": "GPL-3.0-or-later", "min_rules": 3000},
+    {"id": "ublock-badware", "title": "uBlock filters – Badware risks", "url": "https://ublockorigin.github.io/uAssets/filters/badware.txt", "trusted": true, "license": "GPL-3.0-or-later", "min_rules": 300},
+    {"id": "ublock-privacy", "title": "uBlock filters – Privacy", "url": "https://ublockorigin.github.io/uAssets/filters/privacy.txt", "trusted": true, "license": "GPL-3.0-or-later", "min_rules": 300},
+    {"id": "ublock-unbreak", "title": "uBlock filters – Unbreak", "url": "https://ublockorigin.github.io/uAssets/filters/unbreak.txt", "trusted": true, "license": "GPL-3.0-or-later", "min_rules": 300},
+    {"id": "ublock-quick-fixes", "title": "uBlock filters – Quick fixes", "url": "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt", "trusted": true, "license": "GPL-3.0-or-later", "min_rules": 50},
+    {"id": "easylist", "title": "EasyList", "url": "https://easylist.to/easylist/easylist.txt", "trusted": false, "license": "GPL-3.0-or-later OR CC-BY-SA-3.0+ (The EasyList authors, https://easylist.to/)", "min_rules": 30000},
+    {"id": "easyprivacy", "title": "EasyPrivacy", "url": "https://easylist.to/easylist/easyprivacy.txt", "trusted": false, "license": "GPL-3.0-or-later OR CC-BY-SA-3.0+ (The EasyList authors, https://easylist.to/)", "min_rules": 20000},
+    {"id": "urlhaus", "title": "Online Malicious URL Blocklist", "url": "https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-agh-online.txt", "trusted": false, "license": "CC0-1.0 / MIT (curben, URLhaus by abuse.ch)", "min_rules": 50}
+  ]
+}

@@ -22,6 +22,7 @@ group("all") {
     ":ramosus_identity_tests",
     ":ramosus_link_routing_tests",
     ":ramosus_space_swipe_tests",
+    ":ramosus_shields_core_tests",
     ":ramosus_shields_engine_tests",
   ]
 }
@@ -203,4 +204,13 @@ executable("ramosus_shields_engine_tests") {
     "//third_party/rust/ramosus_shields:domain_resolver",
     "//third_party/rust/ramosus_shields:ffi",
   ]
+}
+
+executable("ramosus_shields_core_tests") {
+  testonly = true
+  sources = [
+    "../ramosus_shields_core.h",
+    "ramosus_shields_core_test.cc",
+  ]
+  deps = [ "//base" ]
 }

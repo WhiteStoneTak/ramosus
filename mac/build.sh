@@ -43,6 +43,7 @@ apply_mori_patches() {
     ln -sfn "${_mori}/linux/ramosus" "${_src}/chrome/browser/ui/views/ramosus"
     # Shields: adblock-rust and its crates, beside Chromium's own crates.
     ln -sfn "${_mori}/linux/shields" "${_src}/third_party/rust/ramosus_shields"
+    ln -sfn "${_mori}/linux/shields_page" "${_src}/components/ramosus_shields"
     # Patches are applied once per source tree, in order; later patches build on
     # earlier ones, so a per-patch "already applied" probe is unreliable. The hash
     # of the applied set is recorded; a changed set needs a fresh mac/fetch.sh tree.

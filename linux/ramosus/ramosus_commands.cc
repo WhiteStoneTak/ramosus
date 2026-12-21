@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_little.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_page_binding.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_share.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_shields.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_studio.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_tab_names.h"
@@ -253,6 +254,18 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
     if (tab->GetContents()->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
       command(u"Boost This Site", u"css javascript zap customize style",
               "zap", kCommandBoostSite);
+    }
+    if (const std::u16string shields = ShieldsToggleLabel(tab->GetContents());
+        !shields.empty()) {
+      action(shields, u"shields ad blocker adblock trackers privacy broken site",
+             ShieldsOnForTab(tab->GetContents()) ? "shield-check" : "shield",
+             base::BindRepeating(
+                 [](tabs::TabHandle handle) {
+                   if (tabs::TabInterface* t = handle.Get()) {
+                     ToggleShieldsForTab(t->GetContents());
+                   }
+                 },
+                 tab->GetHandle()));
     }
     command(u"Bookmark Page", u"star favorite", "star",
             IDC_BOOKMARK_THIS_TAB);

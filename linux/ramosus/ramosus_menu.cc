@@ -38,6 +38,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_peek.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_tab_names.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_boosts.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_shields.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_toast.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_workspace.h"
 #include "components/bookmarks/browser/bookmark_model.h"
@@ -578,6 +579,14 @@ void ShowTabMenu(BrowserWindowInterface* browser,
     host->Command(kCommandBoostSite, u"Boost This Site…", "zap");
     host->Item(u"Zap an Element", "eraser",
                base::BindRepeating(&ZapElement, browser));
+    const std::u16string shields = ShieldsToggleLabel(tab->GetContents());
+    if (!shields.empty()) {
+      host->Item(shields,
+                 ShieldsOnForTab(tab->GetContents()) ? "shield-check" : "shield",
+                 OnTab(tab, base::BindRepeating([](tabs::TabInterface* t) {
+                   ToggleShieldsForTab(t->GetContents());
+                 })));
+    }
   }
 
   host->Separator();

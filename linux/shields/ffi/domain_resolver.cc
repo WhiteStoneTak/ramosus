@@ -8,6 +8,8 @@
 #include <string_view>
 
 #include "base/strings/string_util.h"
+#include "net/base/url_util.h"
+#include "url/url_canon.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 
 namespace ramosus_shields {
@@ -40,8 +42,15 @@ bool IsPublicSuffix(rust::Str domain) {
   if (d.find('.') == std::string_view::npos) {
     return true;
   }
-  return rcd::HostIsRegistryIdentifier(base::ToLowerASCII(d),
-                                       rcd::INCLUDE_PRIVATE_REGISTRIES);
+  // HostIsRegistryIdentifier CHECKs for a canonical, non-IP host; filter
+  // lists hold rule text such as `example.*`, so anything else is not one.
+  url::CanonHostInfo info;
+  const std::string canon = net::CanonicalizeHost(d, &info);
+  if (canon.empty() || canon != base::ToLowerASCII(d) ||
+      info.family != url::CanonHostInfo::NEUTRAL) {
+    return false;
+  }
+  return rcd::HostIsRegistryIdentifier(canon, rcd::INCLUDE_PRIVATE_REGISTRIES);
 }
 
 }  // namespace ramosus_shields

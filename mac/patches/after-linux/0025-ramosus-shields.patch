@@ -1,0 +1,96 @@
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/chrome_content_browser_client.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_shields.h"
+ 
+ #include <algorithm>
+ #include <iterator>
+@@ -7006,6 +7007,12 @@
+   }
+ #endif
+ 
++  // Ramosus Shields: built-in ad and tracker blocking checks every
++  // subresource request first.
++  mori::MaybeProxyForShields(browser_context, frame, render_process_id, type,
++                             request_initiator, isolation_info,
++                             factory_builder);
++
+   // Install the HTTP Header Injection proxying factory.
+   enterprise_custom_headers::HttpHeaderInjectionProxyingURLLoaderFactory::
+       MaybeProxyRequest(browser_context, factory_builder);
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/prefs/browser_prefs.h"
+ #include "chrome/browser/ui/views/ramosus/ramosus_picture_in_picture.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_shields.h"
+ 
+ #include <array>
+ #include <optional>
+@@ -2107,6 +2108,7 @@
+                           const std::string& locale) {
+   TRACE_EVENT0("browser", "chrome::RegisterProfilePrefs");
+   mori::RegisterPictureInPicturePrefs(registry);
++  mori::RegisterShieldsPrefs(registry);
+   // User prefs. Please keep this list alphabetized.
+   AccessibilityLabelsService::RegisterProfilePrefs(registry);
+   registry->RegisterBooleanPref(prefs::kRendererAccessibilityEnabled, true);
+--- a/chrome/browser/ui/tabs/tab_features.cc
++++ b/chrome/browser/ui/tabs/tab_features.cc
+@@ -7,6 +7,7 @@
+ #include "chrome/browser/ui/views/ramosus/ramosus_boosts.h"
+ #include "chrome/browser/ui/views/ramosus/ramosus_web_store.h"
+ #include "chrome/browser/ui/views/ramosus/ramosus_picture_in_picture.h"
++#include "chrome/browser/ui/views/ramosus/ramosus_shields.h"
+ 
+ #include <stdint.h>
+ 
+@@ -445,6 +446,7 @@
+   mori::AttachBoosts(tab.GetContents());
+   mori::AttachWebStore(tab.GetContents());
+   mori::AttachPictureInPicture(tab.GetContents());
++  mori::AttachShields(tab.GetContents());
+ 
+   zoom::ZoomController::CreateForWebContents(tab.GetContents());
+ 
+@@ -1531,6 +1533,7 @@
+   mori::AttachBoosts(new_contents);
+   mori::AttachWebStore(new_contents);
+   mori::AttachPictureInPicture(new_contents);
++  mori::AttachShields(new_contents);
+ 
+   zoom::ZoomController::CreateForWebContents(new_contents);
+ 
+--- a/chrome/renderer/chrome_content_renderer_client.cc
++++ b/chrome/renderer/chrome_content_renderer_client.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/renderer/chrome_content_renderer_client.h"
++#include "components/ramosus_shields/renderer/shields_frame.h"
+ 
+ #include <functional>
+ #include <memory>
+@@ -656,6 +657,8 @@
+   service_manager::BinderRegistry* registry = render_frame_observer->registry();
+ 
+   new prerender::NoStatePrefetchRenderFrameObserver(render_frame);
++  // Ramosus Shields: cosmetic rules and scriptlets at document start.
++  new ramosus_shields::ShieldsFrame(render_frame);
+ 
+   auto content_settings_delegate =
+       std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
+--- a/chrome/renderer/BUILD.gn
++++ b/chrome/renderer/BUILD.gn
+@@ -205,6 +205,7 @@
+     "//components/translate/core/common",
+     "//components/translate/core/language_detection",
+     "//components/visitedlink/renderer",
++    "//components/ramosus_shields/renderer",
+     "//components/wallet/content/renderer",
+     "//components/wallet/core/common:features",
+     "//components/web_cache/renderer",

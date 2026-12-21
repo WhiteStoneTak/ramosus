@@ -1,0 +1,37 @@
+// Copyright 2026 The Ramosus Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+module ramosus_shields.mojom;
+
+import "url/mojom/url.mojom";
+
+// The cosmetic rules for one document, from the engine (adblock-rust's
+// UrlSpecificResources).
+struct PageRules {
+  // The document these rules are for; a frame that commits another document
+  // ignores them.
+  url.mojom.Url url;
+  // Elements to hide (`display: none !important`).
+  array<string> hide_selectors;
+  // Scriptlets to run in the page before its own scripts.
+  string injected_script;
+  // Class and id selectors the generic rules must not hide on this site.
+  array<string> exceptions;
+  // The site turned generic hiding off ($generichide).
+  bool generichide;
+};
+
+// Browser -> renderer, one per frame. Sent at ReadyToCommitNavigation, so it
+// arrives before the commit on the same channel.
+interface ShieldsAgent {
+  SetPageRules(PageRules rules, pending_remote<ShieldsHost> host);
+};
+
+// Renderer -> browser: generic hiding rules for the classes and ids a page
+// actually uses (asking for all of them would mean ~20,000 selectors a page).
+interface ShieldsHost {
+  HiddenClassIdSelectors(array<string> classes, array<string> ids,
+                         array<string> exceptions)
+      => (array<string> selectors);
+};

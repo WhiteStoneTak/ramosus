@@ -153,6 +153,7 @@ source_set("domain_resolver") {
   deps = [
     "//base",
     "//net",
+    "//url",
   ]
 }
 

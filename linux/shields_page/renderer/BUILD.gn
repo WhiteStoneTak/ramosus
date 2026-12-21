@@ -1,0 +1,18 @@
+# Copyright 2026 The Ramosus Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+source_set("renderer") {
+  sources = [
+    "shields_frame.cc",
+    "shields_frame.h",
+  ]
+  deps = [
+    "//base",
+    "//components/ramosus_shields/mojom",
+    "//content/public/renderer",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/common:headers",
+  ]
+}

@@ -80,6 +80,7 @@
 #include "ui/compositor/layer.h"
 #include "ui/gfx/image/image.h"
 #include "ui/views/controls/image_view.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_shields.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_trails.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_trails_core.h"
@@ -1695,6 +1696,24 @@ class SettingsSheet : public views::View {
   }
 
   void BuildPrivacy(views::View* column) {
+    Card* shields = Section(column, u"Shields");
+    Field(shields, u"Block ads and trackers",
+          Toggle(prefs()->GetBoolean(kShieldsEnabled), BoolPref(kShieldsEnabled)));
+    Hint(shields, u"Filter lists from uBlock Origin, EasyList, EasyPrivacy and "
+                  u"URLhaus, checked on this Mac. Pages loaded before keep the "
+                  u"old setting until reloaded.");
+    const std::vector<std::string> off = ShieldsOffSites(profile());
+    for (const std::string& site : off) {
+      ListRow(shields, u"Off for " + base::UTF8ToUTF16(site),
+              base::BindRepeating(&TurnShieldsBackOn,
+                                  static_cast<content::BrowserContext*>(profile()),
+                                  site));
+    }
+    if (off.empty()) {
+      Hint(shields, u"If a site breaks, turn Shields off for it from its "
+                    u"tab's menu or the command bar.");
+    }
+
     Card* tracking = Section(column, u"Tracking");
     Field(tracking, u"Send Do Not Track",
           Toggle(prefs()->GetBoolean(prefs::kEnableDoNotTrack),

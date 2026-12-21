@@ -88,3 +88,55 @@ MIT-licensed and includes code under further licenses (sais-lite, ed25519,
 bsdiff and others). Its full license text, as shipped in the release, is in
 [`mac/third_party/sparkle/LICENSE`](mac/third_party/sparkle/LICENSE), and the
 build copies it into the app as `Contents/Resources/Sparkle-LICENSE.txt`.
+
+## Shields (ad and tracker blocking)
+
+### adblock-rust and its crates (built into the browser)
+
+[adblock-rust](https://github.com/brave/adblock-rust) 0.13.11 by Brave
+Software is built into the browser, with the crates it needs that Chromium
+does not already build. Sources, unmodified, are in
+[`linux/shields/vendor/`](linux/shields/vendor), each with its own licence
+file; [`linux/shields/README.md`](linux/shields/README.md) lists every crate
+with its version, licence and crates.io SHA-256.
+
+- adblock 0.13.11: Mozilla Public License 2.0. Its source is available in
+  this repository at the path above and at the link above.
+- aho-corasick 1.1.5: Unlicense or MIT.
+- arrayvec 0.7.9, bitflags 2.13.2, idna 1.1.0, idna_adapter 1.2.2,
+  percent-encoding 2.3.2, regex 1.13.2, regex-automata 0.4.19,
+  regex-syntax 0.8.12, rustc-hash 2.1.5, thiserror 1.0.69,
+  thiserror-impl 1.0.69: MIT or Apache-2.0.
+- flatbuffers 25.12.19: Apache-2.0.
+- seahash 4.1.0: MIT.
+
+### Filter lists and uBlock Origin resources (data shipped with the app)
+
+The macOS app ships a snapshot of these lists in
+`Contents/Resources/shields/` and the browser refreshes them from the same
+addresses (`mac/shields_lists.json`). They are data the engine reads, kept as
+separate files with their own licences:
+
+- uBlock filters (Ads, Badware risks, Privacy, Unbreak, Quick fixes), from
+  [uBlockOrigin/uAssets](https://github.com/uBlockOrigin/uAssets):
+  GPL-3.0-or-later.
+- [EasyList and EasyPrivacy](https://easylist.to/), by The EasyList authors:
+  GPL-3.0-or-later or Creative Commons Attribution-ShareAlike 3.0 Unported
+  (or later), at your option.
+- [Online Malicious URL Blocklist](https://gitlab.com/malware-filter/urlhaus-filter)
+  by curben, from URLhaus data by abuse.ch: CC0-1.0 (the data) and MIT (the
+  scripts that make it).
+- `resources.json`: the scriptlets and redirect stand-ins of
+  [uBlock Origin](https://github.com/gorhill/uBlock) 1.78.0, Copyright (C)
+  Raymond Hill and contributors, GPL-3.0-or-later. Its corresponding source is
+  uBlock Origin's tagged release
+  (`https://codeload.github.com/gorhill/uBlock/tar.gz/refs/tags/1.78.0`,
+  SHA-256 in `mac/shields_lists.json`): the files are its
+  `src/web_accessible_resources` and the functions of
+  `src/js/resources/scriptlets.js`, unmodified, base64-encoded into JSON by
+  [`mac/tools/shields/assemble_resources.mjs`](mac/tools/shields/assemble_resources.mjs).
+  The GPL's text ships beside it as `LICENSE-uBlock-Origin-GPL-3.0.txt`.
+
+Ramosus's Shields design follows Brave's open-source Shields
+([brave-core](https://github.com/brave/brave-core), MPL-2.0); no brave-core
+code is copied. See [`docs/ramosus/SHIELDS_PLAN.md`](docs/ramosus/SHIELDS_PLAN.md).

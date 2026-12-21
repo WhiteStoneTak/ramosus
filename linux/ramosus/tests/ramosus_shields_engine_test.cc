@@ -6,12 +6,18 @@
 // lists: blocking, exceptions, $important, redirects, cosmetic rules, the
 // public suffix lookups, and the serialized cache.
 
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/files/file_path.h"
+#include "base/files/file_util.h"
+#include "base/json/json_reader.h"
+#include "base/time/time.h"
+#include "base/values.h"
 #include "third_party/rust/ramosus_shields/ffi/domain_resolver.h"
 #include "third_party/rust/ramosus_shields/ffi/src/lib.rs.h"
 
@@ -36,6 +42,14 @@ ramosus_shields::MatchResult Check(const Engine& engine,
 }
 
 void Domains() {
+  // Rule text, not hosts: refused, not a crash (HostIsRegistryIdentifier
+  // CHECKs its input is canonical).
+  CHECK(!ramosus_shields::IsPublicSuffix("tikimall.*"));
+  CHECK(!ramosus_shields::IsPublicSuffix("a b.com"));
+  CHECK(!ramosus_shields::IsPublicSuffix("127.0.0.1"));
+  CHECK(!ramosus_shields::IsPublicSuffix("EXAMPLE.COM"));
+  CHECK(ramosus_shields::IsPublicSuffix("co.uk"));
+  CHECK_EQ(ramosus_shields::HostDomainStart("tikimall.*"), 0u);
   CHECK_EQ(ramosus_shields::HostDomainStart("www.example.com"), 4u);
   CHECK_EQ(ramosus_shields::HostDomainStart("a.b.co.uk"), 2u);
   CHECK_EQ(ramosus_shields::HostDomainStart("example.com"), 0u);
@@ -157,6 +171,121 @@ void SerializedCache() {
                "script").block);
 }
 
+// With RAMOSUS_SHIELDS_SNAPSHOT set to a fetched snapshot
+// (mac/tools/fetch_shields_lists.py): the real lists compile, the cache round
+// trips, and well-known ad, tracker and page requests come out as expected.
+// Prints the timings and sizes.
+void RealLists() {
+  const char* dir_env = std::getenv("RAMOSUS_SHIELDS_SNAPSHOT");
+  if (!dir_env) {
+    std::cout << "RealLists: skipped (RAMOSUS_SHIELDS_SNAPSHOT unset)\n";
+    return;
+  }
+  const base::FilePath dir(dir_env);
+  std::string manifest_text;
+  CHECK(base::ReadFileToString(dir.AppendASCII("shields.json"), &manifest_text));
+  std::optional<base::Value> manifest = base::JSONReader::Read(
+      manifest_text, base::JSON_PARSE_RFC);
+  CHECK(manifest && manifest->is_dict());
+  std::vector<FilterList> lists;
+  size_t bytes = 0;
+  for (const base::Value& entry : *manifest->GetDict().FindList("lists")) {
+    std::string text;
+    CHECK(base::ReadFileToString(
+        dir.AppendASCII(*entry.GetDict().FindString("file")), &text));
+    bytes += text.size();
+    lists.push_back(FilterList{rust::String::lossy(text),
+                               entry.GetDict().FindBool("trusted").value_or(false)});
+  }
+  base::TimeTicks start = base::TimeTicks::Now();
+  auto engine = ramosus_shields::new_engine(
+      rust::Slice<const FilterList>(lists.data(), lists.size()));
+  const base::TimeDelta compile = base::TimeTicks::Now() - start;
+  std::string resources;
+  CHECK(base::ReadFileToString(dir.AppendASCII("resources.json"), &resources));
+  CHECK(engine->use_resources_json(rust::String::lossy(resources)));
+
+  start = base::TimeTicks::Now();
+  rust::Vec<uint8_t> cache = engine->serialize();
+  const base::TimeDelta serialize = base::TimeTicks::Now() - start;
+  auto loaded = ramosus_shields::new_empty_engine();
+  start = base::TimeTicks::Now();
+  CHECK(loaded->deserialize(rust::Slice<const uint8_t>(cache.data(), cache.size())));
+  const base::TimeDelta deserialize = base::TimeTicks::Now() - start;
+  CHECK(loaded->use_resources_json(rust::String::lossy(resources)));
+
+  struct Case {
+    const char* url;
+    const char* host;
+    const char* page;
+    const char* type;
+    bool third_party;
+    bool block;
+  };
+  const Case cases[] = {
+      {"https://securepubads.g.doubleclick.net/tag/js/gpt.js",
+       "securepubads.g.doubleclick.net", "news.example", "script", true, true},
+      {"https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
+       "pagead2.googlesyndication.com", "news.example", "script", true, true},
+      {"https://www.google-analytics.com/analytics.js",
+       "www.google-analytics.com", "news.example", "script", true, true},
+      {"https://connect.facebook.net/en_US/fbevents.js", "connect.facebook.net",
+       "news.example", "script", true, true},
+      {"https://news.example/assets/app.js", "news.example", "news.example",
+       "script", false, false},
+      {"https://cdn.jsdelivr.net/npm/jquery@3/dist/jquery.min.js",
+       "cdn.jsdelivr.net", "news.example", "script", true, false},
+      {"https://fonts.googleapis.com/css2?family=Inter", "fonts.googleapis.com",
+       "news.example", "stylesheet", true, false},
+  };
+  int redirected = 0;
+  for (const Case& c : cases) {
+    for (const Engine* e : {&*engine, &*loaded}) {
+      auto result = Check(*e, c.url, c.host, c.page, c.type, c.third_party);
+      if (result.block != c.block) {
+        std::cout << "RealLists: unexpected " << (result.block ? "block" : "pass")
+                  << " for " << c.url << "\n";
+        CHECK(false);
+      }
+      redirected += !result.redirect.empty();
+    }
+  }
+  // uBO swaps gpt.js for its stand-in on work.ink. (With a port in the
+  // URL, `||host/path` rules do not match: blocked, but no stand-in.)
+  auto stub = Check(*loaded, "https://securepubads.g.doubleclick.net/tag/js/gpt.js",
+                    "securepubads.g.doubleclick.net", "work.ink", "script");
+  CHECK(stub.block);
+  CHECK(std::string(stub.redirect).starts_with("data:application/javascript"));
+
+  // 10,000 checks, for a per-request figure.
+  start = base::TimeTicks::Now();
+  int blocked = 0;
+  for (int i = 0; i < 1000; ++i) {
+    for (const Case& c : cases) {
+      blocked += Check(*loaded, c.url, c.host, c.page, c.type, c.third_party).block;
+    }
+  }
+  const base::TimeDelta checks = base::TimeTicks::Now() - start;
+  auto cosmetic = loaded->url_cosmetic_resources("https://www.youtube.com/watch?v=x");
+  std::cout << "RealLists: " << lists.size() << " lists, " << bytes
+            << " bytes; compile " << compile.InMilliseconds() << " ms; cache "
+            << cache.size() << " bytes, serialize "
+            << serialize.InMilliseconds() << " ms, load "
+            << deserialize.InMilliseconds() << " ms; "
+            << checks.InMicroseconds() / 7000.0 << " us per check ("
+            << blocked << " blocked); " << redirected
+            << " stub redirects; youtube.com: "
+            << cosmetic.hide_selectors.size() << " hide selectors, "
+            << cosmetic.injected_script.size() << " bytes of scriptlets\n";
+  CHECK(!cosmetic.injected_script.empty());
+  // RAMOSUS_SHIELDS_DUMP: where to write youtube.com's scriptlets, for a
+  // syntax check outside the browser (node --check).
+  if (const char* dump = std::getenv("RAMOSUS_SHIELDS_DUMP")) {
+    CHECK(base::WriteFile(base::FilePath(dump),
+                          std::string(cosmetic.injected_script)));
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -165,6 +294,7 @@ int main() {
   Redirects();
   Cosmetic();
   SerializedCache();
+  RealLists();
   std::cout << "ramosus_shields_engine_tests: all passed\n";
   return 0;
 }
