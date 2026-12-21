@@ -81,6 +81,7 @@
 #include "ui/gfx/image/image.h"
 #include "ui/views/controls/image_view.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_shields.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_shields_engine.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_spaces.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_trails.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_trails_core.h"
@@ -1699,9 +1700,15 @@ class SettingsSheet : public views::View {
     Card* shields = Section(column, u"Shields");
     Field(shields, u"Block ads and trackers",
           Toggle(prefs()->GetBoolean(kShieldsEnabled), BoolPref(kShieldsEnabled)));
+    const std::string lists = shields::ShieldsEngine::Get().lists_version();
     Hint(shields, u"Filter lists from uBlock Origin, EasyList, EasyPrivacy and "
-                  u"URLhaus, checked on this Mac. Pages loaded before keep the "
-                  u"old setting until reloaded.");
+                  u"URLhaus, checked on this Mac and updated daily" +
+                      (lists.empty() ? std::u16string()
+                                     : u" (current: " +
+                                           base::UTF8ToUTF16(lists.substr(0, 10)) +
+                                           u")") +
+                      u". Pages loaded before keep the old setting until "
+                      u"reloaded.");
     const std::vector<std::string> off = ShieldsOffSites(profile());
     for (const std::string& site : off) {
       ListRow(shields, u"Off for " + base::UTF8ToUTF16(site),

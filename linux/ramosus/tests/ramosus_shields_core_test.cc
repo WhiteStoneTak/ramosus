@@ -63,6 +63,37 @@ void Log() {
   CHECK(log.entries().empty());
 }
 
+void ListChecks() {
+  CHECK_EQ(RuleCount("! Title\n[Adblock Plus 2.0]\n||a.test^\n\n  ##.ad\r\n"), 2u);
+  const std::string list = "! EasyList\n||a.test^\n||b.test^\n##.ad\n";
+  CHECK(!CheckDownloadedList(list, 3));
+  CHECK(!CheckDownloadedList(list, 0));
+  CHECK(!CheckDownloadedList(list, 6));
+  CHECK(CheckDownloadedList(list, 7));        // shrank by more than half
+  CHECK(!CheckDownloadedList(list, 1));       // threefold: still fine
+  CHECK(CheckDownloadedList(list + "||d.test^\n", 1));  // more than threefold
+  CHECK(CheckDownloadedList("", 3));
+  CHECK(CheckDownloadedList("! only comments\n", 0));
+  CHECK(CheckDownloadedList("<!DOCTYPE html><html>Not found</html>", 0));
+  CHECK_EQ(*CheckDownloadedList("<HTML><body>Oops", 0), "an HTML page");
+}
+
+void Includes() {
+  const std::string list =
+      "! uBlock filters\n!#include filters-2025.txt\n||a.test^\n"
+      "!#include filters-mobile.txt\r\n";
+  const std::vector<std::string> parts = ListIncludes(list);
+  CHECK_EQ(parts.size(), 2u);
+  CHECK_EQ(parts[0], "filters-2025.txt");
+  CHECK_EQ(parts[1], "filters-mobile.txt");
+  CHECK_EQ(InlineIncludes(list, {"||b.test^", "||c.test^\n"}),
+           "! uBlock filters\n! Included: filters-2025.txt\n||b.test^\n"
+           "||a.test^\n! Included: filters-mobile.txt\n||c.test^\n");
+  CHECK_EQ(InlineIncludes(list, {}),
+           "! uBlock filters\n! Included: filters-2025.txt\n||a.test^\n"
+           "! Included: filters-mobile.txt\n");
+}
+
 }  // namespace
 
 int main() {
@@ -70,6 +101,8 @@ int main() {
   Schemes();
   SiteKeys();
   Log();
+  ListChecks();
+  Includes();
   std::cout << "ramosus_shields_core_tests: all passed\n";
   return 0;
 }

@@ -93,6 +93,8 @@ source_set("ramosus") {
     "ramosus_shields_core.h",
     "ramosus_shields_engine.cc",
     "ramosus_shields_engine.h",
+    "ramosus_shields_updater.cc",
+    "ramosus_shields_updater.h",
     "ramosus_sidebar.cc",
     "ramosus_sidebar.h",
     "ramosus_space_editor.cc",

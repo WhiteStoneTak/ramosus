@@ -40,6 +40,7 @@ The profile's keys come from `aws configure --profile ramosus-r2` (an R2 API
 token with Object Read & Write on that bucket; region "auto").
 """
 import argparse
+import datetime
 import json
 import os
 import re
@@ -255,8 +256,25 @@ def preflight(feed_url, release, stages, settings):
     return problems
 
 
+def shields_snapshot(vendor_root, today=None):
+    """Where today's Shields lists go (mac/tools/fetch_shields_lists.py)."""
+    today = today or datetime.date.today().isoformat()
+    return Path(vendor_root).resolve().parent / "shields" / today
+
+
 def stage_build(settings):
+    # Each release ships the day's filter lists (Shields starts with them and
+    # learns the addresses it updates from from their manifest).
+    if not (shields_snapshot(settings["vendor_root"]) / "shields.json").is_file():
+        run([sys.executable, MAC / "tools/fetch_shields_lists.py"],
+            env=vendor_env(settings))
     run(["bash", MAC / "build.sh"], env=vendor_env(settings))
+
+
+def require_shields_lists(app):
+    if not (app / "Contents/Resources/shields/shields.json").is_file():
+        raise ShipError(f"{app} has no Shields lists "
+                        "(mac/tools/fetch_shields_lists.py, then build again)")
 
 
 def bundle_version(app):
@@ -291,6 +309,7 @@ def stage_package(settings):
                        capture_output=True, text=True).stdout)
     run(["bash", MAC / "package.sh"],
         env={**vendor_env(settings), "RAMOSUS_SIGN_IDENTITY": identity})
+    require_shields_lists(APP)
     keep_symbols(settings)
 
 

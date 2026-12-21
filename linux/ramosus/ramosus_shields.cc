@@ -17,6 +17,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_shields_core.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_shields_engine.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_shields_updater.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
 #include "base/strings/string_number_conversions.h"
@@ -426,7 +427,13 @@ void MaybeProxyForShields(
 
 void AttachShields(content::WebContents* contents) {
   ShieldsTabHelper::CreateForWebContents(contents);
-  ShieldsEngine::Get().Start();
+  // Nothing loads or downloads while Shields is off (MaybeProxyForShields
+  // starts the engine if it is turned on later).
+  PrefService* prefs = PrefsOf(contents->GetBrowserContext());
+  if (prefs && prefs->GetBoolean(kShieldsEnabled)) {
+    ShieldsEngine::Get().Start();
+    StartShieldsListUpdates();
+  }
 }
 
 size_t ShieldsBlockedCount(content::WebContents* contents) {

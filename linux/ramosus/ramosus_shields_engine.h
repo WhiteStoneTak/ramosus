@@ -71,9 +71,22 @@ class ShieldsEngine {
       const std::vector<std::string>& ids,
       const std::vector<std::string>& exceptions);
 
-  // Where the lists come from: updated lists in the user data directory when
-  // they are complete, else the snapshot shipped in the app.
+  // Where the lists come from: the newer of the lists downloaded into the
+  // user data directory (when complete) and the snapshot shipped in the app.
   static std::optional<base::FilePath> ListsDirectory();
+  static base::FilePath UserListsDirectory();
+  static base::FilePath ShippedListsDirectory();
+
+  // Loads the lists again (after an update), replacing the engine when done.
+  void Reload();
+  // A newly installed list set ran fine: stop counting its start-ups.
+  // Blocking; on runner().
+  static void ConfirmLists();
+  // The loaded lists' version (their manifest's), or empty.
+  std::string lists_version() const;
+  // The engine's sequence, for the updater's file work (so it never moves
+  // lists while they load).
+  scoped_refptr<base::SequencedTaskRunner> runner() const { return runner_; }
 
  private:
   friend class base::NoDestructor<ShieldsEngine>;

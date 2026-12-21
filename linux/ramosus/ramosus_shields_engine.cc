@@ -19,6 +19,7 @@
 #include "base/task/thread_pool.h"
 #include "base/timer/elapsed_timer.h"
 #include "base/values.h"
+#include "chrome/browser/ui/views/ramosus/ramosus_shields_core.h"
 #include "chrome/common/chrome_paths.h"
 #include "third_party/rust/ramosus_shields/ffi/src/lib.rs.h"
 
@@ -30,8 +31,6 @@ namespace {
 // engine with another tag is rebuilt from the lists.
 constexpr char kEngineTag[] = "adblock-0.13.11/ramosus-1";
 constexpr char kManifestName[] = "shields.json";
-// The biggest list Ramosus reads (EasyList is ~2 MB, uBO filters ~1 MB).
-constexpr int64_t kMaxListBytes = 16 * 1024 * 1024;
 
 base::FilePath ShieldsDataDir() {
   base::FilePath user_data;
@@ -65,6 +64,50 @@ std::optional<base::DictValue> ReadManifest(const base::FilePath& dir) {
   return manifest;
 }
 
+base::FilePath BundledListsDir() {
+  return base::apple::OuterBundlePath()
+      .Append(FILE_PATH_LITERAL("Contents"))
+      .Append(FILE_PATH_LITERAL("Resources"))
+      .Append(FILE_PATH_LITERAL("shields"));
+}
+
+std::string ManifestVersion(const base::DictValue& manifest) {
+  const std::string* version = manifest.FindString("version");
+  return version ? *version : std::string();
+}
+
+// A newly installed list set that has not yet run long enough to be trusted
+// counts its start-ups here; past kMaxUnconfirmedStarts the previous set
+// comes back (ShieldsEngine::ConfirmLists clears it after a good run).
+constexpr char kTrialName[] = "trial";
+
+void RollBackIfUnconfirmed() {
+  const base::FilePath lists = ShieldsEngine::UserListsDirectory();
+  if (lists.empty()) {
+    return;
+  }
+  const base::FilePath trial = lists.AppendASCII(kTrialName);
+  std::string text;
+  if (!base::ReadFileToStringWithMaxSize(trial, &text, 16)) {
+    return;
+  }
+  int starts = 0;
+  base::StringToInt(text, &starts);
+  if (starts < kMaxUnconfirmedStarts) {
+    base::ImportantFileWriter::WriteFileAtomically(
+        trial, base::NumberToString(starts + 1));
+    return;
+  }
+  LOG(WARNING) << "Shields: updated lists never ran to confirmation; going "
+                  "back to the previous set.";
+  const base::FilePath previous =
+      lists.DirName().Append(FILE_PATH_LITERAL("lists.prev"));
+  base::DeletePathRecursively(lists);
+  if (ReadManifest(previous)) {
+    base::Move(previous, lists);
+  }
+}
+
 // The cache key: engine tag, manifest, and each input file's size and time.
 std::string CacheKey(const base::FilePath& dir,
                      const base::DictValue& manifest) {
@@ -93,6 +136,7 @@ std::string CacheKey(const base::FilePath& dir,
 struct ShieldsEngine::Loaded {
   explicit Loaded(rust::Box<ramosus_shields::Engine> e) : engine(std::move(e)) {}
   rust::Box<ramosus_shields::Engine> engine;
+  std::string version;
 };
 
 ShieldsEngine& ShieldsEngine::Get() {
@@ -124,25 +168,56 @@ bool ShieldsEngine::ready() const {
 
 // static
 std::optional<base::FilePath> ShieldsEngine::ListsDirectory() {
-  const base::FilePath updated =
-      ShieldsDataDir().empty() ? base::FilePath()
-                               : ShieldsDataDir().Append(FILE_PATH_LITERAL("lists"));
-  if (!updated.empty() && ReadManifest(updated)) {
+  // The newer of the lists Ramosus downloaded and the ones the app shipped
+  // with (an app update can bring newer lists than the last download).
+  const base::FilePath updated = UserListsDirectory();
+  const std::optional<base::DictValue> user =
+      updated.empty() ? std::nullopt : ReadManifest(updated);
+  const std::optional<base::DictValue> shipped = ReadManifest(BundledListsDir());
+  if (user && (!shipped || ManifestVersion(*user) >= ManifestVersion(*shipped))) {
     return updated;
   }
-  const base::FilePath shipped = base::apple::OuterBundlePath()
-                                     .Append(FILE_PATH_LITERAL("Contents"))
-                                     .Append(FILE_PATH_LITERAL("Resources"))
-                                     .Append(FILE_PATH_LITERAL("shields"));
-  if (ReadManifest(shipped)) {
-    return shipped;
+  if (shipped) {
+    return BundledListsDir();
   }
   return std::nullopt;
 }
 
 // static
+base::FilePath ShieldsEngine::UserListsDirectory() {
+  const base::FilePath data = ShieldsDataDir();
+  return data.empty() ? data : data.Append(FILE_PATH_LITERAL("lists"));
+}
+
+// static
+base::FilePath ShieldsEngine::ShippedListsDirectory() {
+  return BundledListsDir();
+}
+
+void ShieldsEngine::Reload() {
+  started_ = true;
+  runner_->PostTaskAndReplyWithResult(
+      FROM_HERE, base::BindOnce(&ShieldsEngine::Load),
+      base::BindOnce(&ShieldsEngine::Install, base::Unretained(this)));
+}
+
+// static
+void ShieldsEngine::ConfirmLists() {
+  const base::FilePath lists = UserListsDirectory();
+  if (!lists.empty()) {
+    base::DeleteFile(lists.AppendASCII(kTrialName));
+  }
+}
+
+std::string ShieldsEngine::lists_version() const {
+  base::AutoLock hold(lock_);
+  return engine_ ? engine_->version : std::string();
+}
+
+// static
 std::unique_ptr<ShieldsEngine::Loaded> ShieldsEngine::Load() {
   const base::ElapsedTimer timer;
+  RollBackIfUnconfirmed();
   const std::optional<base::FilePath> dir = ListsDirectory();
   if (!dir) {
     LOG(WARNING) << "Shields: no filter lists found; nothing is blocked.";
@@ -190,10 +265,21 @@ std::unique_ptr<ShieldsEngine::Loaded> ShieldsEngine::Load() {
       }
     }
   }
-  if (const std::string* name = manifest.FindString("resources")) {
+  loaded->version = ManifestVersion(manifest);
+  // Scriptlets and stand-ins come with the app (they are code, updated with
+  // it); downloaded lists bring rules only.
+  base::FilePath resources_path =
+      BundledListsDir().AppendASCII("resources.json");
+  if (!base::PathExists(resources_path)) {
+    const std::string* name = manifest.FindString("resources");
+    resources_path = name && name->find('/') == std::string::npos
+                         ? dir->AppendASCII(*name)
+                         : base::FilePath();
+  }
+  {
     std::string json;
-    if (name->find('/') == std::string::npos &&
-        base::ReadFileToStringWithMaxSize(dir->AppendASCII(*name), &json,
+    if (!resources_path.empty() &&
+        base::ReadFileToStringWithMaxSize(resources_path, &json,
                                           kMaxListBytes)) {
       // lossy: rust::Str would abort on invalid UTF-8.
       const rust::String text = rust::String::lossy(json);
@@ -212,8 +298,13 @@ void ShieldsEngine::Install(std::unique_ptr<Loaded> loaded) {
   if (!loaded) {
     return;
   }
-  base::AutoLock hold(lock_);
-  engine_ = std::move(loaded);
+  {
+    base::AutoLock hold(lock_);
+    engine_ = std::move(loaded);
+  }
+  // Lists that have served this long are trusted: stop counting start-ups.
+  runner_->PostDelayedTask(FROM_HERE, base::BindOnce(&ShieldsEngine::ConfirmLists),
+                           base::Minutes(1));
 }
 
 void ShieldsEngine::Check(RequestInfo request,

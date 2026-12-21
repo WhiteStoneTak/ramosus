@@ -20,6 +20,12 @@ Checks, with the lists embedded in the app (mac/tools/embed_shields_lists.py):
   scriptlet on youtube.com, uBO's json-prune and set-constant take
             out ad data; on another site they do not
   off       with Shields turned off for the site, all of it loads
+  updates   the daily list update (started after 3 s here) fetches the
+            lists from their addresses (the synthetic server: the shipped
+            text plus one new rule; EasyList answers with an HTML error
+            page), keeps EasyList as it was, installs the rest, and the new
+            rule blocks; a set that does not see two start-ups through is
+            rolled back
 """
 from __future__ import annotations
 
@@ -52,6 +58,7 @@ PAGE = """<!doctype html><title>Shields check</title>
 <script src="https://www.google-analytics.com/analytics.js"
   onload="results.gaLoaded = true" onerror="results.gaError = true"></script>
 <script src="https://cdn.jsdelivr.net/npm/lib.js"></script>
+<script src="https://updated-rule.test/npm/new.js"></script>
 <img src="https://pagead2.googlesyndication.com/pagead/ad.gif"
   onload="results.adImg = 'loaded'" onerror="results.adImg = 'error'">
 <script>
@@ -65,6 +72,7 @@ SCRIPTS = {
     "/en_US/fbevents.js": "results.fbRan = true;",
     "/analytics.js": "results.gaRan = true;",
     "/npm/lib.js": "results.cdn = true;",
+    "/npm/new.js": "results.newRuleTarget = true;",
 }
 GIF = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04"
        b"\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
@@ -72,11 +80,21 @@ GIF = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04"
 
 class Handler(http.server.BaseHTTPRequestHandler):
     hits: list[str] = []
+    # path -> (status, content type, body): the filter lists the updater asks for.
+    lists: dict[str, tuple[int, str, bytes]] = {}
 
     def do_GET(self):
         host = self.headers.get("Host", "")
         Handler.hits.append(host.split(":")[0] + self.path)
         path = self.path.split("?")[0]
+        if host.split(":")[0] + path in Handler.lists:
+            status, kind, body = Handler.lists[host.split(":")[0] + path]
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path in ("/", "/index.html"):
             body = PAGE.replace("{site}", host.split(":")[0]).encode()
             kind = "text/html"
@@ -145,10 +163,24 @@ def main():
     instance = Instance(args.app, root, "shields", 9400 + port % 500, headless=True,
                         extra=[f"--host-resolver-rules=MAP * 127.0.0.1:{port}, EXCLUDE localhost",
                                "--ignore-certificate-errors",
+                               "--ramosus-shields-first-check=3",
                                "--enable-logging=stderr",
                                "--vmodule=ramosus_shields=1,shields_frame=1",
                                "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable"])
     failures = []
+    shipped = args.app / "Contents/Resources/shields"
+    manifest = json.loads((shipped / "shields.json").read_text())
+    from urllib.parse import urlsplit
+    for entry in manifest["lists"]:
+        parts = urlsplit(entry["url"])
+        body = (shipped / entry["file"]).read_bytes()
+        if entry["id"] == "easylist":
+            Handler.lists[parts.netloc + parts.path] = (
+                200, "text/html", b"<!DOCTYPE html><html><body>Oops</body></html>")
+        else:
+            if entry["id"] == "ublock-filters":
+                body += b"\n||updated-rule.test^\n"
+            Handler.lists[parts.netloc + parts.path] = (200, "text/plain", body)
 
     def check(name, ok, detail=""):
         print(f"{'PASS' if ok else 'FAIL'} {name}{(': ' + detail) if detail else ''}")
@@ -204,6 +236,33 @@ def main():
         check("cosmetic: generichide on www.youtube.com honoured",
               state["slotHidden"] is False)
 
+        # The update (3 s after the first tab) has run by now.
+        lists_dir = instance.profile / "Shields" / "lists"
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and not (lists_dir / "shields.json").exists():
+            time.sleep(1)
+        check("updates: a new list set is installed", (lists_dir / "shields.json").exists())
+        if (lists_dir / "shields.json").exists():
+            new = json.loads((lists_dir / "shields.json").read_text())
+            by_id = {e["id"]: e for e in new["lists"]}
+            shipped_by_id = {e["id"]: e for e in manifest["lists"]}
+            check("updates: EasyList's error page refused, old list kept",
+                  by_id["easylist"]["sha256"] == shipped_by_id["easylist"]["sha256"])
+            check("updates: uBO filters updated",
+                  by_id["ublock-filters"]["rules"] == shipped_by_id["ublock-filters"]["rules"] + 1,
+                  f'{by_id["ublock-filters"]["rules"]} rules')
+            check("updates: newer version than the shipped set",
+                  new["version"] > manifest["version"], new["version"])
+        time.sleep(3)  # the engine reloads from the new set
+        instance.navigate("https://news.test/", "youtube.com")
+        state = json.loads(page_state(instance, "news.test"))
+        r = state["results"] or {}
+        check("updates: the new rule blocks", not r.get("newRuleTarget"))
+        deadline = time.monotonic() + 75
+        while time.monotonic() < deadline and (lists_dir / "trial").exists():
+            time.sleep(2)
+        check("updates: the new set confirmed after a minute", not (lists_dir / "trial").exists())
+
         # Off for news.test, as the tab menu's "Turn Off Shields" leaves it
         # (mori.shields.off_sites), written while the browser is stopped.
         instance.quit()
@@ -224,6 +283,20 @@ def main():
         state = json.loads(page_state(instance, "work.ink"))
         r = state["results"] or {}
         check("off for one site only: work.ink still blocks", not r.get("fbRan"))
+
+        # Rollback: a set that has not been confirmed through two start-ups.
+        instance.quit()
+        (lists_dir / "trial").write_text("2")
+        Handler.lists.clear()  # no new update to muddy the result
+        instance.start("about:blank")
+        time.sleep(4)
+        check("rollback: the unconfirmed set is gone, back to the shipped lists",
+              not lists_dir.exists())
+        instance.navigate("https://work.ink/", "about:blank")
+        state = json.loads(page_state(instance, "work.ink"))
+        r = state["results"] or {}
+        check("rollback: the update's rule no longer applies",
+              r.get("newRuleTarget") is True and not r.get("fbRan"))
     finally:
         instance.quit()
         tls.shutdown()
