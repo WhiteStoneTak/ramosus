@@ -40,6 +40,17 @@ class ComponentUpdates(unittest.TestCase):
         patch = (ROOT / "mac/patches/after-linux/0028-ramosus-extension-update-manifests.patch").read_text()
         self.assertIn('+    "http://www.google.com/update2/response";', patch)
 
+    def test_only_the_cdm_helper_loads_foreign_libraries(self):
+        sign = (ROOT / "mac/release/sign.sh").read_text()
+        self.assertIn('*"(CDM).app") sign --entitlements "$ent/helper-cdm.plist"', sign)
+        folder = ROOT / "mac/release/entitlements"
+        having = [p.name for p in folder.glob("*.plist")
+                  if "disable-library-validation" in p.read_text()]
+        self.assertEqual(having, ["helper-cdm.plist"])
+        patch = (ROOT / "mac/patches/after-linux/0029-ramosus-cdm-helper.patch").read_text()
+        self.assertIn('+    " (CDM)",', patch)
+        self.assertIn("+    options.WithChildFlags(ChildProcessHost::CHILD_EMBEDDER_FIRST + 2);", patch)
+
 
 if __name__ == "__main__":
     unittest.main()

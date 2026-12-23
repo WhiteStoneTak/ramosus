@@ -32,9 +32,9 @@ if [ "$id" != "-" ]; then opts+=(--timestamp); else echo "NOTE: ad-hoc identity;
 # build shares one Team ID and never uses this.
 if [ "$id" = "-" ]; then
   tmp="$(mktemp -d)"
-  for n in app helper-jit; do
+  for n in app helper-jit helper-cdm; do
     cp "$ent/$n.plist" "$tmp/$n.plist"
-    /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$tmp/$n.plist"
+    [ "$n" = helper-cdm ] || /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$tmp/$n.plist"
   done
   ent="$tmp"
 fi
@@ -55,10 +55,12 @@ sign() { /usr/bin/codesign "${opts[@]}" "$@"; }
 
 # 1. Loose Mach-O libraries in the framework.
 while IFS= read -r -d '' lib; do sign "$lib"; done < <(find "$fw/Versions/Current/Libraries" -type f -name '*.dylib' -print0)
-# 2. Helper apps (renderer/GPU need allow-jit; the others need none).
+# 2. Helper apps (renderer/GPU need allow-jit; the CDM helper alone may load a
+#    library of another team, Google's Widevine; the others need none).
 while IFS= read -r -d '' h; do
   case "$h" in
     *"Renderer).app"|*"GPU).app") sign --entitlements "$ent/helper-jit.plist" "$h" ;;
+    *"(CDM).app") sign --entitlements "$ent/helper-cdm.plist" "$h" ;;
     *) if [ "$id" = "-" ]; then sign --entitlements "$ent/helper-jit.plist" "$h"; else sign "$h"; fi ;;
   esac
 done < <(find "$fw/Versions/Current/Helpers" -maxdepth 1 -name '*.app' -print0)
