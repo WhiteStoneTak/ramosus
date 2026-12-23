@@ -1,4 +1,4 @@
 {
   "_comment": "Ramosus release number (docs/ramosus/UPDATER.md). Raise it by one for every build you publish as an update. The app's CFBundleVersion becomes <Chromium build>.<Chromium patch>.<release>, e.g. 8103.78.3, so Sparkle sees each Ramosus release on the same Chromium as newer, and a Chromium upgrade as newer still.",
-  "release": 6
+  "release": 7
 }

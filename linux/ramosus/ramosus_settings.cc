@@ -89,6 +89,7 @@
 #include "chrome/browser/ui/views/ramosus/ramosus_workspace.h"
 #include "chrome/browser/ui/views/ramosus/ramosus_style.h"
 #include "chrome/common/pref_names.h"
+#include "components/component_updater/pref_names.h"
 #include "components/content_settings/core/browser/cookie_settings.h"
 #include "components/content_settings/core/common/pref_names.h"
 #include "components/password_manager/core/common/password_manager_pref_names.h"
@@ -1748,6 +1749,22 @@ class SettingsSheet : public views::View {
                  BoolPref(prefs::kHttpsOnlyModeEnabled)));
     Hint(tracking, u"Pages load over HTTPS, and Ramosus asks before opening a "
                    u"site that doesn't support it.");
+
+    Card* components = Section(column, u"Browser components");
+    // A setting of the whole browser (local state), as Memory Saver is.
+    PrefService* local_state = g_browser_process->local_state();
+    Field(components, u"Update from Google",
+          Toggle(local_state->GetBoolean(
+                     ::prefs::kComponentUpdatesEnabled),
+                 base::BindRepeating(
+                     [](PrefService* prefs, bool on) {
+                       prefs->SetBoolean(::prefs::kComponentUpdatesEnabled, on);
+                     },
+                     local_state)));
+    Hint(components, u"Revoked and trusted certificates, look-alike site "
+                     u"warnings, and Widevine for protected video. Checked "
+                     u"every few hours, with no ID of yours. Extensions "
+                     u"update separately.");
 
     // D-06 (NEXT_GEN_SPEC 14.4): what Ramosus learns, on this Mac only.
     if ((base::FeatureList::IsEnabled(kRamosusTrails) ||

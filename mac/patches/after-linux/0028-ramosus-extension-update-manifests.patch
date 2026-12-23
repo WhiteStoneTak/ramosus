@@ -1,0 +1,17 @@
+Ramosus: read extension update manifests. ungoogled-chromium's domain
+substitution also rewrote the XML namespace that every update manifest
+carries (an identifier, never fetched), so none was accepted: extensions with
+an update URL of their own did not update, and those added by policy or an
+External Extensions file were never installed.
+
+--- a/extensions/browser/updater/safe_manifest_parser.cc
++++ b/extensions/browser/updater/safe_manifest_parser.cc
+@@ -29,7 +29,7 @@
+ 
+ constexpr char kExpectedGupdateProtocol[] = "2.0";
+ constexpr char kExpectedGupdateXmlns[] =
+-    "http://www.9oo91e.qjz9zk/update2/response";
++    "http://www.google.com/update2/response";
+ 
+ // Helper function that reads in values for a single <app> tag. It returns a
+ // boolean indicating success or failure. On failure, it writes a error message
