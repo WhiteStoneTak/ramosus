@@ -672,3 +672,6 @@
 - `ship_release.py --check`: only `ramosus-notary` missing from the Keychain; the screen was locked at the time, which may be why.
 - Next, when the owner says go (Mac unlocked, untouched ~1 h):
   `cd /Volumes/Development/Projects/ramosus-159 && RAMOSUS_RELEASE_SETTINGS=/Volumes/Development/ramosus-verify/release159.json python3 mac/release/ship_release.py --from e2e > /Volumes/Development/ramosus-verify/r7-e2e.log 2>&1`
+- 21:37 owner: "今から始めて". `ramosus-notary` works once the Mac is unlocked (the locked Keychain was the cause; no re-registration). e2e (`r7-e2e.log`, 21:37:42–22:12:56, run dir `ramosus-e2e-20261223-213742`): **19/32, not a product result for the rest** — the screen locked at 22:08:25 (`CGSSessionScreenLockedTime`), and the 13 tests from 22:08:29 on (peek 3, persistence 2, privacy 4, spaces 4) all ended with "timed out waiting for: no window". All 19 before that PASS on the signed 8154.58.7. Nothing sent to Apple or published.
+- To finish: unlocked Mac, then `python3 mac/tests/e2e/run.py -k test_peek -k test_persistence -k test_privacy -k test_spaces`; only on 13/13, `ship_release.py --from notarize`.
+- iCloud Passwords (another release): commit 74f52e6 on `claude/icloud-passwords-native-host-6f766a`, not merged — Apple's helper is killed by its parent launch constraint until Ramosus has the passkey entitlement.
