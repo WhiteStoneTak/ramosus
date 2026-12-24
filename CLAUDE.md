@@ -19,7 +19,7 @@ If a file is missing, locate it or create a faithful replacement; record the sit
 
 - Working directory is intended as `/Volumes/Development/Projects/ramosus` on external SSD. Confirm with `pwd`/`git`.
 - Branches (since 2026-12-21): `main` is the integrated line and the main checkout is on it; development continues on `build/chromium-159` in the worktree `/Volumes/Development/Projects/ramosus-159`, and `main` is fast-forwarded to it when the owner asks. The 157 branches (`build/macos-157`, `build/macos-157-78`) and `feat/material-welcome` were merged and deleted. Do not overwrite other branches or worktrees.
-- Engine pins live in `mac/vendor.json` (read it, don't trust this line): currently Chromium **159.0.8154.58**, ungoogled **159.0.8154.58-1**, macOS wrapper **159.0.8154.58-1.1**. A version mismatch between wrapper and core must be resolved properly before `mac/fetch.sh`.
+- Engine pins live in `mac/vendor.json` (read it, don't trust this line): currently Chromium **159.0.8154.112**, ungoogled **159.0.8154.112-1**, macOS wrapper **159.0.8154.112-1.1**. A version mismatch between wrapper and core must be resolved properly before `mac/fetch.sh`.
 - Current desktop UI uses **Chromium Views in `linux/ramosus/`**, *not* SwiftUI. The iOS SwiftUI app is separate. Don't replace the engine/UI stack without strong evidence and a written decision.
 - Initial target is macOS Apple Silicon. Windows/iOS, paid AI, cloud sync and perfect extension compatibility are not v1 launch gates.
 - The user does **not** want a phase-by-phase conversation. Work independently and keep a persistent progress log.

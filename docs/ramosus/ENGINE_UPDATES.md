@@ -15,6 +15,11 @@ On 2026-12-17 Chromium Stable was already 160 (160.0.8195.45) and Beta 161
 (161.0.8219.4), while ungoogled-chromium's newest tag was 159.0.8154.58-1. Its
 open update PR then moved only to 159.0.8154.107.
 
+A minor update is far cheaper. 159.0.8154.58 → .112 (2026-12-24): every patch
+applied unchanged, no compile error, no code change except one build-script fix
+for fresh trees. The cost was a new tree (fetch and patches) and a full release
+build of 3 h 46 min.
+
 ## Where the cost comes from (measured 2026-12-17)
 
 | | |
