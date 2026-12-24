@@ -1,14 +1,14 @@
 {
   "_comment": "Pins for the macOS build path: ungoogled-chromium-macos 159 wrapper with the matching 159 core.",
   "wrapper_repo": "https://github.com/ungoogled-software/ungoogled-chromium-macos.git",
-  "wrapper_tag": "159.0.8154.58-1.1",
-  "wrapper_commit": "74f46527e541c176e5237e8e7069c954211f4ec6",
+  "wrapper_tag": "159.0.8154.112-1.1",
+  "wrapper_commit": "536d0335662e802bbca3efe6a2809f938a6925fb",
   "core_repo": "https://github.com/ungoogled-software/ungoogled-chromium.git",
-  "core_tag": "159.0.8154.58-1",
-  "core_commit": "a0d83e70ad876025e7727266318c9e8d23b98a3b",
-  "chromium_version": "159.0.8154.58",
+  "core_tag": "159.0.8154.112-1",
+  "core_commit": "f14b2da7fafc8546ae2b303fcbb5df360ecb04a3",
+  "chromium_version": "159.0.8154.112",
   "newer_upstream_core_tags_seen": [],
-  "chromium_commit": "dddaafb376caed960222ec039fe068737c3bb2db",
+  "chromium_commit": "320e043c27115e490236803d38a3bac84239eff5",
   "sparkle_version": "2.10.1",
   "sparkle_sha256": "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
 }

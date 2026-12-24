@@ -155,6 +155,8 @@ write_gn_args
 cd "${_src}"
 
 # Without CXX, GN (159+) fetches its own pinned clang through cipd.
+# A release build can come first in a fresh tree, so its folder may be missing.
+mkdir -p out/Default
 [ -x out/Default/gn ] || CXX=clang++ ./tools/gn/bootstrap/bootstrap.py -o out/Default/gn --skip-generate-buildfiles
 ./out/Default/gn gen "${_out}" --fail-on-unused-args
 
